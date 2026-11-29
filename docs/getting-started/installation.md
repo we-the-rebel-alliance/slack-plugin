@@ -1,0 +1,52 @@
+# Installation
+
+## Requirements
+
+- OpenCode `>=2.4.1 <2.5.0`, tested on 2.4.1.
+- A Slack workspace, and permission to install an app in it, or an app you already have.
+- Node 24 only for a development install; a release install needs no build.
+
+## Install a release
+
+Install from a release tag:
+
+```sh
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0
+```
+
+The first release is `v0.0.0`; a later release pins its own tag. A Git install does not update by itself: remove the
+exact tag you installed and add the next one. Start a new OpenCode session after the install.
+
+## Create the Slack app
+
+The plugin signs in through one Slack app, and every workspace uses it. The manifest in
+[`docs/slack-app-manifest.json`](../slack-app-manifest.json) declares the app's scopes and redirect URL.
+
+1. Create an app from that manifest at [api.slack.com/apps](https://api.slack.com/apps).
+2. Add the redirect URL `http://localhost:8765/callback` under **OAuth & Permissions**, unless it is already there.
+3. Keep PKCE on if you do not paste a client secret. A secret is only for an app that cannot use PKCE.
+
+The plugin requests a subset of the manifest's scopes. [Configuration](../configuration.md) lists every default scope and
+the two powers that are deliberately not default: `groups:history` for a private channel's history, and the write
+scopes `mark_read` needs.
+
+## Sign in
+
+1. In OpenCode, run `/connect` and choose **Slack app client ID**. Paste the app's client ID. This entry is global:
+   every alias signs in through the same app.
+2. Restart OpenCode. The plugin registers one Slack MCP server per alias, `slack` for `default` and `slack-<alias>` for
+   another, with that app's client ID.
+3. Run `/connect` again and choose that alias's server, then sign in to its workspace. Repeat for each alias.
+
+If you would rather keep the client ID in configuration, set `oauth.client_id` instead of the first step.
+[Configuration](../configuration.md) has the field and an example.
+
+## First check
+
+Ask the agent to call `tools.slack.status`. It reports the plugin and OpenCode versions, one entry for each alias with
+`ready`, `needs_sign_in` or `error`, and one next step. `tools.slack.probe` confirms one alias with Slack and reports
+the signed-in owner, without content.
+
+## Next
+
+[Quick start](quickstart.md) reads a channel, a thread and the workspace feed.
