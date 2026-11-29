@@ -26,9 +26,10 @@ server with its own OAuth sign-in; one global Slack-app integration carries the 
 | Command | Does |
 |---|---|
 | `npm ci --ignore-scripts` | installs dev tooling only; there are no runtime dependencies |
-| `npm run check` | typecheck, build, unit tests, `plugin-kit check`, and the pack test |
+| `npm run check` | typecheck, build, unit tests, pack test, host test, actionlint, `plugin-kit check`, and the docs drift check |
 | `npm run bundle` | bundles `src/index.ts` into the committed `dist/index.js` with esbuild |
 | `npm test` | the unit tests, on Node's test runner |
+| `python3 -m venv .cache/docs-venv && .cache/docs-venv/bin/pip install -r docs/requirements.txt && .cache/docs-venv/bin/mkdocs build --strict` | builds the docs site as CI does |
 | `npx plugin-kit check` | conformance, T0 and T1, the doc file set, forbidden patterns, no bundled kit |
 | `npx plugin-kit docs` | regenerates the generated doc sections from the manifest |
 | `npx plugin-kit record --account <alias>` | records and redacts a fixture from a real account; the committed fixture is synthetic and written by the unit test |
@@ -41,6 +42,8 @@ writes `fixtures/conformance.json`, and the same test fails when the committed f
 
 ```
 package.json            capabilities (the manifest) and the devDependencies
+mkdocs.yml              the docs site: the nav and the Material theme
+docs/                   index, getting started, guides, reference and development
 src/index.ts            one register call: assertHost, options, accounts, handlers
 src/manifest.ts         the installed package's capabilities and version
 src/options.ts          oauth, events.channels, the profile scopes
@@ -49,7 +52,7 @@ src/provider/           endpoints, MCP tool calls, Web API calls
 src/handlers/           one file per method, plus Slack's message and channel parsing
 dist/                   the built entry, committed so a tag installs without a build
 test/support/fake.ts    two synthetic workspaces, work and personal
-test/unit/              handlers, provider mapping, the recorded fixture
+test/unit/              handlers, provider mapping, the recorded fixture and the repository style
 test/pack/              the packed tarball installs and starts
 skills/slack/           the main skill: accounts, access levels and errors
 skills/slack-search/    the search and read workflow
@@ -98,6 +101,10 @@ skills/slack-search/    the search and read workflow
 
 Generated sections sit between `<!-- generated:<section> -->` and `<!-- /generated:<section> -->`; edit the manifest, not
 the section, then run `npx plugin-kit docs`. Hand-written text is plain English: short sentences, one term per concept.
+
+The site is built from `mkdocs.yml` and `docs/` with `mkdocs build --strict`: a page not in the nav, a broken relative
+link or an unpinned requirement fails the build. The four pages `plugin-kit docs` writes stay at the top of `docs/`
+(`capabilities.md`, `configuration.md`, `accounts.md`, `automations.md`); the nav groups them under Reference.
 
 ## Forbidden
 

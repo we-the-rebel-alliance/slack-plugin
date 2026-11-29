@@ -1,6 +1,8 @@
 node_modules/
 *.tgz
 /.tmp/
+.cache/
+site/
 .env
 .env.*
 *.log

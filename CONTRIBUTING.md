@@ -14,18 +14,25 @@ force pushes, linear history, signed commits.
 ```sh
 npm ci --ignore-scripts
 npm run check
+
+python3 -m venv .cache/docs-venv
+.cache/docs-venv/bin/pip install -r docs/requirements.txt
+.cache/docs-venv/bin/mkdocs build --strict
 ```
+
+`npm run check` runs the typecheck, the build, the unit tests, the pack test, the host test, actionlint, `plugin-kit
+check` (conformance with T0 and T1, the doc file set, forbidden patterns and the bundled-kit check) and `plugin-kit docs
+--check`. The docs build is the `docs` job in CI; the `ci` check needs it.
 
 `dist/index.js` is committed, because a tag install has no build step; `npm run bundle` writes it, and `npm run check`
 fails when it is stale (the CI job runs `npm run bundle && git diff --exit-code dist/` too).
 
-`npm run check` runs the typecheck, the build, the unit tests, the pack test, and `plugin-kit check` (conformance
-with T0 and T1, the doc file set, forbidden patterns and the bundled-kit check).
-
 ## Change the manifest, then the docs
 
-Generated sections are written by `npx plugin-kit docs` from `capabilities`; commit the result. Hand-written text is
-plain English, for a person installing the plugin and for an agent working in the repository.
+Generated sections are written by `npx plugin-kit docs` from `capabilities`; commit the result. The four generated pages
+stay at the top of `docs/` (`capabilities.md`, `configuration.md`, `accounts.md`, `automations.md`), and the nav groups
+them under Reference. Hand-written text is plain English, for a person installing the plugin and for an agent working in
+the repository.
 
 ## Fixtures
 

@@ -1,89 +1,100 @@
 # Slack plugin for OpenCode
 
-Reads and acts on Slack from OpenCode: search messages, read a channel, a thread or a person, list conversations, create
-and update canvases and lists, send and schedule messages, and mark a conversation read. It signs in to several Slack
-workspaces at once, one per account alias. Every method that reads or writes Slack takes the alias it should use;
-`status` takes none, and Slack's pass-through tools use their alias's server rather than an `account` input.
+[![ci](https://github.com/we-the-rebel-alliance/slack-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/we-the-rebel-alliance/slack-plugin/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/slack-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/slack-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/slack-plugin/releases/latest)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
 
-Slack's own MCP tools are passed through as they are: their server holds the sign-in and the plugin never proxies one.
-The plugin's own reads and its one write use the same account's sign-in.
+Slack's messages, threads, channels, people, canvases, lists and files in OpenCode, through Slack's own MCP server and
+its Web API. Each account alias is one workspace with its own sign-in, so an agent can work in several workspaces at
+once without one alias's credential reaching another's tools. It is for a person who works in Slack from OpenCode, and
+for the teams whose agents read and change their Slack content.
 
-The plugin follows [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0: one manifest, one
-`register` call, every method reachable as a tool, in Code Mode and over RPC.
+## What it does
 
-## Install
+- Searches Slack and reads a channel, a thread, a person, a canvas or a list through Slack's own MCP tools.
+- Reads the workspace feed, a thread detail, the conversation list a person confirms and the user's mentions as pages
+  with a cursor.
+- Sends, schedules or drafts a message, reacts to one and uploads a file.
+- Creates and updates canvases and lists, and creates conversations.
+- Marks a conversation read and tells an app that the workspace changed.
+- Works in several workspaces at once, one account alias for each.
+
+## Highlights
+
+- **Slack's tools, passed through.** The 27 `slack_*` MCP tools keep Slack's own names, behaviour and updates; the
+  plugin classifies them for access and does not proxy them.
+- **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
+  sign-in, cursors and tool rules.
+- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `probe` and
+  `mark_read` use the same account's sign-in.
+- **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
+  `package.json`.
+- **Confirmed writes.** `mark_read` and Slack's writes need an OpenCode ask or a host-signed grant; an allow rule alone
+  is not a confirmation.
+- **Three private reads denied.** `mentions_list`, Slack's private search and Slack's file read are denied at every
+  access level until a later allow rule names one.
+- **Untrusted by default.** Every page and event carries `trust: "untrusted"`; Slack's text never becomes an
+  instruction or a status line.
+- **Nothing stored.** OpenCode holds the sign-in; the plugin writes no token to disk and logs none.
+
+## 30-second start
+
+OpenCode `>=2.4.1 <2.5.0`, and a Slack workspace.
 
 ```sh
 opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0
 ```
 
-`v0.0.0` is the first release on plugin-contract v0. It supports OpenCode `>=2.4.1 <2.5.0`; on another release the plugin
-refuses to start with `HOST_UNTESTED` unless `allowUntestedHost` is set.
+Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
+`http://localhost:8765/callback`. Start a new session, run `/connect` and paste the app's client ID under **Slack app
+client ID**, then restart OpenCode. Run `/connect` again, choose `slack`, and sign in to the workspace. Ask the agent
+for `tools.slack.status`; it reports each alias, its state and one next step.
+[Installation](docs/getting-started/installation.md) has every step.
 
-## Sign in
+## Documentation
 
-1. Create a Slack app for the plugin from the manifest in `docs/slack-app-manifest.json`, with the redirect URL
-   `http://localhost:8765/callback`, or use an app you already have. Its PKCE setting must be on if you do not paste a
-   client secret.
-2. In OpenCode, run `/connect` and choose **Slack app client ID**. Paste the app's client ID. This entry is global: every
-   alias signs in through the same app.
-3. Restart OpenCode. The plugin registers one Slack MCP server per alias — `slack` for `default`, `slack-work` for
-   `work` — with that app's client ID.
-4. Run `/connect` again and sign in to each server, one workspace each.
+The site is at **https://we-the-rebel-alliance.github.io/slack-plugin/**.
 
-If you would rather keep the client ID in configuration, set `oauth.client_id` instead of step 2; see
-[docs/configuration.md](docs/configuration.md).
+| Section | Pages |
+|---|---|
+| Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md) |
+| Guides | [Several workspaces](docs/guides/several-workspaces.md), [Troubleshooting](docs/guides/troubleshooting.md) |
+| Reference | [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Security](docs/security.md) |
+| Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
-## Accounts
+The two skills are [slack](skills/slack/SKILL.md) and [slack-search](skills/slack-search/SKILL.md).
 
-Each alias is one Slack workspace with its own sign-in, its own cursors and its own status line:
+## Development
 
-```json
-{
-  "plugins": [
-    {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0",
-      "options": { "accounts": { "work": {}, "personal": {} } }
-    }
-  ]
-}
+Node 24, and Python 3 for the docs site.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+
+python3 -m venv .cache/docs-venv
+.cache/docs-venv/bin/pip install -r docs/requirements.txt
+.cache/docs-venv/bin/mkdocs build --strict
 ```
 
-With one alias it may be left out of a call; with more than one, a call without `account` is `ACCOUNT_REQUIRED` and its
-next step lists the aliases. See [docs/accounts.md](docs/accounts.md).
+`npm run check` runs what CI runs: typecheck, bundle, unit tests, pack test, host test, actionlint, `plugin-kit check`
+and `plugin-kit docs --check`. `.cache` is outside the tree `plugin-kit check` scans, and Git ignores it.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the rules.
 
-## Options
+## Release
 
-Set them in the plugin's entry in `opencode.json`; [docs/configuration.md](docs/configuration.md) has the fields and
-examples.
+A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with the version and the changelog
+section. Once it is merged and CI passed, the owner pushes the tag. The Release workflow checks the tag, runs the gate
+and publishes a GitHub release with the packed tarball, the conformance report and `SHA256SUMS`. A host installs it as
+`github:we-the-rebel-alliance/slack-plugin#v<version>`. The steps are in
+[Release](docs/development/release.md).
 
-| Option | Default | Meaning |
-|---|---|---|
-| `access` | `all` | How much the plugin's methods may do: `all`, `ask-changes` or `read-only`. |
-| `accounts` | one `default` | A map of alias to profile; a profile may set that alias's Slack user scopes. |
-| `oauth.client_id` | — | The Slack app's client ID; otherwise paste it in `/connect` under **Slack app client ID**. |
-| `oauth.redirect_uri` | `http://localhost:8765/callback` | A redirect URL registered on the Slack app. |
-| `oauth.scopes` | the plugin's default list | The user scopes every alias's sign-in asks for. |
-| `events.channels` | `[]` | Channel and direct-message ids a read uses when its call names no scope. |
-| `allowUntestedHost` | `false` | Start outside `>=2.4.1 <2.5.0`. |
+## Licence
 
-## Access
+MIT. See [LICENSE](LICENSE).
 
-`access` is the ceiling for every agent:
-
-| Level | Reads | Changes |
-|---|---|---|
-| `all` (default) | run | run |
-| `ask-changes` | run | ask first |
-| `read-only` | run | never run |
-
-A method's `effect` narrows this table: `ask` asks even where the level would allow, and `deny` turns the method off at
-every level, `all` included. Three reads carry `effect: deny` — `mentions_list`, Slack's private-search tool and Slack's
-file-read tool — because they reach private content or another person's file; a later allow rule for one agent or tool is
-the only way to run one. Writes are confirmed by an OpenCode ask, or by a host-signed action grant when an app calls over
-RPC; an allow rule alone is not a confirmation.
-
-## What it reads and does
+## Capabilities
 
 <!-- generated:capabilities -->
 ### Methods
@@ -143,8 +154,6 @@ None.
 
 ## Errors
 
-Every failure reads `CODE: What happened. Next step: What to do.` The contract's codes and the plugin's own next steps:
-
 <!-- generated:errors -->
 | Code | Meaning |
 |---|---|
@@ -170,35 +179,3 @@ Every failure reads `CODE: What happened. Next step: What to do.` The contract's
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
-
-## Troubleshooting
-
-Start with `tools.slack.status` or `/slack`: every alias has a state (`ready`, `needs_sign_in`, `error`) and the plugin
-answers one next step.
-
-- **`NEEDS_SIGN_IN`** — run `/connect`, choose that alias's server (`slack` or `slack-work`), and sign in. If the row is
-  missing, no server was registered: set the Slack app's client ID and restart OpenCode.
-- **`SCOPE_MISSING`** — Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign
-  in again. A private channel's history needs `groups:history`; `mark_read` needs the conversation type's `:write` scope.
-- **`ACCOUNT_REQUIRED` / `ACCOUNT_UNKNOWN`** — pass one of the aliases the failure lists.
-- **`CURSOR_INVALID`** — the cursor belongs to another account, source or scope. Read again without it.
-- **`PERMISSION_DENIED`** — the agent's rules or the person's grant do not cover the call. Ask for it; do not widen it
-  yourself.
-- **`HOST_UNTESTED`** — the plugin refuses an OpenCode release outside `>=2.4.1 <2.5.0`. Update OpenCode, or set
-  `allowUntestedHost`.
-
-## Docs
-
-- [docs/capabilities.md](docs/capabilities.md) — each source, method and event.
-- [docs/accounts.md](docs/accounts.md) — the MCP mechanism, profiles and sign-in.
-- [docs/configuration.md](docs/configuration.md) — every option and its default.
-- [docs/automations.md](docs/automations.md) — a timer recipe for each source.
-- [docs/architecture.md](docs/architecture.md) — the layers, the provider client and the OpenCode APIs used.
-- [docs/security.md](docs/security.md) — what leaves the machine, scopes, redaction and confirmation.
-- [skills/slack/SKILL.md](skills/slack/SKILL.md) — the main skill: when to use the plugin, accounts, access and errors.
-- [skills/slack-search/SKILL.md](skills/slack-search/SKILL.md) — the search and read workflow.
-- [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) — the manifest, the doors and the modules this plugin is built on.
-
-## License
-
-MIT.

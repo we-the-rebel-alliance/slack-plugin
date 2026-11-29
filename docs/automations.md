@@ -59,5 +59,5 @@ re-read, never data.
 ## App-driven reads
 
 An app that binds a source reads it through the contract's `read` module with a grant, one consumer, one account and one
-scope. It keeps the cursor in the same transaction as the events it accepts; a refused event is already past it.
-empty. The plugin never sees the app's cursor store.
+scope. It keeps the cursor in the same transaction as the events it accepts; a refused event is already past it. A page
+with nothing new is empty. The plugin never sees the app's cursor store.

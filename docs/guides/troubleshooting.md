@@ -1,0 +1,49 @@
+# Troubleshooting
+
+Start with `tools.slack.status` or the `/slack` command. Every alias has a state, `ready`, `needs_sign_in` or `error`,
+and status names one next step. `tools.slack.probe` confirms one alias with Slack.
+
+## The plugin does not start
+
+| Message | What to do |
+|---|---|
+| `HOST_UNTESTED` | The plugin refuses an OpenCode release outside `>=2.4.1 <2.5.0`. Update OpenCode, or set `allowUntestedHost` to start anyway. |
+| `OPTIONS_INVALID` | The failure names the option and its next step. [Configuration](../configuration.md) has every field and its rules. |
+
+## An alias is not ready
+
+- **`NEEDS_SIGN_IN`**: run `/connect`, choose that alias's server (`slack` or `slack-work`), and sign in. If the row is
+  missing, no server was registered: set the Slack app's client ID and restart OpenCode.
+- **No server at all**: the plugin registers a server only when it resolves the app's client ID. Paste it in `/connect`
+  under **Slack app client ID**, or set `oauth.client_id`, then restart.
+- **`error`**: status gives the reason and the next step. A reason is redacted and cut, and never carries a token.
+
+## A call is refused
+
+| Code | Next step |
+|---|---|
+| `SCOPE_MISSING` | Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign in again. A private channel's history needs `groups:history`; `mark_read` needs the conversation type's `:write` scope. |
+| `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Pass one of the aliases the failure lists. [Several workspaces](several-workspaces.md) has the steps. |
+| `CURSOR_INVALID` | The cursor belongs to another account, source or scope. Read again without it. |
+| `CURSOR_EXPIRED` | Slack no longer keeps that history. Read again without the cursor. |
+| `TOO_LARGE` | Read a narrower window or a smaller thread. The plugin never cuts a detail page. |
+| `RATE_LIMITED` | Wait the time the failure names, then retry once. |
+| `PERMISSION_DENIED` | The agent's rules or the person's grant do not cover the call. Ask for it; do not widen it yourself. |
+| `UNAVAILABLE` | Slack could not be reached. Read `tools.slack.status` and follow its next step. |
+
+## A private read is denied
+
+`mentions_list`, `slack_slack_search_public_and_private` and `slack_slack_read_file` carry `effect: deny`. They are
+denied at every access level, `all` included. A later allow rule for one agent or tool is the only way to run one;
+raising `access` does not.
+
+## A write does not run
+
+Every write needs a confirmation: an OpenCode ask, or a host-signed action grant over RPC. An allow rule alone is not a
+confirmation. `read-only` turns every write off; `ask-changes` asks first.
+
+## Next
+
+- [Configuration](../configuration.md) for every option and default.
+- [Accounts](../accounts.md) for the sign-in mechanism.
+- [Capabilities](../capabilities.md) for what each method reads or writes.
