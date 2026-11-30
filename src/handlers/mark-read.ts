@@ -1,7 +1,7 @@
 /**
  * `mark_read`: mark one Slack conversation read up to a message, with `conversations.mark`.
  *
- * It is the plugin's one write (class `write`, contract §6). Slack's MCP server has no tool for it, so it uses the
+ * It is the plugin's one own write (class `write`, contract §6). Slack's MCP server has no tool for it, so it uses the
  * alias's own Web API credential. After the write succeeds it nudges every app through the bus with `changed` for the
  * workspace capability (contract §10); the nudge is best effort — the write already happened, and an app's next read is
  * the truth.

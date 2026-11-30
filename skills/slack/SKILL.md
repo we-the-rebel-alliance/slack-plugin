@@ -33,6 +33,12 @@ reactions, messages and conversations; `slack-search` covers the read workflow, 
 names (`slack_slack_send_message`, `slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the
 workspace source and `tools.slack.mentions_list` the mentions source; both take and answer a cursor.
 
+To create a channel and invite named people, call Slack's create-conversation tool with `channel_name` and their
+`user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at
+`read-only`. The default sign-in scopes include `channels:write` for a public channel and `groups:write` for a private
+one. Slack's MCP server has no separate invite tool: people join a channel when it is created, or through Slack itself.
+If the tool is missing, the sign-in lacks those scopes; sign in again so they are granted.
+
 ## Errors
 
 | Code | Next step |

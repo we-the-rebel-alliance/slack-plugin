@@ -97,7 +97,7 @@ export interface SlackProvider {
   listChannels(alias: string, call: ToolCall): Promise<readonly ChannelOption[]>
   /** `assistant.search.context`, as the alias's own sign-in. */
   search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<SearchPage>
-  /** `conversations.mark`, as the alias's own sign-in. The plugin's one write. */
+  /** `conversations.mark`, as the alias's own sign-in. The plugin's one own write. */
   mark(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
 }
 

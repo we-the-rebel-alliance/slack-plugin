@@ -24,14 +24,18 @@ Fixtures and tests are synthetic: every person, channel, message and token in `f
 
 `oauth.scopes` lists the user scopes a sign-in asks for, and each alias's profile may narrow or change them. The default
 list is the consent-list reads (`channels:read`, `groups:read`, `im:read`, `mpim:read`), public-channel search, the user
-profile, the private and direct-message searches the mentions source uses, and direct-message and group-message history.
+profile, the private and direct-message searches the mentions source uses, direct-message and group-message history, and
+the public and private channel write scopes (`channels:write`, `groups:write`). The write scopes let Slack's
+`slack_create_conversation` tool create a channel and invite the people named in `user_ids`, and let `mark_read` mark a
+channel read.
 
-Two powers are deliberately not default:
+One power is deliberately not default:
 
 - `groups:history`, needed to read a private channel's history. Add it to the app and to `oauth.scopes` before reading a
   private `G…` channel.
-- The write scopes (`channels:write`, `groups:write`, `im:write`, `mpim:write`), needed by `mark_read`. Add the
-  conversation type's scope before marking a conversation read.
+
+`im:write` and `mpim:write` are not default either; add one before `mark_read` marks a direct or group message read.
+Scopes are fixed when a sign-in is granted, so a person signs in again after an upgrade that adds one.
 
 `docs/slack-app-manifest.json` is a complete app manifest; the plugin requests a subset of it.
 

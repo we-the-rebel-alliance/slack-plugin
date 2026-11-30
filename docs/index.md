@@ -7,7 +7,8 @@ for the teams whose agents read and change their Slack content.
 
 On top of Slack's tools the plugin adds the reads Slack's MCP server has no tool for: a cursor-based workspace feed, a
 thread detail, the conversation list a person confirms, the user's mentions, and a probe of the signed-in owner. Its one
-write of its own is `mark_read`.
+write of its own is `mark_read`. Slack's create-conversation tool creates a channel and invites the people named in the
+same `share` call, and the default sign-in scopes include the channel write scopes it needs.
 
 ## How it fits together
 

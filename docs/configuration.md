@@ -51,15 +51,17 @@ with `oauth.callback_port` naming the local port. `oauth.scopes` is the sign-in'
 list wins for that alias.
 
 The app's scopes must include every scope the sign-in asks for. The default list reads public and private messages,
-direct and group messages, the user's profile, and the searches the mentions source uses. It deliberately leaves out
-`groups:history` and the `:write` scopes.
+direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
+private channel write scopes (`channels:write`, `groups:write`) that create a channel, invite people to it and mark it
+read. It deliberately leaves out `groups:history`.
 
 ## Channels
 
 `events.channels` is the list of ids a read uses when its call names no scope. A private channel's history needs
 `groups:history`, which is not a default scope: add it to the app and to `oauth.scopes` before reading a `G…` channel
-that is private. `mark_read` needs the conversation type's `:write` scope (`channels:write`, `groups:write`, `im:write`
-or `mpim:write`), which is not a default either.
+that is private. `channels:write` and `groups:write` are default: Slack's `slack_create_conversation` tool uses them to
+create a channel and invite people to it, and `mark_read` uses them for a channel. A direct or group message marked read
+needs `im:write` or `mpim:write`, which are not default.
 
 ## Access
 

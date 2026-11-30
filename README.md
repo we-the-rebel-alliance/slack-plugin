@@ -16,7 +16,7 @@ for the teams whose agents read and change their Slack content.
 - Reads the workspace feed, a thread detail, the conversation list a person confirms and the user's mentions as pages
   with a cursor.
 - Sends, schedules or drafts a message, reacts to one and uploads a file.
-- Creates and updates canvases and lists, and creates conversations.
+- Creates a channel and invites named people to it, and creates and updates canvases and lists.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
 

@@ -91,6 +91,14 @@ does: `slack_complete_file_upload` is `send` (with a channel it shares the file 
 `share` (it can grant up to 1000 people membership), the three `slack_send_*` tools are `send`, and the rest are `read` or
 `write` as their names and effects say.
 
+### Creating a channel and inviting people
+
+`slack_create_conversation` creates a channel when the call names `channel_name`, and invites the people in `user_ids`
+in the same call. It is a `share`, so a person approves it as they do every change. The default sign-in scopes include
+`channels:write` for a public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs
+to list the tool. Slack's MCP server has no separate invite tool: people join a channel when it is created, or through
+Slack itself. If the tool is missing, sign in again so the sign-in asks for the write scopes.
+
 ## The three narrow reads
 
 `mentions_list`, `slack_search_public_and_private` and `slack_read_file` reach private content or another person's file.

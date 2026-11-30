@@ -26,9 +26,12 @@ The plugin signs in through one Slack app, and every workspace uses it. The mani
 2. Add the redirect URL `http://localhost:8765/callback` under **OAuth & Permissions**, unless it is already there.
 3. Keep PKCE on if you do not paste a client secret. A secret is only for an app that cannot use PKCE.
 
-The plugin requests a subset of the manifest's scopes. [Configuration](../configuration.md) lists every default scope and
-the two powers that are deliberately not default: `groups:history` for a private channel's history, and the write
-scopes `mark_read` needs.
+The plugin requests a subset of the manifest's scopes. [Configuration](../configuration.md) lists every default scope.
+The public and private channel write scopes (`channels:write`, `groups:write`) are default, so Slack's create-conversation
+tool can create a channel and invite named people. One power is deliberately not default: `groups:history` for a private
+channel's history. A direct or group message marked read needs `im:write` or `mpim:write`, which are not default either.
+
+Scopes are fixed when a sign-in is granted. After an upgrade that adds a scope, run `/connect` and sign in again.
 
 ## Sign in
 

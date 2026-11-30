@@ -9,7 +9,8 @@ silent, they decide.
 
 Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server
 has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, and a
-probe of the signed-in owner. Its one write is `mark_read`. Each account alias is one Slack workspace, held by Slack's MCP
+probe of the signed-in owner. Its one own write is `mark_read`; Slack's create-conversation tool creates a channel and
+invites the people named in the same approved call. Each account alias is one Slack workspace, held by Slack's MCP
 server with its own OAuth sign-in; one global Slack-app integration carries the client ID every alias signs in with.
 
 ## Names
