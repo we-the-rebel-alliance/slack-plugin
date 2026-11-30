@@ -287,7 +287,9 @@
           "scopes": [
             "channels:history",
             "channels:read",
+            "channels:write",
             "groups:read",
+            "groups:write",
             "im:history",
             "im:read",
             "mpim:history",
@@ -535,7 +537,9 @@
           "scopes": [
             "channels:history",
             "channels:read",
+            "channels:write",
             "groups:read",
+            "groups:write",
             "im:history",
             "im:read",
             "mpim:history",

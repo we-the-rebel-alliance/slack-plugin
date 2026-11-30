@@ -19521,7 +19521,9 @@ var DEFAULT_REDIRECT_URI = "http://localhost:8765/callback";
 var DEFAULT_SCOPES = [
   "channels:history",
   "channels:read",
+  "channels:write",
   "groups:read",
+  "groups:write",
   "im:history",
   "im:read",
   "mpim:history",
