@@ -33,7 +33,8 @@ function prose(text: string): string {
     .replace(/`[^`\n]*`/g, "")
 }
 
-const SECTIONS = ["What it does", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const SECTIONS = ["What it does", "Contract", "Highlights", "30-second start", "Documentation", "Development", "Release", "Licence"]
+const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 
 // The standard's legacy words that this repository may name, as scripts/repository-check matches them, plus the
 // README's own ban on history. The other products' names are left to the organisation's own check, because a plugin is
@@ -89,6 +90,23 @@ test("the README has the standard's sections, in order, under a title that is no
   const title = /^#\s+(.+)$/m.exec(text)
   if (title === null) assert.fail("the README has a title")
   assert.ok(!(title[1] ?? "").includes("@"), "the title is not a package name")
+})
+
+test("the README states the contract in five lines, and the docs page says it in full", () => {
+  const readme = read("README.md").replace(/<!--.*?-->/gs, "").replace(/(```|~~~).*?\1/gs, "")
+  const section = /^##\s+Contract\s*$(.*?)(?=^##\s|(?![\s\S]))/ms.exec(readme)
+  if (section === null) assert.fail("the README has a `## Contract` section")
+  for (const label of CONTRACT) {
+    const line = new RegExp(`^\\s*[-*]\\s+\\*\\*${label}:\\*\\*(.*)$`, "m").exec(section[1] ?? "")
+    if (line === null) assert.fail(`the README's contract has a \`**${label}:**\` line`)
+    assert.ok((line[1] ?? "").trim().length > 0, `the README's \`**${label}:**\` line says something`)
+  }
+
+  assert.ok(exists("docs/reference/contract.md"), "the docs site has the contract page")
+  const page = prose(read("docs/reference/contract.md"))
+  const heads = [...page.matchAll(/^##\s+(.+)$/gm)].map((match) => match[1]?.trim() ?? "")
+  assert.deepEqual(heads, CONTRACT)
+  assert.match(read("mkdocs.yml"), /^\s+-\s+Contract:\s+reference\/contract\.md\s*$/m)
 })
 
 test("no legacy word appears in the metadata files or in docs/", () => {

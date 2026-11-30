@@ -20,6 +20,22 @@ for the teams whose agents read and change their Slack content.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
 
+## Contract
+
+- **For:** a person who works in Slack from OpenCode, and the teams whose agents read and change their Slack content,
+  with one Slack workspace per account alias.
+- **Not for:** Slack itself, its API, its MCP server or its web app, which Slack runs; or the plugin contract and the
+  OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
+- **Publishes:** a GitHub Release at `vX.Y.Z` with `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz` (the package
+  `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
+  `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and `package.json` names `0.0.0`.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0`, pinned by tag in `package.json` and by commit
+  `f7f0e011f6c036766e721ead9d4d902587e04c44` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
+  `@opencode/plugin` and `@opencode/sdk` `2.4.1`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
+  Web API at `https://slack.com/api/`.
+- **Run by:** the OpenCode hosts that install it, the family's managed host and a person's OpenCode; not `deploy`, which
+  pins no plugin.
+
 ## Highlights
 
 - **Slack's tools, passed through.** The 27 `slack_*` MCP tools keep Slack's own names, behaviour and updates; the
@@ -60,7 +76,7 @@ The site is at **https://we-the-rebel-alliance.github.io/slack-plugin/**.
 |---|---|
 | Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md) |
 | Guides | [Several workspaces](docs/guides/several-workspaces.md), [Troubleshooting](docs/guides/troubleshooting.md) |
-| Reference | [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Security](docs/security.md) |
+| Reference | [Contract](docs/reference/contract.md), [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Security](docs/security.md) |
 | Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
 The two skills are [slack](skills/slack/SKILL.md) and [slack-search](skills/slack-search/SKILL.md).
