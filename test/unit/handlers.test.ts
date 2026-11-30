@@ -7,6 +7,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { DEFAULT_SCOPES } from "../../src/defaults.ts"
+import { statusText } from "../../src/handlers/status.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
 import { createFakeProvider, WORK } from "../support/fake.ts"
@@ -228,6 +229,30 @@ test("status lists both aliases with their owners", async () => {
   assert.equal(answer.state, "ready")
   assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
   assert.deepEqual(answer.accounts[0]!.owner?.orgs.map((org) => org.id), ["slack-team:T0AAWORK01"])
+})
+
+test("status text names each account's Slack user and workspace", async () => {
+  const answer = await fakeTable()["status"]!.run({}, callFor("default"))
+  const text = statusText(answer as Parameters<typeof statusText>[0])
+  assert.match(text, /^- work: ready \(Ana Silva, Acme\)$/m)
+  assert.match(text, /^- personal: ready \(Ana Silva \(personal\), Home\)$/m)
+})
+
+test("accounts_list names every signed-in account by credential id, workspace and user", async () => {
+  const answer = (await fakeTable()["accounts_list"]!.run({}, callFor("default"))) as {
+    accounts: { credentialID: string; teamId: string; team?: string; userId: string; user?: string; enterpriseId?: string; active: boolean }[]
+  }
+  assert.deepEqual(answer.accounts, [
+    { credentialID: "cred-work", teamId: "T0AAWORK01", team: "Acme", userId: "U0AAANA001", user: "Ana Silva", active: true },
+    { credentialID: "cred-personal", teamId: "T0BBPERS01", team: "Home", userId: "U0BBANA002", user: "Ana Silva (personal)", active: true },
+  ])
+})
+
+test("accounts_list leaves out an alias with no usable sign-in", async () => {
+  const answer = (await handlersWith(createFakeProvider({ signedOut: ["work"] }))["accounts_list"]!.run({}, callFor("default"))) as {
+    accounts: { credentialID: string }[]
+  }
+  assert.deepEqual(answer.accounts.map((account) => account.credentialID), ["cred-personal"])
 })
 
 test("status says needs_sign_in for an alias with no sign-in", async () => {

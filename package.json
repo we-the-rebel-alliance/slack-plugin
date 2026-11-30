@@ -175,6 +175,13 @@
           "auth.test"
         ]
       },
+      "accounts_list": {
+        "class": "read",
+        "accounts": "none",
+        "operations": [
+          "auth.test"
+        ]
+      },
       "probe": {
         "class": "read",
         "accounts": "optional",

@@ -4,10 +4,10 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { identityOf } from "../../src/provider/slack.ts"
+import { createSlackProvider, identityOf } from "../../src/provider/slack.ts"
 import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
 import { callTool } from "../../src/provider/mcp.ts"
-import { credential, webCall, type WebContext } from "../../src/provider/web.ts"
+import { credential, credentials, webCall, type WebContext } from "../../src/provider/web.ts"
 import { failure } from "../../src/errors.ts"
 import { callFor } from "../support/context.ts"
 
@@ -162,6 +162,72 @@ test("credential reads the alias's own server, and falls back to its name", asyn
   assert.deepEqual(found?.metadata, { scope: "channels:read users:read" })
   const unnamed: WebContext = { mcp: { list: async () => ({ data: [] }) }, integration: { connection: { active: async () => ({ type: "credential", id: "slack-work" }), resolve: async () => ({ type: "oauth", access: ACCESS }) } } }
   assert.equal((await credential(unnamed, "work"))?.token, ACCESS)
+})
+
+test("credentials names every credential on the alias's server, with the active one marked", async () => {
+  const tokens: Record<string, string> = { "cred-work": "access-work", "cred-personal": "access-personal" }
+  const resolved: string[] = []
+  const context: WebContext = {
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      get: async ({ integrationID }) => ({
+        data: {
+          id: integrationID,
+          connections: [
+            { type: "credential", id: "cred-work", label: "Slack", method: "oauth" },
+            { type: "credential", id: "cred-personal", label: "Slack 2", method: "oauth" },
+          ],
+        },
+      }),
+      connection: {
+        active: async () => ({ type: "credential", id: "cred-personal" }),
+        resolve: async (connection) => {
+          const id = (connection as { readonly id: string }).id
+          resolved.push(id)
+          return { type: "oauth", access: tokens[id], metadata: { scope: "channels:read" } }
+        },
+      },
+    },
+  }
+  const found = await credentials(context, "work")
+  assert.deepEqual(found.map((item) => [item.id, item.active]), [["cred-work", false], ["cred-personal", true]])
+  assert.deepEqual(resolved, ["cred-work", "cred-personal"])
+  assert.deepEqual(found[0]?.metadata, { scope: "channels:read" })
+})
+
+test("credentials falls back to the active credential when OpenCode gives no integration list", async () => {
+  const found = await credentials(webContext(), "work")
+  assert.deepEqual(found.map((item) => [item.id, item.active]), [["int-work", true]])
+})
+
+test("each alias's read runs that alias's own server tool", async () => {
+  const seen: string[] = []
+  const ctx = {
+    tool: {
+      list: async () => [
+        {
+          id: "slack-work_slack_read_channel",
+          execute: async () => {
+            seen.push("work")
+            return { output: { messages: [] }, content: [] }
+          },
+        },
+        {
+          id: "slack-personal_slack_read_channel",
+          execute: async () => {
+            seen.push("personal")
+            return { output: { messages: [] }, content: [] }
+          },
+        },
+      ],
+    },
+    mcp: { list: async () => ({ data: [] }) },
+    integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+  }
+  const provider = createSlackProvider(ctx as never)
+  await provider.readChannel("work", { channel_id: "C0AAWORK01" }, callFor("work") as never)
+  await provider.readChannel("personal", { channel_id: "D0BBROWAN1" }, callFor("personal") as never)
+  assert.deepEqual(seen, ["work", "personal"])
 })
 
 test("callTool runs the alias's own Slack tool with the caller's context", async () => {

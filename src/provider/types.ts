@@ -22,6 +22,15 @@ export interface SlackIdentity {
   readonly host?: string
 }
 
+/** One signed-in account: the OpenCode credential that holds it, and the workspace and user Slack names. */
+export interface SignedInAccount {
+  /** The credential's OpenCode id, which never changes when the account is made active or another is signed in. */
+  readonly credentialID: string
+  /** True for the credential OpenCode uses when a call on this server names no other. */
+  readonly active: boolean
+  readonly identity: SlackIdentity
+}
+
 /** One message as Slack's answers give it. */
 export interface SlackMessage {
   readonly ts: string
@@ -87,6 +96,8 @@ export interface SlackProvider {
   asOf(): string
   /** `auth.test`: the workspace and user the alias is signed in as. Never reads content. */
   identity(alias: string, signal?: AbortSignal): Promise<SlackIdentity>
+  /** Every credential the alias's server holds, each resolved without making it active. */
+  accounts(alias: string, signal?: AbortSignal): Promise<readonly SignedInAccount[]>
   /** The scopes Slack granted the alias's sign-in, when OpenCode stored them with the credential. */
   grantedScopes(alias: string): Promise<readonly string[] | undefined>
   /** `slack_read_channel`, through the alias's own MCP server. */

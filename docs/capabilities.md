@@ -8,6 +8,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | `auth.test` |
+| `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
 | `events_list` | read | optional | `auth.test`, `slack_read_channel` |
 | `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
@@ -76,6 +77,7 @@ past it.
 | Method | Reads | Notes |
 |---|---|---|
 | `status` | nothing | The versions, each alias's state and owner, the agents the access rules miss. |
+| `accounts_list` | `auth.test`, once per credential | Every signed-in account by OpenCode credential id, with Slack's workspace and user names and which credential is active. |
 | `probe` | `auth.test` (the profile read is declared for the inventory, not called) | The account and owner, with `orgs` naming the workspace and, on a grid, the organization. No content. |
 | `events_list` | the workspace source | Oldest first; the cursor is bound to the account and scope. |
 | `thread_read` | a listed event's thread | The source's detail read. A thread over the source's limit is `TOO_LARGE`, never cut. |

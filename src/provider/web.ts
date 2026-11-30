@@ -12,15 +12,25 @@ import { secretKinds } from "@we-the-rebel-alliance/plugin-contract/events"
 import { failure, needsSignIn, rateLimited, scopeMissing } from "../errors.ts"
 import { SLACK_API_URL } from "./endpoints.ts"
 
-/** The part of the plugin context a Web API call needs: the server list and the connection store. */
+/** The part of the plugin context a Web API call needs: the server list, the integrations and the connection store. */
 export interface WebContext {
   readonly mcp: { list(): Promise<{ readonly data: readonly { readonly name: string; readonly integrationID?: string | undefined }[] }> }
   readonly integration: {
+    /** Every integration OpenCode lists, with the credentials each holds. */
+    readonly get?: (input: { readonly integrationID: string }) => Promise<unknown>
     readonly connection: {
       active(integrationID: string): Promise<unknown>
       resolve(connection: unknown): Promise<unknown>
     }
   }
+}
+
+/** One credential the alias's server holds, resolved without making it active. */
+export interface StoredCredential {
+  readonly id: string
+  readonly token: string
+  readonly active: boolean
+  readonly metadata?: Readonly<Record<string, unknown>>
 }
 
 /** The three Web API methods the plugin calls. */
@@ -70,21 +80,54 @@ function scrub(value: unknown): unknown {
   return value
 }
 
-/** The alias's active OAuth credential, or undefined when there is none the plugin may use. */
-export async function credential(ctx: WebContext, alias: string): Promise<{ readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined> {
+/** The integration that holds the alias's server sign-in: the server's own id, or its name when OpenCode lists none. */
+async function integrationIDOf(ctx: WebContext, alias: string): Promise<string> {
   const name = accountName("slack", alias)
-  let integrationID = name
   try {
     const server = (await ctx.mcp.list()).data.find((entry) => entry.name === name)
-    if (typeof server?.integrationID === "string" && server.integrationID !== "") integrationID = server.integrationID
+    if (typeof server?.integrationID === "string" && server.integrationID !== "") return server.integrationID
   } catch {
     // The list is an optimisation: the integration id falls back to the server name.
   }
-  const connection = await ctx.integration.connection.active(integrationID).catch(() => undefined)
-  if (!isRecord(connection) || connection["type"] === "env") return undefined
-  const value = await ctx.integration.connection.resolve(connection).catch(() => undefined)
+  return name
+}
+
+/** A resolved OAuth value, with only the token and metadata the plugin uses. */
+function resolved(value: unknown): { readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined {
   if (!isRecord(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return undefined
   return { token: value["access"], ...(isRecord(value["metadata"]) ? { metadata: value["metadata"] } : {}) }
+}
+
+/** The alias's active OAuth credential, or undefined when there is none the plugin may use. */
+export async function credential(ctx: WebContext, alias: string): Promise<{ readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined> {
+  const integrationID = await integrationIDOf(ctx, alias)
+  const connection = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  if (!isRecord(connection) || connection["type"] === "env") return undefined
+  return resolved(await ctx.integration.connection.resolve(connection).catch(() => undefined))
+}
+
+/**
+ * Every OAuth credential the alias's server holds, with the active one marked. Each is resolved on its own, so a
+ * credential that is not active is named and read without being switched to. When OpenCode gives no integration list,
+ * only the active credential is known, and it is the one this answers.
+ */
+export async function credentials(ctx: WebContext, alias: string): Promise<readonly StoredCredential[]> {
+  const integrationID = await integrationIDOf(ctx, alias)
+  const active = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  const activeID = isRecord(active) && typeof active["id"] === "string" ? active["id"] : undefined
+  const listed = ctx.integration.get === undefined ? undefined : await ctx.integration.get({ integrationID }).catch(() => undefined)
+  const connections = isRecord(listed) && isRecord(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : []
+  const found: StoredCredential[] = []
+  for (const connection of connections) {
+    if (!isRecord(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue
+    const value = resolved(await ctx.integration.connection.resolve(connection).catch(() => undefined))
+    if (value === undefined) continue
+    found.push({ id: connection["id"], active: connection["id"] === activeID, ...value })
+  }
+  if (found.length > 0) return found
+  if (!isRecord(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") return []
+  const value = resolved(await ctx.integration.connection.resolve(active).catch(() => undefined))
+  return value === undefined ? [] : [{ id: active["id"], active: true, ...value }]
 }
 
 /**
@@ -92,10 +135,14 @@ export async function credential(ctx: WebContext, alias: string): Promise<{ read
  * strings; a refusal is a contract code with one next step.
  */
 export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
-  const server = accountName("slack", alias)
   const found = await credential(ctx, alias)
-  if (found === undefined) throw needsSignIn(alias, server, method)
+  if (found === undefined) throw needsSignIn(alias, accountName("slack", alias), method)
+  return webCallWithToken(alias, method, params, found.token, signal)
+}
 
+/** One Web API request with a credential already resolved: used for an account that is not the active one. */
+export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+  const server = accountName("slack", alias)
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
   let status: number
@@ -104,7 +151,7 @@ export async function webCall(ctx: WebContext, alias: string, method: SlackApiMe
   try {
     const response = await fetch(`${SLACK_API_URL}${method}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${found.token}`, "content-type": "application/x-www-form-urlencoded" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(params).toString(),
       redirect: "error",
       signal: stop,
