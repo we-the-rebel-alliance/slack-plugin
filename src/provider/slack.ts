@@ -7,8 +7,8 @@ import { serverName } from "../accounts.ts"
 import { failure } from "../errors.ts"
 import { channelOptions, channelPage } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
-import { credential, webCall } from "./web.ts"
-import type { ChannelPage, ChannelRead, ChannelOption, SearchPage, SlackIdentity, SlackProvider, ThreadRead, ToolCall } from "./types.ts"
+import { credential, credentials, webCall, webCallWithToken } from "./web.ts"
+import type { ChannelPage, ChannelRead, ChannelOption, SearchPage, SignedInAccount, SlackIdentity, SlackProvider, ThreadRead, ToolCall } from "./types.ts"
 
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
@@ -56,6 +56,15 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
 
     async identity(alias, signal) {
       return identityOf(await webCall(ctx, alias, "auth.test", {}, signal), alias)
+    },
+
+    async accounts(alias, signal): Promise<readonly SignedInAccount[]> {
+      const found: SignedInAccount[] = []
+      for (const stored of await credentials(ctx, alias)) {
+        const identity = identityOf(await webCallWithToken(alias, "auth.test", {}, stored.token, signal), alias)
+        found.push({ credentialID: stored.id, active: stored.active, identity })
+      }
+      return found
     },
 
     async grantedScopes(alias) {

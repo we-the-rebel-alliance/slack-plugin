@@ -9,6 +9,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { SlackOptions } from "../options.ts"
 import type { SlackProvider } from "../provider/types.ts"
+import { accountsHandler } from "./accounts.ts"
 import { channelsListHandler } from "./channels-list.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { markReadHandler } from "./mark-read.ts"
@@ -35,6 +36,7 @@ export interface HandlerContext {
 export function createHandlers(context: HandlerContext): HandlerTable {
   return {
     status: statusHandler(context),
+    accounts_list: accountsHandler(context),
     probe: probeHandler(context),
     events_list: eventsListHandler(context),
     thread_read: threadReadHandler(context),

@@ -54,7 +54,8 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
 export function statusText(answer: StatusAnswer): string {
   const lines = [`Slack ${answer.version} on OpenCode ${answer.host.version}: ${answer.state}.`]
   for (const account of answer.accounts) {
-    const owner = account.owner === undefined ? "" : ` (${account.owner.label})`
+    const names = account.owner === undefined ? [] : [account.owner.label, ...(account.owner.orgs ?? []).map((org) => org.label)]
+    const owner = names.length === 0 ? "" : ` (${[...new Set(names)].join(", ")})`
     const reason = account.reason === undefined ? "" : ` — ${account.reason}`
     lines.push(`- ${account.alias}: ${account.state}${owner}${reason}`)
   }

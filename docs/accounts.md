@@ -47,4 +47,9 @@ and alias.
 
 `status` lists each alias with `ready`, `needs_sign_in` or `error`, and the owner once the alias has answered: the Slack
 user, with `orgs` naming the workspace (`slack-team:T…`) and, on an Enterprise Grid, the organization
-(`slack-enterprise:E…`).
+(`slack-enterprise:E…`). The `/slack` text names the user and the workspace on each line.
+
+`accounts_list` answers every signed-in account, keyed by its OpenCode credential id: `credentialID`, `teamId`, `team`,
+`userId`, `user`, `enterpriseId` when the workspace is on a grid, and `active` for the credential its server uses. It
+resolves each credential on its own, so reading the list never switches the active account. An alias with no usable
+sign-in is left out; `status` names its state and next step.

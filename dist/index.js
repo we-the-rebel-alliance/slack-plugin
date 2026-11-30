@@ -16923,8 +16923,8 @@ function convertBaseSchema(schema, ctx) {
       });
     }
     ctx.processing.add(refPath);
-    const resolved = resolveRef(refPath, ctx);
-    const zodSchema2 = convertSchema(resolved, ctx);
+    const resolved2 = resolveRef(refPath, ctx);
+    const zodSchema2 = convertSchema(resolved2, ctx);
     ctx.refs.set(refPath, zodSchema2);
     ctx.processing.delete(refPath);
     return zodSchema2;
@@ -19142,17 +19142,17 @@ function prepareCall(entry, raw, accounts, plans) {
     const plan = plans.reserve(planId, entry.name);
     if (!plan.ok) throw new RegisterError(refusal(plan.code, plan.problems.join("; "), "Plan again, then commit with the planId it answers."));
     try {
-      const resolved2 = accounts.length === 0 ? { ok: true, alias: plan.reservation.account } : resolveAccount(accounts, { account: plan.reservation.account });
-      if (!resolved2.ok) throw new RegisterError(refusal("ACCOUNT_UNKNOWN", resolved2.what, resolved2.next));
-      return { input, account: resolved2.alias, reservation: plan.reservation, plan: plan.reservation.answer };
+      const resolved22 = accounts.length === 0 ? { ok: true, alias: plan.reservation.account } : resolveAccount(accounts, { account: plan.reservation.account });
+      if (!resolved22.ok) throw new RegisterError(refusal("ACCOUNT_UNKNOWN", resolved22.what, resolved22.next));
+      return { input, account: resolved22.alias, reservation: plan.reservation, plan: plan.reservation.answer };
     } catch (error2) {
       plans.release(plan.reservation);
       throw error2;
     }
   }
-  const resolved = entry.item.accounts === "optional" ? resolveAccount(accounts, { account }) : { ok: true, alias: DEFAULT_ALIAS };
-  if (!resolved.ok) throw new RegisterError(refusal(resolved.code, resolved.what, resolved.next));
-  return { input, account: resolved.alias };
+  const resolved2 = entry.item.accounts === "optional" ? resolveAccount(accounts, { account }) : { ok: true, alias: DEFAULT_ALIAS };
+  if (!resolved2.ok) throw new RegisterError(refusal(resolved2.code, resolved2.what, resolved2.next));
+  return { input, account: resolved2.alias };
 }
 function checkedOutput(entry, value) {
   if (entry.item.plans === true) {
@@ -19310,7 +19310,7 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
     if (typeof sessionID !== "string" || sessionID === "") throw new RegisterError(refusal("INPUT_INVALID", "the RPC envelope needs a sessionID", "Pass the session the call runs as."));
     const input = raw["input"];
     if (!plain4(input)) throw new RegisterError(refusal("INPUT_INVALID", "the RPC envelope needs an input object", "Pass the method's input as the envelope's input."));
-    const resolved = await rulesOf(context, sessionID);
+    const resolved2 = await rulesOf(context, sessionID);
     const nonRead = entry.item.class !== "read";
     const callID = `rpc:${randomUUID2()}`;
     let gated = false;
@@ -19330,15 +19330,15 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
           const failure4 = entry.item.commits !== void 0 && checked.code === "GRANT_ACCOUNT_MISMATCH" ? refusal("ACCOUNT_MISMATCH", "the grant names another account than the plan", "Issue the grant for the account the plan was made for.") : checked.refusal;
           throw new RegisterError(failure4);
         }
-        if (callEffect(environment.name, entry, prepared.account, resolved.rules) === "deny") {
+        if (callEffect(environment.name, entry, prepared.account, resolved2.rules) === "deny") {
           throw new RegisterError(refusal("PERMISSION_DENIED", `${environment.name}.${entry.name} is denied for this session's agent`, "Use a session whose agent allows it."));
         }
         gated = true;
       } else {
         prepared = prepareCall(entry, input, environment.accounts, environment.plans);
-        const effect = callEffect(environment.name, entry, prepared.account, resolved.rules);
+        const effect = callEffect(environment.name, entry, prepared.account, resolved2.rules);
         if (effect === "allow") {
-          await gate(context, environment.name, entry, { sessionID, agent: resolved.agent, messageID: "msg_rpc", id: callID, signal: rpc.signal }, prepared.account, { save: false });
+          await gate(context, environment.name, entry, { sessionID, agent: resolved2.agent, messageID: "msg_rpc", id: callID, signal: rpc.signal }, prepared.account, { save: false });
           gated = true;
           throw new RegisterError(refusal("PERMISSION_DENIED", `${environment.name}.${entry.name} is a ${entry.item.class} and an allow rule is not a confirmation for RPC`, "A non-read method over RPC needs a permission ask or a host-signed action grant."));
         }
@@ -19352,7 +19352,7 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
       const source2 = { type: "tool", messageID: "msg_rpc", id: callID };
       if (fresh) freshAsks.add(callID);
       try {
-        await gate(context, environment.name, entry, { sessionID, agent: resolved.agent, messageID: "msg_rpc", id: callID, signal: rpc.signal }, prepared.account, { save: false, source: source2 });
+        await gate(context, environment.name, entry, { sessionID, agent: resolved2.agent, messageID: "msg_rpc", id: callID, signal: rpc.signal }, prepared.account, { save: false, source: source2 });
       } catch (error2) {
         throw new RegisterError(permissionRefusal(error2, `${environment.name}.${entry.name}`));
       } finally {
@@ -19361,7 +19361,7 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
     }
     const messageID = "msg_rpc";
     const id = `rpc:${randomUUID2()}`;
-    const value = await execute(environment, entry, prepared, { sessionID, agent: resolved.agent, messageID, id, signal: rpc.signal, progress: async () => {
+    const value = await execute(environment, entry, prepared, { sessionID, agent: resolved2.agent, messageID, id, signal: rpc.signal, progress: async () => {
     }, door: "rpc" }, bus);
     return value === void 0 ? null : JSON.parse(JSON.stringify(value));
   } catch (error2) {
@@ -19730,6 +19730,63 @@ async function registerSlackAccounts(ctx, manifest2, options, client) {
 function accountProfiles(ctx) {
   const raw = ctx.options?.["accounts"];
   return isRecord2(raw) ? raw : {};
+}
+
+// src/handlers/accounts.ts
+var EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false };
+var ACCOUNTS_SCHEMA = {
+  type: "object",
+  properties: {
+    accounts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          credentialID: { type: "string", minLength: 1 },
+          teamId: { type: "string", minLength: 1 },
+          team: { type: "string", minLength: 1 },
+          userId: { type: "string", minLength: 1 },
+          user: { type: "string", minLength: 1 },
+          enterpriseId: { type: "string", minLength: 1 },
+          active: { type: "boolean" }
+        },
+        required: ["credentialID", "teamId", "userId", "active"],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ["accounts"],
+  additionalProperties: false
+};
+function accountsHandler(context) {
+  return {
+    description: "List every signed-in Slack account by its OpenCode credential id, with the workspace and user names Slack gives and which credential is active.",
+    input: EMPTY_INPUT,
+    output: ACCOUNTS_SCHEMA,
+    async run(_input, call) {
+      const accounts = [];
+      for (const profile of context.profiles) {
+        let signedIn;
+        try {
+          signedIn = await context.provider.accounts(profile.alias, call.signal);
+        } catch {
+          continue;
+        }
+        for (const account of signedIn) {
+          accounts.push({
+            credentialID: account.credentialID,
+            teamId: account.identity.teamId,
+            ...account.identity.teamName === void 0 ? {} : { team: account.identity.teamName },
+            userId: account.identity.userId,
+            ...account.identity.userName === void 0 ? {} : { user: account.identity.userName },
+            ...account.identity.enterpriseId === void 0 ? {} : { enterpriseId: account.identity.enterpriseId },
+            active: account.active
+          });
+        }
+      }
+      return { accounts };
+    }
+  };
 }
 
 // src/errors.ts
@@ -20345,7 +20402,8 @@ async function statusOf(context, unguardedAgents2, signal) {
 function statusText(answer) {
   const lines = [`Slack ${answer.version} on OpenCode ${answer.host.version}: ${answer.state}.`];
   for (const account of answer.accounts) {
-    const owner = account.owner === void 0 ? "" : ` (${account.owner.label})`;
+    const names = account.owner === void 0 ? [] : [account.owner.label, ...(account.owner.orgs ?? []).map((org) => org.label)];
+    const owner = names.length === 0 ? "" : ` (${[...new Set(names)].join(", ")})`;
     const reason = account.reason === void 0 ? "" : ` \u2014 ${account.reason}`;
     lines.push(`- ${account.alias}: ${account.state}${owner}${reason}`);
   }
@@ -20353,11 +20411,11 @@ function statusText(answer) {
   if (answer.nextStep !== null) lines.push(`Next step: ${answer.nextStep}`);
   return lines.join("\n");
 }
-var EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false };
+var EMPTY_INPUT2 = { type: "object", properties: {}, additionalProperties: false };
 function statusHandler(context) {
   return {
     description: "Read the Slack plugin's state: its host range, every account alias with its owner, and the next step when one is not ready.",
-    input: EMPTY_INPUT,
+    input: EMPTY_INPUT2,
     output: STATUS_SCHEMA,
     async run(_input, call) {
       return statusOf(context, await call.unguardedAgents(), call.signal);
@@ -20461,6 +20519,7 @@ function threadReadHandler(context) {
 function createHandlers(context) {
   return {
     status: statusHandler(context),
+    accounts_list: accountsHandler(context),
     probe: probeHandler(context),
     events_list: eventsListHandler(context),
     thread_read: threadReadHandler(context),
@@ -20569,24 +20628,50 @@ function scrub(value) {
   }
   return value;
 }
-async function credential(ctx, alias) {
+async function integrationIDOf(ctx, alias) {
   const name = accountName("slack", alias);
-  let integrationID = name;
   try {
     const server = (await ctx.mcp.list()).data.find((entry) => entry.name === name);
-    if (typeof server?.integrationID === "string" && server.integrationID !== "") integrationID = server.integrationID;
+    if (typeof server?.integrationID === "string" && server.integrationID !== "") return server.integrationID;
   } catch {
   }
-  const connection = await ctx.integration.connection.active(integrationID).catch(() => void 0);
-  if (!isRecord5(connection) || connection["type"] === "env") return void 0;
-  const value = await ctx.integration.connection.resolve(connection).catch(() => void 0);
+  return name;
+}
+function resolved(value) {
   if (!isRecord5(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return void 0;
   return { token: value["access"], ...isRecord5(value["metadata"]) ? { metadata: value["metadata"] } : {} };
 }
+async function credential(ctx, alias) {
+  const integrationID = await integrationIDOf(ctx, alias);
+  const connection = await ctx.integration.connection.active(integrationID).catch(() => void 0);
+  if (!isRecord5(connection) || connection["type"] === "env") return void 0;
+  return resolved(await ctx.integration.connection.resolve(connection).catch(() => void 0));
+}
+async function credentials(ctx, alias) {
+  const integrationID = await integrationIDOf(ctx, alias);
+  const active = await ctx.integration.connection.active(integrationID).catch(() => void 0);
+  const activeID = isRecord5(active) && typeof active["id"] === "string" ? active["id"] : void 0;
+  const listed = ctx.integration.get === void 0 ? void 0 : await ctx.integration.get({ integrationID }).catch(() => void 0);
+  const connections = isRecord5(listed) && isRecord5(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : [];
+  const found = [];
+  for (const connection of connections) {
+    if (!isRecord5(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue;
+    const value2 = resolved(await ctx.integration.connection.resolve(connection).catch(() => void 0));
+    if (value2 === void 0) continue;
+    found.push({ id: connection["id"], active: connection["id"] === activeID, ...value2 });
+  }
+  if (found.length > 0) return found;
+  if (!isRecord5(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") return [];
+  const value = resolved(await ctx.integration.connection.resolve(active).catch(() => void 0));
+  return value === void 0 ? [] : [{ id: active["id"], active: true, ...value }];
+}
 async function webCall(ctx, alias, method, params, signal) {
-  const server = accountName("slack", alias);
   const found = await credential(ctx, alias);
-  if (found === void 0) throw needsSignIn(alias, server, method);
+  if (found === void 0) throw needsSignIn(alias, accountName("slack", alias), method);
+  return webCallWithToken(alias, method, params, found.token, signal);
+}
+async function webCallWithToken(alias, method, params, token, signal) {
+  const server = accountName("slack", alias);
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
   let status;
@@ -20595,7 +20680,7 @@ async function webCall(ctx, alias, method, params, signal) {
   try {
     const response = await fetch(`${SLACK_API_URL}${method}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${found.token}`, "content-type": "application/x-www-form-urlencoded" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(params).toString(),
       redirect: "error",
       signal: stop
@@ -20661,6 +20746,14 @@ function createSlackProvider(ctx) {
     asOf: () => (/* @__PURE__ */ new Date()).toISOString(),
     async identity(alias, signal) {
       return identityOf(await webCall(ctx, alias, "auth.test", {}, signal), alias);
+    },
+    async accounts(alias, signal) {
+      const found = [];
+      for (const stored of await credentials(ctx, alias)) {
+        const identity = identityOf(await webCallWithToken(alias, "auth.test", {}, stored.token, signal), alias);
+        found.push({ credentialID: stored.id, active: stored.active, identity });
+      }
+      return found;
     },
     async grantedScopes(alias) {
       const found = await credential(ctx, alias).catch(() => void 0);

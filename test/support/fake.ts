@@ -8,7 +8,7 @@
 import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { failure, needsSignIn } from "../../src/errors.ts"
 import { serverName } from "../../src/accounts.ts"
-import type { ChannelOption, ChannelPage, ChannelRead, SearchPage, SlackIdentity, SlackMessage, SlackProvider, ThreadRead, ToolCall } from "../../src/provider/types.ts"
+import type { ChannelOption, ChannelPage, ChannelRead, SearchPage, SignedInAccount, SlackIdentity, SlackMessage, SlackProvider, ThreadRead, ToolCall } from "../../src/provider/types.ts"
 
 /** The answer's time, fixed so a recorded fixture is deterministic. */
 export const AS_OF = "2026-11-20T09:00:00.000Z"
@@ -124,6 +124,10 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
 
     async identity(alias) {
       return workspace(alias).identity
+    },
+
+    async accounts(alias): Promise<readonly SignedInAccount[]> {
+      return [{ credentialID: `cred-${alias}`, active: true, identity: workspace(alias).identity }]
     },
 
     async grantedScopes(alias) {

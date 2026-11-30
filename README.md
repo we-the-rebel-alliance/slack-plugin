@@ -42,8 +42,8 @@ for the teams whose agents read and change their Slack content.
   plugin classifies them for access and does not proxy them.
 - **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
   sign-in, cursors and tool rules.
-- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `probe` and
-  `mark_read` use the same account's sign-in.
+- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `accounts_list`,
+  `probe` and `mark_read` use the same account's sign-in.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
 - **Confirmed writes.** `mark_read` and Slack's writes need an OpenCode ask or a host-signed grant; an allow rule alone
@@ -118,6 +118,7 @@ MIT. See [LICENSE](LICENSE).
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | `auth.test` |
+| `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
 | `events_list` | read | optional | `auth.test`, `slack_read_channel` |
 | `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
