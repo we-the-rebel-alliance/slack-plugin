@@ -22,7 +22,8 @@ for the teams whose agents read and change their Slack content.
   and the exact text, and posts them only after the person confirms.
 - Deletes a message the account itself posted, behind one confirmation.
 - Reacts to a message and uploads a file.
-- Creates a channel and invites named people to it, and creates and updates canvases and lists.
+- Creates a channel and invites named people to it, invites people to a channel that already exists, and creates and
+  updates canvases and lists.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
 
@@ -55,8 +56,8 @@ for the teams whose agents read and change their Slack content.
   account's own message. Each previews, then commits only the plan the person confirmed.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
-- **Confirmed writes.** `mark_read`, the actions' commits and Slack's writes need an OpenCode ask or a host-signed
-  grant; an allow rule alone is not a confirmation.
+- **Confirmed writes.** `mark_read`, `channel_invite`, the actions' commits and Slack's writes need an OpenCode ask or a
+  host-signed grant; an allow rule alone is not a confirmation.
 - **Raw sends denied.** Slack's own send, draft, schedule and file-share tools are denied at every access level, so a
   message goes only where the send action resolved it.
 - **Three private reads denied.** `mentions_list`, Slack's private search and Slack's file read are denied at every
@@ -142,6 +143,7 @@ MIT. See [LICENSE](LICENSE).
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
 | `mark_read` | write | optional | `conversations.mark` |
+| `channel_invite` | share | optional | `conversations.invite` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
 | `mcp:slack_complete_file_upload` | send | optional | — |

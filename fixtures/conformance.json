@@ -415,6 +415,10 @@
               "label": "<redacted:personal>"
             },
             {
+              "id": "G0AAWORK02",
+              "label": "<redacted:personal>"
+            },
+            {
               "id": "D0AAKAI001",
               "label": "<redacted:personal>"
             }
@@ -610,6 +614,22 @@
       "nextStep": null
     }
   },
+  "methods": {
+    "channel_invite": {
+      "input": {
+        "channel": "C0AAWORK01",
+        "users": [
+          "U0AAKAI001"
+        ]
+      },
+      "answer": {
+        "channel_id": "C0AAWORK01",
+        "invited": [
+          "U0AAKAI001"
+        ]
+      }
+    }
+  },
   "actions": [
     {
       "id": "slack.reply",
@@ -731,6 +751,12 @@
       "plan_reply": {
         "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500",
         "text": "Thanks, I will look at the notes today."
+      },
+      "channel_invite": {
+        "channel": "C0AAWORK01",
+        "users": [
+          "U0AAKAI001"
+        ]
       },
       "plan_send": {
         "to": "U0AAKAI001",

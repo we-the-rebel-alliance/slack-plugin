@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `channel_invite` invites up to 100 named people to a channel that already exists, with `conversations.invite`.
+
 ## 0.0.3 (2026-12-01)
 
 - A message reaches only the person or channel it was addressed to. The `slack.send` action resolves the conversation

@@ -142,6 +142,8 @@ export interface SlackProvider {
   search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<SearchPage>
   /** `conversations.mark`, as the alias's own sign-in. */
   mark(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
+  /** `conversations.invite`, as the alias's own sign-in: the people in `users` join `channel`. */
+  invite(alias: string, input: { readonly channel: string; readonly users: readonly string[] }, signal?: AbortSignal): Promise<void>
   /** `chat.postMessage`, as the alias's own sign-in: `text` in `channel`, under `threadTs` when given. Answers the posted ts. */
   postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }>
   /** `users.info`: who one user id is. */

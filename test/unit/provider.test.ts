@@ -187,6 +187,59 @@ test("postMessage refuses an answer without a channel and ts", async () => {
   await assert.rejects(() => withFetch(stub, () => provider.postMessage("work", { channel: "C0AAWORK01", threadTs: "1795081200.000500", text: "Thanks." })), /UNAVAILABLE:/)
 })
 
+test("invite invites the named people as one comma-separated conversations.invite", async () => {
+  let seen: { url: string; body: string; authorization: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body), authorization: (init.headers as Record<string, string>)["authorization"]! }
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, channel: { id: "C0AAWORK01" } }) }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, () => provider.invite("work", { channel: "C0AAWORK01", users: ["U0AAKAI001", "U0AAANA001"] }))
+  assert.equal(seen?.url, "https://slack.com/api/conversations.invite")
+  assert.equal(seen?.authorization, `Bearer ${ACCESS}`)
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), { channel: "C0AAWORK01", users: "U0AAKAI001,U0AAANA001" })
+})
+
+test("invite treats already_in_channel for one person as the call's answer", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "already_in_channel" }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, () => provider.invite("work", { channel: "C0AAWORK01", users: ["U0AAKAI001"] }))
+})
+
+test("invite refuses already_in_channel when the call names several people", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "already_in_channel" }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await assert.rejects(
+    () => withFetch(stub, () => provider.invite("work", { channel: "C0AAWORK01", users: ["U0AAKAI001", "U0AAJOR003"] })),
+    /INPUT_INVALID: Slack's conversations\.invite refused the input \(already_in_channel\)\. Next step: Remove the people already in the channel from users, then invite the rest\.$/,
+  )
+})
+
+test("invite maps Slack's refusals to the contract's codes, with one plain next step", async () => {
+  const cases: { body: unknown; code: string; next?: string }[] = [
+    { body: { ok: false, error: "missing_scope", needed: "groups:write" }, code: "SCOPE_MISSING" },
+    { body: { ok: false, error: "not_in_channel" }, code: "INPUT_INVALID", next: "Check the channel and user ids, then try again." },
+    { body: { ok: false, error: "channel_not_found" }, code: "INPUT_INVALID", next: "Check the channel and user ids, then try again." },
+    { body: { ok: false, error: "user_not_found" }, code: "INPUT_INVALID", next: "Check the channel and user ids, then try again." },
+    { body: { ok: false, error: "cant_invite_self" }, code: "INPUT_INVALID", next: "Check the channel and user ids, then try again." },
+    { body: { ok: false, error: "invalid_auth" }, code: "NEEDS_SIGN_IN" },
+    { body: { ok: false, error: "ratelimited" }, code: "RATE_LIMITED" },
+  ]
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  for (const item of cases) {
+    const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => item.body })) as unknown as typeof globalThis.fetch
+    try {
+      await withFetch(stub, () => provider.invite("work", { channel: "C0AAWORK01", users: ["U0AAKAI001"] }))
+      assert.fail(`expected ${item.code}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      assert.match(message, new RegExp(`^${item.code}: `), item.code)
+      if (item.next !== undefined) assert.match(message, new RegExp(`Next step: ${item.next}$`), item.code)
+      assert.equal(message.includes(ACCESS), false, "the token never appears in a refusal")
+    }
+  }
+})
+
 test("webCall keeps a 429's Retry-After", async () => {
   const stub = (async () => ({ status: 429, headers: { get: () => "7" }, json: async () => undefined })) as unknown as typeof globalThis.fetch
   try {

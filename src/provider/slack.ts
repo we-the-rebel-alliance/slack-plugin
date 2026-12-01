@@ -1,5 +1,6 @@
 /**
- * The real Slack provider: the alias's own MCP server for its reads, and its own credential for the Web API calls. Every method takes the alias, so a call for `work` can only reach `slack-work`.
+ * The real Slack provider: the alias's own MCP server for its reads, and its own credential for the Web API calls.
+ * Every method takes the alias, so a call for `work` can only reach `slack-work`.
  */
 import type { Plugin } from "@opencode/plugin"
 import { serverName } from "../accounts.ts"
@@ -185,6 +186,14 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
 
     async mark(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void> {
       await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal)
+    },
+
+    async invite(alias, input: { readonly channel: string; readonly users: readonly string[] }, signal?: AbortSignal): Promise<void> {
+      // Slack refuses the whole invite when any named person cannot join. When the call names one person who is
+      // already a member, that refusal is the answer its intent asked for; a longer list stays all or nothing, so its
+      // refusal reaches the caller and nobody is reported as invited.
+      const accept = input.users.length === 1 ? { accept: ["already_in_channel"] } : {}
+      await webCall(ctx, alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept)
     },
 
     async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }> {

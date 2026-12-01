@@ -21,6 +21,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
 | `mark_read` | write | optional | `conversations.mark` |
+| `channel_invite` | share | optional | `conversations.invite` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
 | `mcp:slack_complete_file_upload` | send | optional | — |
@@ -102,6 +103,7 @@ past it.
 | `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached. It deletes nothing. |
 | `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` after the write. |
 | `mark_read` | nothing; writes | `conversations.mark` for one conversation. Emits `changed` for `slack.workspace` after the write. |
+| `channel_invite` | nothing; writes | `conversations.invite` for between one and 100 people in an existing public or private channel. Emits `changed` for `slack.workspace` after the write. |
 
 ## The actions
 
@@ -177,9 +179,12 @@ writes for one agent is the only way to run a raw tool.
 `slack_create_conversation` creates a channel when the call names `channel_name`, and invites the people in `user_ids`
 in the same call. It is a `share`, so a person approves it as they do every change. The default sign-in scopes include
 `channels:write` for a public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs
-to list the tool. Slack's MCP server has no separate invite tool: people join a channel when it is created, or through
-Slack itself. If the tool is missing, call `status`: it names the default scopes the sign-in lacks and the next step. A
-scope that stays missing after signing in again is one the Slack app's administrator adds from
+to list the tool. For a channel that already exists, the plugin's own `channel_invite` invites between one and 100 people
+to a `C…` or `G…` conversation with `conversations.invite`. It is a `share` too: it asks at `ask-changes` and is off at
+`read-only`. It answers the channel id and the ids it invited. Slack refuses the whole list when any named person cannot
+join, and the plugin reports that refusal; a call that names one person already in the channel is its answer, because
+that person is already there. If a tool is missing, call `status`: it names the default scopes the sign-in lacks and the
+next step. A scope that stays missing after signing in again is one the Slack app's administrator adds from
 [`docs/slack-app-manifest.json`](slack-app-manifest.json).
 
 ## The three narrow reads
@@ -191,6 +196,5 @@ not run one, and a later allow rule for one agent or tool is the only way to. Th
 
 ## The bus
 
-The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read`, `reply`, `send` or
-`delete` writes. It
-carries no content: an app re-reads `slack.workspace` for that account.
+The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read`, `reply`, `send`, `delete`
+or `channel_invite` writes. It carries no content: an app re-reads `slack.workspace` for that account.

@@ -1,8 +1,8 @@
 /**
  * Slack's Web API, for the calls Slack's MCP server has no tool for: `auth.test`, `conversations.mark`,
- * `assistant.search.context`, the sends (`chat.postMessage`, `files.completeUploadExternal`), the delete (`chat.delete`)
- * and the reads a send or a delete resolves its conversation with (`conversations.open`, `conversations.info`,
- * `conversations.replies`, `users.info`).
+ * `conversations.invite`, `assistant.search.context`, the sends (`chat.postMessage`, `files.completeUploadExternal`), the
+ * delete (`chat.delete`) and the reads a send or a delete resolves its conversation with (`conversations.open`,
+ * `conversations.info`, `conversations.replies`, `users.info`).
  *
  * The credential is the alias's own MCP sign-in: OpenCode stores it per server, and `ctx.integration.connection`
  * refreshes it near expiry and resolves it on demand. This module is the only place that reads the access token; it
@@ -39,6 +39,7 @@ export interface StoredCredential {
 export const SLACK_API_METHODS = [
   "auth.test",
   "conversations.mark",
+  "conversations.invite",
   "assistant.search.context",
   "chat.postMessage",
   "chat.delete",
@@ -94,9 +95,25 @@ const INPUT_ERRORS = new Set([
   "cannot_dm_bot",
   "file_not_found",
   "file_upload_not_found",
+  "cant_invite_self",
+  "already_in_channel",
 ])
 /** The refusals that mean Slack does not let this user do it. */
 const DENIED_ERRORS = new Set(["cant_delete_message", "restricted_action", "not_allowed_token_type"])
+
+/** What to check when Slack refuses something the call named, by the call that named it. */
+function inputNext(method: SlackApiMethod, error: string): string {
+  if (method !== "conversations.invite") return "Check the ids and the timestamp, then try again."
+  return error === "already_in_channel" ? "Remove the people already in the channel from users, then invite the rest." : "Check the channel and user ids, then try again."
+}
+
+/**
+ * What a Web API call accepts beyond `ok: true`. Slack refuses an invite when any person named cannot join, and the
+ * invite of one person who is already a member has met its intent: `accept` names that one refusal as the call's answer.
+ */
+export interface WebCallOptions {
+  readonly accept?: readonly string[]
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -178,14 +195,14 @@ export async function credentials(ctx: WebContext, alias: string): Promise<reado
  * One request to Slack's Web API as the alias's own sign-in. The answer is Slack's JSON, scrubbed of token-shaped
  * strings, with the scopes its `x-oauth-scopes` header lists; a refusal is a contract code with one next step.
  */
-export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<WebAnswer> {
+export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal, options: WebCallOptions = {}): Promise<WebAnswer> {
   const found = await credential(ctx, alias)
   if (found === undefined) throw needsSignIn(alias, accountName("slack", alias), method)
-  return webCallWithToken(alias, method, params, found.token, signal)
+  return webCallWithToken(alias, method, params, found.token, signal, options)
 }
 
 /** One Web API request with a credential already resolved: used for an account that is not the active one. */
-export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal): Promise<WebAnswer> {
+export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal, options: WebCallOptions = {}): Promise<WebAnswer> {
   const server = accountName("slack", alias)
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
@@ -213,12 +230,13 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     throw rateLimited(method, wait)
   }
   if (!isRecord(body) || typeof body["ok"] !== "boolean") throw failure("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.")
-  if (body["ok"] === true) {
+  const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
+  // An accepted error is the call's answer: the caller asked for something that is already true.
+  if (body["ok"] === true || options.accept?.includes(error) === true) {
     const scopes = grantedScopes(scopesHeader)
     return { body: scrub(body) as Record<string, unknown>, ...(scopes === undefined ? {} : { scopes }) }
   }
 
-  const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
   if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)
   if (error === "missing_scope") {
     const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope"
@@ -226,6 +244,6 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   }
   if (error === "ratelimited") throw rateLimited(method)
   if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.")
-  if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, "Check the ids and the timestamp, then try again.")
+  if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, inputNext(method, error))
   throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
 }
