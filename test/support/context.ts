@@ -1,15 +1,33 @@
 /**
  * The small pieces a handler unit test needs: a `MethodCall`, a bus that records what it emitted, and the handler
  * table built over the fake provider.
+ *
+ * The account recorder writes to a throwaway log, one per handler table, so a test never writes the developer's own
+ * plugin data and a test that reads the log owns every line in it.
  */
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { after } from "node:test"
 import type { Bus, BusEmitResult } from "@we-the-rebel-alliance/plugin-contract/bus"
-import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { createAccountTelemetry, type AccountProfile, type AccountTelemetry } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodCall, HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { createFakeProvider } from "./fake.ts"
+
+/** The directory the unit tests' account events go to, removed when the test file is done. */
+const EVENTS = mkdtempSync(join(tmpdir(), "slack-plugin-events-"))
+after(() => rmSync(EVENTS, { recursive: true, force: true }))
+
+let logs = 0
+
+/** The contract's account recorder over a log the test may read; a named path keeps a test's events its own. */
+export function testAccountEvents(path: string = join(EVENTS, `events-${++logs}.jsonl`)): AccountTelemetry {
+  return createAccountTelemetry(manifest, { version, path })
+}
 
 /** The two aliases every test serves. */
 export const PROFILES: readonly AccountProfile[] = [{ alias: "work", profile: {} }, { alias: "personal", profile: {} }]
@@ -52,9 +70,9 @@ export function callFor(account: string, options: { readonly bus?: Bus; readonly
   }
 }
 
-/** The handler table over a fake provider. */
-export function handlersWith(provider: SlackProvider, problems: readonly string[] = []): HandlerTable {
-  return createHandlers({ manifest, profiles: PROFILES, options: OPTIONS, provider, version, hostVersion: "2.4.1", problems })
+/** The handler table over a fake provider, with its own account log unless the test names one. */
+export function handlersWith(provider: SlackProvider, problems: readonly string[] = [], accountEvents: AccountTelemetry = testAccountEvents()): HandlerTable {
+  return createHandlers({ manifest, profiles: PROFILES, options: OPTIONS, provider, version, hostVersion: "2.4.1", problems, accountEvents })
 }
 
 /** The table over the default fake. */
