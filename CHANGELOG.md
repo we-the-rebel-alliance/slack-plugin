@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.0.3 (2026-12-01)
 
+- A message reaches only the person or channel it was addressed to. The `slack.send` action resolves the conversation
+  from a person's user id or a channel id and names who it reaches before the person confirms; its commit takes only the
+  plan. A direct message's `D…` id is refused.
+- Slack's raw send tools (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and
+  `slack_complete_file_upload`) are `effect: deny` at every access level.
+- The `slack.delete` action deletes a message only when the signed-in user posted it.
+- The default sign-in scopes add `im:write` and `files:write`; sign in again to grant them.
 - `status` names the default scopes a Slack sign-in lacks, such as `channels:write` and `groups:write`, and says to sign
   in again.
 
