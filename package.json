@@ -222,6 +222,15 @@
           "assistant.search.context"
         ]
       },
+      "direct_list": {
+        "class": "read",
+        "accounts": "optional",
+        "effect": "deny",
+        "operations": [
+          "auth.test",
+          "assistant.search.context"
+        ]
+      },
       "plan_reply": {
         "class": "read",
         "accounts": "optional",
@@ -487,6 +496,46 @@
           "class": "free"
         },
         "maxBytes": 65536,
+        "urlHosts": [
+          "*.slack.com"
+        ]
+      },
+      {
+        "id": "slack.direct",
+        "kind": "events",
+        "reads": "message",
+        "method": "direct_list",
+        "input": {
+          "source": "direct"
+        },
+        "service": {
+          "id": "slack.messages",
+          "label": "Slack"
+        },
+        "operations": [
+          "auth.test",
+          "assistant.search.context"
+        ],
+        "cadence": {
+          "suggestMinutes": 2
+        },
+        "signals": [
+          "bus"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536,
+        "details": [
+          {
+            "id": "slack.direct.thread",
+            "method": "thread_read",
+            "from": [
+              "thread"
+            ]
+          }
+        ],
         "urlHosts": [
           "*.slack.com"
         ]

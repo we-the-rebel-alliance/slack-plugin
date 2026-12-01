@@ -33,26 +33,28 @@ for (const event of page.events) console.log(event.kind, event.title)
 Keep `page.cursor` in the automation's state and pass it with the same account next time. Without a cursor the read
 starts 24 hours back. [Automations](../automations.md) has the timer recipe.
 
-## Read the user's mentions
+## Read the user's mentions and direct feed
 
-`mentions_list` lists the messages that mention the signed-in user. It is `effect: deny`, so it is denied at every
-access level until a later allow rule names it for one agent or tool:
+`mentions_list` lists the messages that mention the signed-in user, and `direct_list` lists direct messages, group
+messages, mentions and own replies together. Both are `effect: deny`, so they are denied at every access level until a
+later allow rule names one for an agent or tool:
 
 ```js
 const page = await tools.slack.mentions_list({ account: "work" })
+const direct = await tools.slack.direct_list({ account: "work" })
 ```
 
 ## Search
 
 Use Slack's own search tools: `slack_slack_search_public`, `slack_slack_search_channels` and
 `slack_slack_search_users`. For private channels and direct messages, `slack_slack_search_public_and_private` is
-`effect: deny` for the same reason as `mentions_list`. The `slack-search` skill covers the full read workflow.
+`effect: deny` for the same reason as `mentions_list` and `direct_list`. The `slack-search` skill covers the full read workflow.
 
 ## Where the account goes
 
-`events_list`, `thread_read`, `mentions_list`, `channels_list`, `probe`, `mark_read` and `channel_invite` take `account`
-when more than one alias is configured. `status` takes none. The pass-through MCP tools take none either: the alias is in
-the server name.
+`events_list`, `thread_read`, `mentions_list`, `direct_list`, `channels_list`, `probe`, `mark_read` and `channel_invite`
+take `account` when more than one alias is configured. `status` takes none. The pass-through MCP tools take none either:
+the alias is in the server name.
 
 ## Next
 

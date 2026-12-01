@@ -13,6 +13,7 @@ import { accountsHandler } from "./accounts.ts"
 import { channelInviteHandler } from "./channel-invite.ts"
 import { channelsListHandler } from "./channels-list.ts"
 import { deleteHandler, planDeleteHandler } from "./delete.ts"
+import { directListHandler } from "./direct-list.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { markReadHandler } from "./mark-read.ts"
 import { mentionsListHandler } from "./mentions-list.ts"
@@ -48,6 +49,7 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     thread_read: threadReadHandler(context),
     channels_list: channelsListHandler(context),
     mentions_list: mentionsListHandler(context),
+    direct_list: directListHandler(context),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),

@@ -21,7 +21,7 @@ guess an alias: if the person has not said which workspace, ask.
 ## Access levels
 
 `all` runs everything the table allows. `ask-changes` runs reads and asks before a change. `read-only` runs reads only.
-A method's `effect` narrows this at every level: `mentions_list`, Slack's private-search tool, Slack's file-read tool and
+A method's `effect` narrows this at every level: `mentions_list`, `direct_list`, Slack's private-search tool, Slack's file-read tool and
 Slack's raw write tools (send, draft, schedule and file share) are `deny`, so they are denied even at `all`; only a later
 allow rule for one agent or tool runs one. A write needs an
 OpenCode ask or, over RPC, a host-signed action grant; an allow rule alone is not a confirmation. Never work around a
@@ -30,12 +30,13 @@ refusal: say what was refused and why.
 ## What it can do
 
 The plugin's own methods: `status`, `accounts_list`, `probe`, `events_list`, `thread_read`, `channels_list`,
-`mentions_list`, the writes `mark_read` and `channel_invite`, and three actions, each a preview and a commit:
-`slack.send` (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`) and `slack.delete` (`plan_delete`, `delete`).
-Slack's own MCP tools are passed through for search, channel and thread reads, canvases, lists, reactions and
+`mentions_list`, `direct_list`, the writes `mark_read` and `channel_invite`, and three actions, each a preview and a
+commit: `slack.send` (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`) and `slack.delete` (`plan_delete`,
+`delete`). Slack's own MCP tools are passed through for search, channel and thread reads, canvases, lists, reactions and
 conversations; `slack-search` covers the read workflow, and their names are the plugin's tool names
-(`slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace source and
-`tools.slack.mentions_list` the mentions source; both take and answer a cursor, and each mention carries its sender, its
+(`slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace source,
+`tools.slack.mentions_list` the mentions source and `tools.slack.direct_list` the direct source (direct messages, group
+messages, mentions and own replies); all take and answer a cursor, and each item carries its sender, its
 conversation and thread and its permalink.
 
 ## Send a message

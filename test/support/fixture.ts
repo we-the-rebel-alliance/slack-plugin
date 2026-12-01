@@ -95,6 +95,10 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const personalPage = await run("events_list", { source: "workspace", since: SINCE, scope: PERSONAL_SCOPE }, "personal")
   const workMentions = await run("mentions_list", { source: "mentions", since: SINCE })
   const personalMentions = await run("mentions_list", { source: "mentions", since: SINCE }, "personal")
+  const workDirect = await run("direct_list", { source: "direct", since: SINCE })
+  const workDirectCursor = (workDirect as { cursor: string }).cursor
+  const workDirectFollowUp = await run("direct_list", { source: "direct", since: SINCE, cursor: workDirectCursor })
+  const personalDirect = await run("direct_list", { source: "direct", since: SINCE }, "personal")
   const replyPreview = (await run("plan_reply", { permalink: REPLY_TO, text: REPLY_TEXT })) as {
     readonly output: unknown
     readonly reaches: unknown
@@ -124,6 +128,13 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
           other: "personal",
           code: "CURSOR_INVALID",
           refuses: await refusalOf(() => run("events_list", { source: "workspace", since: SINCE, scope: WORK_SCOPE, cursor: workCursor }, "personal")),
+        },
+        {
+          method: "direct_list",
+          account: "work",
+          other: "personal",
+          code: "CURSOR_INVALID",
+          refuses: await refusalOf(() => run("direct_list", { source: "direct", since: SINCE, cursor: workDirectCursor }, "personal")),
         },
       ],
     },
@@ -159,6 +170,17 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
           { name: "the personal account's mentions", input: { source: "mentions", since: SINCE }, expect: "page", answer: personalMentions },
         ],
         probe: { input: { source: "mentions", account: "work" }, answer: await run("probe", { source: "mentions" }) },
+      },
+      "slack.direct": {
+        cases: [
+          { name: "the work account's direct messages, group messages, mentions and own replies", input: { source: "direct", since: SINCE }, expect: "page", answer: workDirect },
+          { name: "the page after the work direct cursor (45-second overlap window)", input: { source: "direct", since: SINCE, cursor: workDirectCursor }, expect: "page", answer: workDirectFollowUp },
+          { name: "the personal account's direct messages and own reply", input: { source: "direct", since: SINCE }, expect: "page", answer: personalDirect },
+        ],
+        probe: { input: { source: "direct", account: "work" }, answer: await run("probe", { source: "direct" }) },
+        details: [
+          { id: "slack.direct.thread", event: { thread: WORK_THREAD }, answer: await run("thread_read", { fields: { thread: WORK_THREAD } }) },
+        ],
       },
     },
     events: {

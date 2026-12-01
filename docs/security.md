@@ -45,9 +45,9 @@ Scopes are fixed when a sign-in is granted, so a person signs in again after an 
 ## Access and confirmation
 
 `access` is the ceiling and the contract enforces it: `read` methods run at every level, a `write` asks at `ask-changes`
-and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, Slack's private search and
-Slack's file read carry `effect: deny`, so they are denied at every level, `all` included; a later allow rule for one
-agent or tool is the only way to run one. Slack's raw write tools, `slack_send_message`, `slack_send_message_draft`,
+and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list`, Slack's private
+search and Slack's file read carry `effect: deny`, so they are denied at every level, `all` included; a later allow rule
+for one agent or tool is the only way to run one. Slack's raw write tools, `slack_send_message`, `slack_send_message_draft`,
 `slack_schedule_message` and `slack_complete_file_upload`, carry `effect: deny` for the same reason: each takes any
 conversation id the model supplies, and its ask shows the words but not who receives them.
 

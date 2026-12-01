@@ -10,8 +10,9 @@ import type { MethodHandler, MethodCall } from "@we-the-rebel-alliance/plugin-co
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 
-/** The capability a write changes: the workspace feed a mark-read or a reply affects. */
+/** The capabilities a write changes: the workspace and direct feeds a mark-read, reply, send or delete affects. */
 export const WORKSPACE_CAPABILITY = "slack.workspace"
+export const DIRECT_CAPABILITY = "slack.direct"
 
 /** A channel (`C…`, `G…`) or direct message (`D…`). */
 const CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/
@@ -56,6 +57,7 @@ export function markReadHandler(context: HandlerContext): MethodHandler {
       }
       await context.provider.mark(call.account, { channel, ts }, call.signal)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" })
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "write" })
       return { channel_id: channel, ts, marked_read: true }
     },
   }

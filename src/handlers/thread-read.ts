@@ -1,5 +1,5 @@
 /**
- * `thread_read`, the `slack.workspace` source's detail read: the thread one listed event belongs to.
+ * `thread_read`, the detail read for `slack.workspace` and `slack.direct`: the thread one listed event belongs to.
  *
  * Its input is the event's own `thread` field (contract §7: a detail takes only the fields it declares, never the
  * event's prose). It answers a page of that thread's messages, oldest first.

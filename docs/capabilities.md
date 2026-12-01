@@ -14,6 +14,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
 | `channels_list` | read | optional | `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
+| `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `plan_reply` | read | optional | — |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
@@ -56,6 +57,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 |---|---|---|---|---|
 | `slack.workspace` | events | `message` | `events_list` | free |
 | `slack.mentions` | events | `message` | `mentions_list` | free |
+| `slack.direct` | events | `message` | `direct_list` | free |
 
 ### Actions
 
@@ -70,7 +72,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 `rpc.slack.changed`
 <!-- /generated:capabilities -->
 
-## The two sources
+## The three sources
 
 `slack.workspace` is the messages around a person: the channels and direct messages a call confirms, read with the
 account's own `slack_read_channel` tool. Its scope key is `channels`; `channels_list` suggests the values a person can
@@ -82,8 +84,15 @@ has no scope: the search is the person's own mentions, and nothing narrower is a
 its conversation and thread and its Slack permalink; when Slack's answer gives no permalink, the plugin builds one from
 the workspace's own address. That permalink is what the attention feed opens and what `slack.reply` targets.
 
-Both sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor moves
-past it.
+`slack.direct` is the signed-in user's direct messages (`to:me`), group direct messages, `<@self>` mentions and own
+replies (`from:me`) across the workspace, read with `assistant.search.context` and deduplicated oldest first. Messages
+authored by the signed-in user carry `actors[].self: true` so a consumer can close open loops when the person replies in
+Slack. Its bound cursor keeps a 45-second overlap lookback window so late-indexed search results are not missed;
+consumers deduplicate by `external_id` and `hash`. Its detail read is `thread_read` (`slack.direct.thread`), from a
+listed event's own `thread` field.
+
+All three sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor
+moves past it.
 
 ## The plugin's own methods
 
@@ -96,13 +105,14 @@ past it.
 | `thread_read` | a listed event's thread | The source's detail read. A thread over the source's limit is `TOO_LARGE`, never cut. |
 | `channels_list` | the account's conversations | Ids and names only, for a scope a person confirms. |
 | `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. `effect: deny` keeps it off at every level unless a later allow rule names it. |
+| `direct_list` | `assistant.search.context` | The user's direct messages, group direct messages, mentions and own replies (`self: true`), oldest first with a 45-second overlap lookback cursor. `effect: deny` keeps it off at every level unless a later allow rule names it. |
 | `plan_reply` | nothing | The preview of the `slack.reply` action: the conversation, thread and exact text a permalink names. It calls Slack not at all. |
-| `reply` | nothing; writes | `chat.postMessage` for one reply, after checking the account is signed in to the permalink's workspace. Emits `changed` for `slack.workspace` after the write. |
+| `reply` | nothing; writes | `chat.postMessage` for one reply, after checking the account is signed in to the permalink's workspace. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
 | `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id and names who it reaches. It posts nothing. |
-| `send` | nothing; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only. Emits `changed` for `slack.workspace` after the write. |
+| `send` | nothing; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
 | `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached. It deletes nothing. |
-| `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` after the write. |
-| `mark_read` | nothing; writes | `conversations.mark` for one conversation. Emits `changed` for `slack.workspace` after the write. |
+| `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
+| `mark_read` | nothing; writes | `conversations.mark` for one conversation. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
 | `channel_invite` | nothing; writes | `conversations.invite` for between one and 100 people in an existing public or private channel. Emits `changed` for `slack.workspace` after the write. |
 
 ## The actions
@@ -187,14 +197,15 @@ that person is already there. If a tool is missing, call `status`: it names the 
 next step. A scope that stays missing after signing in again is one the Slack app's administrator adds from
 [`docs/slack-app-manifest.json`](slack-app-manifest.json).
 
-## The three narrow reads
+## The four narrow reads
 
-`mentions_list`, `slack_search_public_and_private` and `slack_read_file` reach private content or another person's file.
-The plugin's table gives them `effect: deny`, so they are denied at every level, `all` included: raising `access` does
-not run one, and a later allow rule for one agent or tool is the only way to. That is narrower than asking at
-`ask-changes`, and it is the choice the plugin makes on purpose.
+`mentions_list`, `direct_list`, `slack_search_public_and_private` and `slack_read_file` reach private content or another
+person's file. The plugin's table gives them `effect: deny`, so they are denied at every level, `all` included: raising
+`access` does not run one, and a later allow rule for one agent or tool is the only way to. That is narrower than
+asking at `ask-changes`, and it is the choice the plugin makes on purpose.
 
 ## The bus
 
-The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read`, `reply`, `send`, `delete`
-or `channel_invite` writes. It carries no content: an app re-reads `slack.workspace` for that account.
+The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` for both `slack.workspace` and `slack.direct`
+after `mark_read`, `reply`, `send` or `delete` writes, and for `slack.workspace` after `channel_invite` writes. It
+carries no content: an app re-reads the changed source for that account.

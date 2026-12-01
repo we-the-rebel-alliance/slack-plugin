@@ -9,6 +9,7 @@ source.
 |---|---|---|---|---|
 | `slack.workspace` | `tools.slack.events_list` | — | 2 min | `bus` |
 | `slack.mentions` | `tools.slack.mentions_list` | — | 5 min | — |
+| `slack.direct` | `tools.slack.direct_list` | — | 2 min | `bus` |
 <!-- /generated:automations -->
 
 ## The workspace feed
@@ -50,12 +51,30 @@ return { state }
 The suggested cadence is every 5 minutes: the search reads the user's own mentions, and `mentions_list` is `effect: deny`,
 so it is denied at every level until a later allow rule names it for the automation's agent.
 
+## The direct feed
+
+The same program with `tools.slack.direct_list` and no scope:
+
+```js
+const page = await tools.slack.direct_list({
+  account: "work",
+  ...(state.cursor === undefined ? {} : { cursor: state.cursor }),
+})
+// Deduplicate by event.external_id and event.hash: the cursor looks back 45 seconds for late-indexed messages.
+state.cursor = page.cursor
+return { state }
+```
+
+The suggested cadence is every 2 minutes, with `bus` nudges after local writes. `direct_list` is `effect: deny`, so it
+is denied at every level until a later allow rule names it for the automation's agent.
+
 ## After a write
 
-`mark_read` emits `rpc.slack.changed` with `{ capability: "slack.workspace", account, reason: "write" }`. The actions'
-commits emit the same event: `reply` with reason `"reply"`, `send` with `"send"` and `delete` with `"delete"`.
-`channel_invite` emits it with reason `"invite"`. An app that receives one re-reads `slack.workspace` for that account
-through RPC; the event carries no content. A missed nudge costs a re-read, never data.
+`mark_read` emits `rpc.slack.changed` with `{ capability, account, reason: "write" }` for both `slack.workspace` and
+`slack.direct`. The actions' commits emit the same events: `reply` with reason `"reply"`, `send` with `"send"` and
+`delete` with `"delete"`. `channel_invite` emits `changed` for `slack.workspace` with reason `"invite"`. An app that
+receives one re-reads that source for that account through RPC; the event carries no content. A missed nudge costs a
+re-read, never data.
 
 ## App-driven reads
 

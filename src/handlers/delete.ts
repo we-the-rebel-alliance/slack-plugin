@@ -11,7 +11,7 @@ import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-co
 import { failure } from "../errors.ts"
 import type { SlackMessage } from "../provider/types.ts"
 import type { HandlerContext } from "./index.ts"
-import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { partiesOf } from "./parties.ts"
 import { targetOf, workspaceOf } from "./reply.ts"
@@ -187,6 +187,7 @@ export function deleteHandler(context: HandlerContext): MethodHandler {
       await ownMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, identity.userId)
       await context.provider.deleteMessage(call.account, { channel: plan.channel, ts: plan.ts }, call.signal)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "delete" })
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "delete" })
       return { account: call.account, channel_id: plan.channel, ts: plan.ts, text: plan.text, deleted: true, trust: "untrusted" as const }
     },
   }
