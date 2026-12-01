@@ -62,6 +62,21 @@ To remove a message the account posted, `slack.delete` takes its permalink, as `
 refuses a message someone else wrote. If a message went to the wrong place, tell the person, and delete it only when they
 ask.
 
+### Before and after a send
+
+A send speaks for the person, so be mindful and precise:
+
+1. Send only what the person asked for, to the person or channel they named. If the name could match more than one,
+   ask which one before `plan_send`.
+2. Before `send`, tell the person who the message reaches and where (a direct message with whom, or which channel),
+   with the exact text and any files, as `plan_send` answered.
+3. Send once per request. Never send again because a send seemed to fail: read the conversation or ask the person
+   first, because a retry posts twice.
+4. Attach only the files the person named for this message, and put nothing from another conversation or person into
+   it unless they asked.
+5. Give the person the permalink `send` answered.
+6. Keep the person's access choice: at `ask-changes` every write asks. Never look for a way round an Ask or a refusal.
+
 ## Reply to a message
 
 To reply to a message, `slack.reply` takes the message's permalink and the text: `plan_reply` shows the conversation, the
