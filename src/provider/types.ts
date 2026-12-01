@@ -62,6 +62,38 @@ export interface SearchPage {
   readonly next?: string
 }
 
+/** One person, as `users.info` names them. */
+export interface SlackUser {
+  /** The user id, `U…` or `W…`. */
+  readonly id: string
+  /** The person's display name, or their real name, or their handle, when Slack gives one. */
+  readonly name?: string
+  /** True for a deactivated account, which cannot receive a message. */
+  readonly deleted: boolean
+}
+
+/** What kind of conversation `conversations.info` describes. */
+export type ConversationKind = "public" | "private" | "mpim" | "im"
+
+/** One conversation, as `conversations.info` describes it. */
+export interface SlackConversation {
+  readonly id: string
+  readonly kind: ConversationKind
+  /** The channel's name, without `#`, when Slack gives one. */
+  readonly name?: string
+  /** How many people are in it, when Slack counts them. */
+  readonly members?: number
+  /** A direct message's other person, `U…` or `W…`. */
+  readonly user?: string
+  readonly archived: boolean
+}
+
+/** One file the account uploaded and has not shared yet, by its id, with the title it is shared under. */
+export interface PendingFile {
+  readonly id: string
+  readonly title?: string
+}
+
 /** The call a handler runs in, as the MCP tool executor needs it. */
 export interface ToolCall {
   readonly sessionID: string
@@ -110,8 +142,20 @@ export interface SlackProvider {
   search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<SearchPage>
   /** `conversations.mark`, as the alias's own sign-in. */
   mark(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
-  /** `chat.postMessage`, as the alias's own sign-in: `text` in `channel`, under `threadTs`. Answers the posted ts. */
-  postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }>
+  /** `chat.postMessage`, as the alias's own sign-in: `text` in `channel`, under `threadTs` when given. Answers the posted ts. */
+  postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }>
+  /** `users.info`: who one user id is. */
+  user(alias: string, id: string, signal?: AbortSignal): Promise<SlackUser>
+  /** `conversations.info`: what one conversation is and how many people it reaches. */
+  conversation(alias: string, id: string, signal?: AbortSignal): Promise<SlackConversation>
+  /** `conversations.open`: the direct message with one person, opened when there is none. Answers its id and its other person. */
+  openDirect(alias: string, user: string, signal?: AbortSignal): Promise<{ readonly channel: string; readonly user?: string }>
+  /** `conversations.replies`: one message, by its conversation, its ts and the thread it sits in; undefined when Slack has none. */
+  message(alias: string, input: { readonly channel: string; readonly ts: string; readonly threadTs: string }, signal?: AbortSignal): Promise<SlackMessage | undefined>
+  /** `files.completeUploadExternal`: share uploaded files in `channel`, with `text` as their message. Answers the ts when Slack gives one. */
+  shareFiles(alias: string, input: { readonly channel: string; readonly text: string; readonly files: readonly PendingFile[] }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts?: string }>
+  /** `chat.delete`: delete one message. */
+  deleteMessage(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
 }
 
 /** A provider failure in the contract's form; the register maps it to `CODE` and a next step. */

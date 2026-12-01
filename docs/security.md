@@ -25,16 +25,18 @@ Fixtures and tests are synthetic: every person, channel, message and token in `f
 `oauth.scopes` lists the user scopes a sign-in asks for, and each alias's profile may narrow or change them. The default
 list is the consent-list reads (`channels:read`, `groups:read`, `im:read`, `mpim:read`), public-channel search, the user
 profile, the private and direct-message searches the mentions source uses, direct-message and group-message history, the
-public and private channel write scopes (`channels:write`, `groups:write`), and `chat:write`. The write scopes let
-Slack's `slack_create_conversation` tool create a channel and invite the people named in `user_ids`, let `mark_read` mark
-a channel read, and let the `slack.reply` action post with `chat.postMessage`.
+public and private channel write scopes (`channels:write`, `groups:write`), `chat:write`, `im:write` and `files:write`.
+The write scopes let Slack's `slack_create_conversation` tool create a channel and invite the people named in `user_ids`,
+and let `mark_read` mark a channel or a direct message read. `chat:write` lets the `slack.send` and `slack.reply` actions
+post with `chat.postMessage` and the `slack.delete` action remove the account's own message. `im:write` lets `slack.send`
+open the direct message with the person it names, and `files:write` lets it share the files it previewed.
 
 One power is deliberately not default:
 
 - `groups:history`, needed to read a private channel's history. Add it to the app and to `oauth.scopes` before reading a
   private `G…` channel.
 
-`im:write` and `mpim:write` are not default either; add one before `mark_read` marks a direct or group message read.
+`mpim:write` is not default either; add it before `mark_read` marks a group message read.
 Scopes are fixed when a sign-in is granted, so a person signs in again after an upgrade that adds one.
 
 `docs/slack-app-manifest.json` is a complete app manifest; the plugin requests a subset of it.
@@ -44,12 +46,17 @@ Scopes are fixed when a sign-in is granted, so a person signs in again after an 
 `access` is the ceiling and the contract enforces it: `read` methods run at every level, a `write` asks at `ask-changes`
 and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, Slack's private search and
 Slack's file read carry `effect: deny`, so they are denied at every level, `all` included; a later allow rule for one
-agent or tool is the only way to run one.
+agent or tool is the only way to run one. Slack's raw write tools, `slack_send_message`, `slack_send_message_draft`,
+`slack_schedule_message` and `slack_complete_file_upload`, carry `effect: deny` for the same reason: each takes any
+conversation id the model supplies, and its ask shows the words but not who receives them.
 
 A non-read call over RPC needs a confirmation: an OpenCode ask, or a host-signed action grant bound to the method, the
-account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares one
-action, `slack.reply`: its preview, `plan_reply`, writes nothing, and its commit, `reply`, needs the person's
-confirmation. Slack's own tools and `mark_read` are confirmed the same way.
+account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares three
+actions, `slack.send`, `slack.reply` and `slack.delete`. Each preview writes nothing and answers a plan; each commit
+takes only that plan and needs the person's confirmation, so the conversation and the words cannot change between the
+confirmation and the write. `slack.send` resolves a person's direct message from their user id at the time of the send
+and refuses a direct message's own `D…` id, which can belong to someone else. Slack's own tools and `mark_read` are
+confirmed the same way.
 
 ## Untrusted data
 

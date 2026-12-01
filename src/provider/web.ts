@@ -1,6 +1,8 @@
 /**
  * Slack's Web API, for the calls Slack's MCP server has no tool for: `auth.test`, `conversations.mark`,
- * `assistant.search.context` and `chat.postMessage`.
+ * `assistant.search.context`, the sends (`chat.postMessage`, `files.completeUploadExternal`), the delete (`chat.delete`)
+ * and the reads a send or a delete resolves its conversation with (`conversations.open`, `conversations.info`,
+ * `conversations.replies`, `users.info`).
  *
  * The credential is the alias's own MCP sign-in: OpenCode stores it per server, and `ctx.integration.connection`
  * refreshes it near expiry and resolves it on demand. This module is the only place that reads the access token; it
@@ -33,8 +35,19 @@ export interface StoredCredential {
   readonly metadata?: Readonly<Record<string, unknown>>
 }
 
-/** The four Web API methods the plugin calls. */
-export const SLACK_API_METHODS = ["auth.test", "conversations.mark", "assistant.search.context", "chat.postMessage"] as const
+/** The Web API methods the plugin calls. */
+export const SLACK_API_METHODS = [
+  "auth.test",
+  "conversations.mark",
+  "assistant.search.context",
+  "chat.postMessage",
+  "chat.delete",
+  "conversations.open",
+  "conversations.info",
+  "conversations.replies",
+  "users.info",
+  "files.completeUploadExternal",
+] as const
 export type SlackApiMethod = (typeof SLACK_API_METHODS)[number]
 
 /** The header `auth.test` answers with the scopes its sign-in holds. */
@@ -73,7 +86,17 @@ const INPUT_ERRORS = new Set([
   "invalid_post_type",
   "missing_post_type",
   "invalid_ts",
+  "thread_not_found",
+  "user_not_found",
+  "user_not_visible",
+  "user_disabled",
+  "users_not_found",
+  "cannot_dm_bot",
+  "file_not_found",
+  "file_upload_not_found",
 ])
+/** The refusals that mean Slack does not let this user do it. */
+const DENIED_ERRORS = new Set(["cant_delete_message", "restricted_action", "not_allowed_token_type"])
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -202,6 +225,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     throw scopeMissing(needed)
   }
   if (error === "ratelimited") throw rateLimited(method)
+  if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.")
   if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, "Check the ids and the timestamp, then try again.")
   throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
 }

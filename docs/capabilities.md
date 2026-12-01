@@ -16,6 +16,10 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `plan_reply` | read | optional | — |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
+| `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
+| `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
+| `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
+| `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
 | `mark_read` | write | optional | `conversations.mark` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
@@ -57,6 +61,8 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `slack.reply` | notify | `plan_reply` | `reply` |
+| `slack.send` | notify | `plan_send` | `send` |
+| `slack.delete` | irreversible | `plan_delete` | `delete` |
 
 ### Bus events
 
@@ -91,11 +97,21 @@ past it.
 | `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. `effect: deny` keeps it off at every level unless a later allow rule names it. |
 | `plan_reply` | nothing | The preview of the `slack.reply` action: the conversation, thread and exact text a permalink names. It calls Slack not at all. |
 | `reply` | nothing; writes | `chat.postMessage` for one reply, after checking the account is signed in to the permalink's workspace. Emits `changed` for `slack.workspace` after the write. |
+| `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id and names who it reaches. It posts nothing. |
+| `send` | nothing; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only. Emits `changed` for `slack.workspace` after the write. |
+| `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached. It deletes nothing. |
+| `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` after the write. |
 | `mark_read` | nothing; writes | `conversations.mark` for one conversation. Emits `changed` for `slack.workspace` after the write. |
 
-## The reply action
+## The actions
 
-`slack.reply` is the plugin's one declared action. A client previews it with `plan_reply`, whose input is a message's
+The plugin declares three actions. Each is previewed by a read that writes nothing and answers a `planId`, then
+committed by a method that takes only that `planId` after the person confirms. The conversation, the words and the
+files a person confirms are the ones the commit uses: nothing an agent passes later can change them.
+
+### Reply
+
+`slack.reply` answers a message in its thread. A client previews it with `plan_reply`, whose input is a message's
 permalink and the text: the preview reads the permalink into the conversation and thread, shows the exact text and who
 it reaches, and calls Slack not at all. The person then confirms, and the commit posts the same words with
 `chat.postMessage` as the account's own Slack user. The commit refuses a permalink from another workspace, and it answers
@@ -104,13 +120,57 @@ the reply's ts and permalink.
 The action is `notify`, because a reply reaches other people, and its commit asks at every access level. The
 `chat:write` scope is a default, so a sign-in can post.
 
+### Send
+
+`slack.send` writes a new message to one person or one channel. Its input is `to`, the exact `text`, and optionally
+`files`:
+
+- `to` is one person's user id (`U…`, `W…`) or a channel id (`C…`, `G…`). A direct message's own `D…` id is refused,
+  because an id seen earlier can belong to someone else. A person is always addressed by their user id, looked up at the
+  time of the send.
+- `files` lists up to ten files this account uploaded and has not shared yet, each by its `F…` id with an optional
+  title.
+
+The preview, `plan_send`, resolves the conversation itself. For a person it opens, or finds, the direct message with
+`conversations.open`, reads it back with `conversations.info`, and refuses unless that person is its other member. For a
+channel it reads the channel with `conversations.info` and refuses an archived one. It answers `reaches`: the person's
+Slack name, or the channel's name and member count. It also answers the conversation, the exact text and the files. It
+posts nothing.
+
+The commit, `send`, takes only `{ planId }`. It posts exactly the planned text with `chat.postMessage`, or shares the
+planned files with that text as their message with `files.completeUploadExternal`. It posts only in the planned
+conversation, after checking the account is still signed in to the workspace the preview resolved it in. It answers the
+message's ts and permalink when Slack gives them.
+
+The action is `notify`, and its commit asks at every access level. It needs `chat:write`, `im:write` for a person and
+`files:write` for files; all three are default scopes.
+
+### Delete
+
+`slack.delete` removes a message the account itself posted. Its input is the message's permalink, as `send` or `reply`
+answered it. The preview, `plan_delete`, reads the message with `conversations.replies` and refuses it unless the
+signed-in user wrote it, so a workspace admin's sign-in never deletes another person's message through it. It shows the
+conversation, who it reached and the text. The commit, `delete`, takes only `{ planId }`, reads the message again,
+checks the same author, and deletes it with `chat.delete`.
+
+The action is `irreversible`, and its commit asks at every access level. Reading a message in a private channel needs
+`groups:history`, which is not a default scope; without it the preview answers `SCOPE_MISSING`.
+
 ## Slack's tools, passed through
 
 The 27 `mcp:slack_*` entries are Slack's own tools. Their server holds the tool and its sign-in; the plugin declares each
 one so access can be decided per alias and per tool, and never registers or proxies one. The classes follow what the tool
 does: `slack_complete_file_upload` is `send` (with a channel it shares the file there), `slack_create_conversation` is
-`share` (it can grant up to 1000 people membership), the three `slack_send_*` tools are `send`, and the rest are `read` or
-`write` as their names and effects say.
+`share` (it can grant up to 1000 people membership), `slack_send_message`, `slack_send_message_draft` and
+`slack_schedule_message` are `send`, and the rest are `read` or `write` as their names and effects say.
+
+### The raw write tools are denied
+
+`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and `slack_complete_file_upload` carry
+`effect: deny`, so they are denied at every access level, `all` included. Each takes any conversation id the model
+supplies, and its ask shows the words but not who receives them. The `slack.send` action is the way an agent posts: it
+resolves the conversation and names who the message reaches before the person confirms. A later allow rule that a person
+writes for one agent is the only way to run a raw tool.
 
 ### Creating a channel and inviting people
 
@@ -131,5 +191,6 @@ not run one, and a later allow rule for one agent or tool is the only way to. Th
 
 ## The bus
 
-The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read` or `reply` writes. It
+The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read`, `reply`, `send` or
+`delete` writes. It
 carries no content: an app re-reads `slack.workspace` for that account.

@@ -11,11 +11,13 @@ import type { SlackOptions } from "../options.ts"
 import type { SlackProvider } from "../provider/types.ts"
 import { accountsHandler } from "./accounts.ts"
 import { channelsListHandler } from "./channels-list.ts"
+import { deleteHandler, planDeleteHandler } from "./delete.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { markReadHandler } from "./mark-read.ts"
 import { mentionsListHandler } from "./mentions-list.ts"
 import { probeHandler } from "./probe.ts"
 import { planReplyHandler, replyHandler } from "./reply.ts"
+import { planSendHandler, sendHandler } from "./send.ts"
 import { statusHandler } from "./status.ts"
 import { threadReadHandler } from "./thread-read.ts"
 
@@ -47,6 +49,10 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     mentions_list: mentionsListHandler(context),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
+    plan_send: planSendHandler(context),
+    send: sendHandler(context),
+    plan_delete: planDeleteHandler(context),
+    delete: deleteHandler(context),
     mark_read: markReadHandler(context),
   }
 }
