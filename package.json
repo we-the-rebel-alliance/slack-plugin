@@ -427,6 +427,9 @@
       "changed": {}
     }
   },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
+  },
   "devDependencies": {
     "@opencode/plugin": "2.4.1",
     "@opencode/sdk": "2.4.1",
