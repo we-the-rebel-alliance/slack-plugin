@@ -4,6 +4,8 @@
  *
  * `statusAnswer` builds the whole answer from what the handler already knows, so no state is kept between `register`
  * and this call. The same builder serves the `status` method and the `/slack` command, so the two cannot disagree.
+ * Every answer's account list also goes to the contract's account recorder, which writes one event for each alias whose
+ * state changed since the last read (contract §19).
  */
 import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountSignal, type StatusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
@@ -40,11 +42,13 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
       else signals[profile.alias] = { state: "error", reason: redactReason(error instanceof Error ? error.message : String(error)) }
     }
   }
+  const accounts = accountStatuses(context.profiles, signals)
+  context.accountEvents.record(accounts)
   return statusAnswer({
     manifest: context.manifest,
     version: context.version,
     hostVersion: context.hostVersion,
-    accounts: accountStatuses(context.profiles, signals),
+    accounts,
     problems: [...context.problems],
     unguardedAgents,
   })

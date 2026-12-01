@@ -3,12 +3,13 @@
  *
  * `setup` gates the host first, registers the skills, reads the plugin's own options, registers the global Slack-app
  * sign-in and one MCP server per alias, then hands the handler table to `register`, which wires the agent tool, Code
- * Mode and the RPC from that one table and builds the bus. Nothing here registers a tool, an RPC or a permission rule
+ * Mode and the RPC from that one table and builds the bus. The account recorder is built here once, so status reads
+ * from the method and the command write the same events. Nothing here registers a tool, an RPC or a permission rule
  * by hand.
  */
 import { Plugin } from "@opencode/plugin"
 import { accessLevel, rulesFor, unguardedAgents, type UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
-import { accountsOf, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf, createAccountTelemetry, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { registerAppIntegration, registerSlackAccounts, resolveClient } from "./accounts.ts"
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
@@ -43,6 +44,7 @@ export default Plugin.define({
       version,
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],
+      accountEvents: createAccountTelemetry(manifest, { version }),
     }
     const registration = await register(ctx, manifest, createHandlers(context))
     // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
