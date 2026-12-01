@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.1 (2026-12-01)
+
+- `accounts_list` lists every signed-in account by OpenCode credential id, with the workspace and user names Slack gives
+  and which credential is active; the `/slack` status text names each account's Slack user and workspace.
+- Slack's create-conversation tool creates a channel and invites the people named in the same `share` call, and the
+  default sign-in scopes include `channels:write` and `groups:write` for it.
+
 ## 0.0.0 (2026-11-25)
 
 The first release on plugin-contract v0.
