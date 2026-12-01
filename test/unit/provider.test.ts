@@ -97,16 +97,37 @@ test("identityOf reads the workspace, the user, the grid and the address", () =>
   assert.throws(() => identityOf({ team_id: "nope" }, "work"), /UNAVAILABLE:/)
 })
 
+test("identityOf carries the scopes Slack lists for the sign-in, and leaves them out when it lists none", () => {
+  const body = { team_id: "T0AAWORK01", user_id: "U0AAANA001" }
+  assert.deepEqual(identityOf(body, "work", ["channels:read", "users:read"]).scopes, ["channels:read", "users:read"])
+  assert.equal("scopes" in identityOf(body, "work"), false)
+})
+
 test("webCall resolves the alias's own credential and never returns the token", async () => {
   let seen: { url: string; authorization: string } | undefined
   const stub = (async (url: string, init: RequestInit) => {
     seen = { url, authorization: (init.headers as Record<string, string>)["authorization"]! }
     return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, team_id: "T0AAWORK01", echo: ACCESS }) }
   }) as unknown as typeof globalThis.fetch
-  const body = await withFetch(stub, () => webCall(webContext(), "work", "auth.test", {}))
+  const answer = await withFetch(stub, () => webCall(webContext(), "work", "auth.test", {}))
   assert.equal(seen?.url, "https://slack.com/api/auth.test")
   assert.equal(seen?.authorization, `Bearer ${ACCESS}`)
-  assert.equal(body["echo"], undefined, "a token-shaped value is scrubbed from the answer")
+  assert.equal(answer.body["echo"], undefined, "a token-shaped value is scrubbed from the answer")
+})
+
+test("webCall carries the scopes in x-oauth-scopes, and reports none when the header is absent", async () => {
+  const withHeader = (header: string | null) =>
+    (async () => ({
+      status: 200,
+      headers: { get: (name: string) => (name === "x-oauth-scopes" ? header : null) },
+      json: async () => ({ ok: true, team_id: "T0AAWORK01", user_id: "U0AAANA001" }),
+    })) as unknown as typeof globalThis.fetch
+  const listed = await withFetch(withHeader("channels:read, groups:write users:read"), () => webCall(webContext(), "work", "auth.test", {}))
+  assert.deepEqual(listed.scopes, ["channels:read", "groups:write", "users:read"])
+  const absent = await withFetch(withHeader(null), () => webCall(webContext(), "work", "auth.test", {}))
+  assert.equal("scopes" in absent, false)
+  const empty = await withFetch(withHeader(""), () => webCall(webContext(), "work", "auth.test", {}))
+  assert.equal("scopes" in empty, false)
 })
 
 test("webCall answers NEEDS_SIGN_IN without a sign-in", async () => {

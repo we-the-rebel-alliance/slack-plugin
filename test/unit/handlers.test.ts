@@ -255,15 +255,60 @@ test("mark_read does not nudge when the write fails", async () => {
   assert.deepEqual(emitted, [])
 })
 
-test("status lists both aliases with their owners", async () => {
+test("status lists both aliases with their owners, and nothing missing when every default scope is held", async () => {
   const answer = (await fakeTable()["status"]!.run({}, callFor("default"))) as {
     state: string
-    accounts: { alias: string; state: string; owner?: { id: string; orgs: { id: string }[] } }[]
+    accounts: { alias: string; state: string; owner?: { id: string; orgs: { id: string }[] }; reason?: string }[]
     unguardedAgents: string[]
+    nextStep: string | null
   }
   assert.equal(answer.state, "ready")
   assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
   assert.deepEqual(answer.accounts[0]!.owner?.orgs.map((org) => org.id), ["slack-team:T0AAWORK01"])
+  assert.deepEqual(answer.accounts.filter((entry) => entry.reason !== undefined), [])
+  assert.equal(answer.nextStep, null)
+})
+
+test("status names the default scopes a sign-in lacks and the sign-in-again step", async () => {
+  const granted = DEFAULT_SCOPES.filter((scope) => scope !== "channels:write" && scope !== "groups:write")
+  const table = handlersWith(withProvider({ identity: async () => ({ ...WORK.identity, scopes: granted }) }))
+  const answer = (await table["status"]!.run({}, callFor("default"))) as {
+    state: string
+    accounts: { alias: string; state: string; reason?: string }[]
+    nextStep: string
+  }
+  assert.equal(answer.state, "error")
+  assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "error"], ["personal", "error"]])
+  assert.match(answer.accounts[0]!.reason ?? "", /channels:write/)
+  assert.match(answer.accounts[0]!.reason ?? "", /groups:write/)
+  assert.match(answer.nextStep, /^Sign in again to let the agent create channels and invite people\./)
+  assert.match(answer.nextStep, /docs\/slack-app-manifest\.json/)
+  assert.match(statusText(answer as unknown as Parameters<typeof statusText>[0]), /Next step: Sign in again to let the agent create channels and invite people\./)
+})
+
+test("status reports nothing missing when Slack sends no scope header, and does not fail", async () => {
+  const table = handlersWith(withProvider({ identity: async () => ({ ...WORK.identity }) }))
+  const answer = (await table["status"]!.run({}, callFor("default"))) as {
+    state: string
+    accounts: { alias: string; state: string; reason?: string }[]
+    nextStep: string | null
+  }
+  assert.equal(answer.state, "ready")
+  assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
+  assert.deepEqual(answer.accounts.filter((entry) => entry.reason !== undefined), [])
+  assert.equal(answer.nextStep, null)
+})
+
+test("status says to sign in again for a default scope other than the channel write scopes", async () => {
+  const granted = DEFAULT_SCOPES.filter((scope) => scope !== "users:read")
+  const table = handlersWith(withProvider({ identity: async () => ({ ...WORK.identity, scopes: granted }) }))
+  const answer = (await table["status"]!.run({}, callFor("default"))) as {
+    accounts: { reason?: string }[]
+    nextStep: string
+  }
+  assert.match(answer.accounts[0]!.reason ?? "", /users:read/)
+  assert.match(answer.nextStep, /^Sign in again so the agent has every scope this plugin asks for\./)
+  assert.match(answer.nextStep, /docs\/slack-app-manifest\.json/)
 })
 
 test("status text names each account's Slack user and workspace", async () => {

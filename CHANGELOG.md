@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `status` names the default scopes a Slack sign-in lacks, such as `channels:write` and `groups:write`, and says to sign
+  in again.
+
 ## 0.0.2 (2026-12-01)
 
 - Every emitted event carries plugin-contract v0.1.1's event envelope, and the status path writes one account event when
