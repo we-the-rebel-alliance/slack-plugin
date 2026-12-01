@@ -26,6 +26,7 @@ can carry it.
 | File | What it proves |
 |---|---|
 | `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the alias's scopes and no server without a client ID |
+| `test/unit/dependencies.test.ts` | the lockfile resolves every cross-spawn at 7.1.0 or later, and the manifest's override holds it there |
 | `test/unit/dist.test.ts` | the committed bundle is the server entry, and a fresh bundle leaves it unchanged |
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
