@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.4 (2026-12-01)
 
 - `channel_invite` invites up to 100 named people to a channel that already exists, with `conversations.invite`.
 
