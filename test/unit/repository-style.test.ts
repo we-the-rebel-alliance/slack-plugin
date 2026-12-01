@@ -218,6 +218,27 @@ test("the docs job builds the site on the public runner and the ci check needs i
   assert.match(aggregateText, /"\$CHECK_RESULT" != "success"/)
 })
 
+// A single failed request for the actionlint release failed the whole check, with no code at fault, so both
+// workflows download it with a retry. The checksum check and the pinned version stay as they are.
+const RETRY = ["--retry 5", "--retry-delay 5", "--retry-all-errors", "--connect-timeout 20"] as const
+
+test("every actionlint download retries, so one failed request does not fail the check", () => {
+  const found: string[] = []
+  let downloads = 0
+  for (const path of [".github/workflows/ci.yml", ".github/workflows/release.yml"]) {
+    for (const script of stepScripts(path)) {
+      for (const line of script.split("\n")) {
+        const text = line.trim()
+        if (!/^curl\b/.test(text) || !text.includes("actionlint_")) continue
+        downloads += 1
+        for (const flag of RETRY) if (!text.includes(flag)) found.push(`${path}: ${text} has no ${flag}`)
+      }
+    }
+  }
+  assert.equal(downloads, 4, "each workflow downloads the actionlint tarball and its checksums with curl")
+  assert.deepEqual(found, [])
+})
+
 test("a second workflow publishes the site to GitHub Pages only on a push to master", () => {
   const workflow = parseYaml(read(".github/workflows/docs.yml")) as Workflow
   const build = job(workflow, "build")
