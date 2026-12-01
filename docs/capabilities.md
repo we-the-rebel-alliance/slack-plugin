@@ -118,7 +118,9 @@ does: `slack_complete_file_upload` is `send` (with a channel it shares the file 
 in the same call. It is a `share`, so a person approves it as they do every change. The default sign-in scopes include
 `channels:write` for a public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs
 to list the tool. Slack's MCP server has no separate invite tool: people join a channel when it is created, or through
-Slack itself. If the tool is missing, sign in again so the sign-in asks for the write scopes.
+Slack itself. If the tool is missing, call `status`: it names the default scopes the sign-in lacks and the next step. A
+scope that stays missing after signing in again is one the Slack app's administrator adds from
+[`docs/slack-app-manifest.json`](slack-app-manifest.json).
 
 ## The three narrow reads
 

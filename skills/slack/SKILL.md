@@ -45,7 +45,9 @@ To create a channel and invite named people, call Slack's create-conversation to
 `user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at
 `read-only`. The default sign-in scopes include `channels:write` for a public channel and `groups:write` for a private
 one. Slack's MCP server has no separate invite tool: people join a channel when it is created, or through Slack itself.
-If the tool is missing, the sign-in lacks those scopes; sign in again so they are granted.
+If the tool is missing, call `tools.slack.status` rather than reporting that the plugin cannot create channels: it names
+the default scopes the sign-in lacks and the next step. A scope that stays missing after signing in again is one the
+Slack app's administrator adds from `docs/slack-app-manifest.json`.
 
 ## Errors
 
