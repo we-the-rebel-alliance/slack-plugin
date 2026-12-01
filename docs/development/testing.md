@@ -31,6 +31,7 @@ can carry it.
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
 | `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
+| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all, and the commit's one post |
 | `test/unit/release.test.ts` | the release publishes the package, the conformance report and the checksums |
 | `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
@@ -48,6 +49,11 @@ SLACK_RECORD=1 node --test test/unit/fixture.test.ts
 
 `npx plugin-kit record --account <alias>` records from a real account and redacts personal data, which would replace the
 invented names here, so it is not run on this fixture.
+
+The action grants in `fixtures/conformance.json` are fixed test data: a public key and five tokens, recorded once so
+the kit can replay them without a signing key. The recorder keeps the committed section as it is, because the kit's
+redaction would replace every token and its secret scan exempts only the fixture. A recorded grant is never regenerated;
+a change to the action's id or commit method needs new cases, signed by a host.
 
 ## The docs site
 

@@ -1,0 +1,226 @@
+/**
+ * `plan_reply` and `reply`: a reply to a Slack message, previewed and then committed (contract §8).
+ *
+ * The preview reads the message's permalink into the conversation and the thread, and shows the exact text and who it
+ * reaches. It writes nothing and calls Slack not at all. The commit posts the previewed text with `chat.postMessage` as
+ * the account's own sign-in, after checking the permalink names that account's workspace, and emits `changed` for the
+ * workspace source.
+ *
+ * The permalink is the feed's own address for a message: a mention carries it as its `url`, so a client that shows the
+ * mention can reply to it without parsing the plugin's thread keys.
+ */
+import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { failure } from "../errors.ts"
+import type { HandlerContext } from "./index.ts"
+import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { CONVERSATION_ID, isTs } from "./messages.ts"
+
+/** The most characters Slack keeps in one message; a longer text is refused rather than truncated. */
+const TEXT_LIMIT = 40_000
+
+/** A workspace address: `acme.slack.com`, or a grid's `acme.enterprise.slack.com`. */
+const WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/
+/** A permalink's path: the conversation and the message's ts, without its dot. */
+const ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/
+
+/** Where a reply goes: the conversation, the thread under it and the workspace the permalink names. */
+export interface ReplyTarget {
+  readonly channel: string
+  readonly threadTs: string
+  readonly host: string
+}
+
+/** The workspace label a host starts with, so `acme.slack.com` and `acme.enterprise.slack.com` are one workspace. */
+function workspaceOf(host: string): string {
+  return host.split(".", 1)[0] ?? host
+}
+
+/**
+ * The conversation and thread a Slack message permalink names, or a refusal. The permalink must be `https`, on a
+ * `*.slack.com` host, and its path must hold a conversation id and the message's ts; a message in a thread names the
+ * thread in its `thread_ts` query, and any other message is the start of its own thread.
+ */
+export function targetOf(permalink: string): ReplyTarget {
+  let url: URL
+  try {
+    url = new URL(permalink)
+  } catch {
+    throw failure("INPUT_INVALID", "the permalink is not a URL", "Pass the message's Slack permalink, as a mention carries it.")
+  }
+  if (url.protocol !== "https:" || !WORKSPACE_HOST.test(url.hostname)) {
+    throw failure("INPUT_INVALID", "the permalink is not an https address on a Slack workspace", "Pass a permalink such as https://acme.slack.com/archives/C0123ABCD45/p1700000000000100.")
+  }
+  const path = ARCHIVES.exec(url.pathname)
+  if (path === null) {
+    throw failure("INPUT_INVALID", "the permalink does not name a Slack message", "Pass the message's own permalink, with its /archives/<conversation>/p<ts> path.")
+  }
+  const channel = path[1]!
+  const digits = path[2]!
+  const ts = `${digits.slice(0, -6)}.${digits.slice(-6)}`
+  if (!isTs(ts)) {
+    throw failure("INPUT_INVALID", "the permalink's message ts is not a Slack timestamp", "Pass the message's own permalink, without editing its path.")
+  }
+  const thread = url.searchParams.get("thread_ts")
+  if (thread !== null && !isTs(thread)) {
+    throw failure("INPUT_INVALID", "the permalink's thread_ts is not a Slack timestamp", "Pass the message's own permalink, without editing its query.")
+  }
+  const cid = url.searchParams.get("cid")
+  if (cid !== null && cid !== channel) {
+    throw failure("INPUT_INVALID", "the permalink names two conversations", "Pass the message's own permalink, without editing its query.")
+  }
+  return { channel, threadTs: thread === null || thread === ts ? ts : thread, host: url.hostname }
+}
+
+/** A reply's own permalink: its place in the thread, on the workspace's address. */
+function replyLink(host: string, channel: string, threadTs: string, ts: string): string {
+  return `https://${host}/archives/${channel}/p${ts.replace(".", "")}?thread_ts=${threadTs}&cid=${channel}`
+}
+
+const ANSWER = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    thread_ts: { type: "string" },
+    text: { type: "string" },
+    ts: { type: "string" },
+    permalink: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["account", "channel_id", "thread_ts", "text", "trust"],
+  additionalProperties: false,
+} as const
+
+/** The reply's answer, shared by the action's declaration and the commit's output. */
+export const REPLY_OUTPUT = ANSWER
+
+const PLAN_ANSWER = {
+  type: "object",
+  properties: {
+    method: { type: "string", enum: ["reply"] },
+    output: ANSWER,
+    reaches: {
+      type: "array",
+      maxItems: 20,
+      items: {
+        type: "object",
+        properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
+        required: ["id"],
+        additionalProperties: false,
+      },
+    },
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    cost: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] },
+    workspace: { type: "string", description: "The workspace the permalink names; the commit checks the account is signed in to it" },
+  },
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "workspace"],
+  additionalProperties: false,
+} as const
+
+const INPUT = {
+  type: "object",
+  properties: {
+    permalink: { type: "string", description: "The Slack permalink of the message to reply to, as a mention in the feed carries it" },
+    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted" },
+  },
+  required: ["permalink", "text"],
+  additionalProperties: false,
+} as const
+
+/** The channel, thread, text and workspace a stored plan holds, or a refusal when it is not a preview's plan. */
+function planned(value: unknown): ReplyTarget & { readonly text: string } {
+  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? (plan["output"] as Record<string, unknown>) : {}
+  const channel = output["channel_id"]
+  const threadTs = output["thread_ts"]
+  const text = output["text"]
+  const workspace = plan["workspace"]
+  if (
+    plan["method"] !== "reply" ||
+    typeof channel !== "string" ||
+    !CONVERSATION_ID.test(channel) ||
+    typeof threadTs !== "string" ||
+    !isTs(threadTs) ||
+    typeof text !== "string" ||
+    text.trim() === "" ||
+    typeof workspace !== "string" ||
+    !WORKSPACE_HOST.test(workspace)
+  ) {
+    throw failure("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.")
+  }
+  return { channel, threadTs, text, host: workspace }
+}
+
+/** The preview's text, trimmed, or a refusal when it holds nothing but whitespace. */
+function textOf(value: unknown): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw failure("INPUT_INVALID", "the reply's text is empty", "Pass the words to post as text.")
+  }
+  const text = value.trim()
+  if (text.length > TEXT_LIMIT) {
+    throw failure("INPUT_INVALID", `the reply's text is ${text.length} characters, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.")
+  }
+  return text
+}
+
+/** `plan_reply`: preview a reply without sending it. */
+export function planReplyHandler(_context: HandlerContext): MethodHandler {
+  return {
+    description:
+      "Preview a reply to a Slack message: the conversation, the thread, the exact text and who it reaches, with nothing sent. " +
+      "Pass the message's permalink, as a mention's url carries it, and the words to post. It answers the planId that reply commits.",
+    input: INPUT,
+    output: PLAN_ANSWER,
+    async run(input, call) {
+      const target = targetOf(String(input["permalink"] ?? ""))
+      const text = textOf(input["text"])
+      return {
+        method: "reply",
+        output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text },
+        reaches: [{ id: `slack:${target.channel}`, label: `the conversation ${target.channel}` }],
+        changes: [
+          `Post a reply in the conversation ${target.channel}, in the thread ${target.threadTs}, as the account's own Slack user.`,
+          "Slack notifies the thread's participants, and everyone in the conversation can read the reply.",
+        ],
+        cost: "Sending is free; Slack's own rate limits apply.",
+        trust: "untrusted" as const,
+        workspace: target.host,
+      }
+    },
+  }
+}
+
+/** `reply`: commit a planned reply with `chat.postMessage`. */
+export function replyHandler(context: HandlerContext): MethodHandler {
+  return {
+    description:
+      "Commit a plan_reply: post the reply it previewed, in the same conversation and thread, as the account's own Slack user. " +
+      "It takes only the planId plan_reply answered, and answers the reply's ts and permalink.",
+    input: COMMIT_INPUT,
+    output: REPLY_OUTPUT,
+    async run(_input, call: MethodCall) {
+      const plan = planned(call.plan)
+      const identity = await context.provider.identity(call.account, call.signal)
+      if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
+        throw failure(
+          "ACCOUNT_MISMATCH",
+          `the permalink is from the Slack workspace ${plan.host}, and the account "${call.account}" is signed in to ${identity.host}`,
+          "Reply from the account that can see that message, or use a permalink from this account's workspace.",
+        )
+      }
+      const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal)
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" })
+      return {
+        account: call.account,
+        channel_id: posted.channel,
+        thread_ts: plan.threadTs,
+        text: plan.text,
+        ts: posted.ts,
+        ...(identity.host === undefined ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, posted.ts) }),
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}

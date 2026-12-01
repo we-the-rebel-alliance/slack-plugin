@@ -10,8 +10,8 @@ import type { MethodHandler, MethodCall } from "@we-the-rebel-alliance/plugin-co
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 
-/** The capability the write changes: the workspace feed a mark-read affects. */
-export const MARKED_CAPABILITY = "slack.workspace"
+/** The capability a write changes: the workspace feed a mark-read or a reply affects. */
+export const WORKSPACE_CAPABILITY = "slack.workspace"
 
 /** A channel (`C…`, `G…`) or direct message (`D…`). */
 const CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/
@@ -55,7 +55,7 @@ export function markReadHandler(context: HandlerContext): MethodHandler {
         throw failure("INPUT_INVALID", "mark_read's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.")
       }
       await context.provider.mark(call.account, { channel, ts }, call.signal)
-      await call.bus.emit("changed", { capability: MARKED_CAPABILITY, account: call.account, reason: "write" })
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" })
       return { channel_id: channel, ts, marked_read: true }
     },
   }

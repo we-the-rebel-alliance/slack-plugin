@@ -22,7 +22,7 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 | Code | Next step |
 |---|---|
-| `SCOPE_MISSING` | Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign in again. A private channel's history needs `groups:history`; a direct or group message marked read needs `im:write` or `mpim:write`. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
+| `SCOPE_MISSING` | Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign in again. A private channel's history needs `groups:history`; a direct or group message marked read needs `im:write` or `mpim:write`; a reply needs `chat:write`, which is a default. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Pass one of the aliases the failure lists. [Several workspaces](several-workspaces.md) has the steps. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope. Read again without it. |
 | `CURSOR_EXPIRED` | Slack no longer keeps that history. Read again without the cursor. |
@@ -40,7 +40,8 @@ raising `access` does not.
 ## A write does not run
 
 Every write needs a confirmation: an OpenCode ask, or a host-signed action grant over RPC. An allow rule alone is not a
-confirmation. `read-only` turns every write off; `ask-changes` asks first.
+confirmation. `read-only` turns every write off; `ask-changes` asks first. The `slack.reply` action is the same: its
+preview, `plan_reply`, writes nothing, and its commit, `reply`, runs only with the person's confirmation.
 
 ## Next
 

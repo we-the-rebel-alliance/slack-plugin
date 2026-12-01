@@ -53,7 +53,7 @@ list wins for that alias.
 The app's scopes must include every scope the sign-in asks for. The default list reads public and private messages,
 direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
 private channel write scopes (`channels:write`, `groups:write`) that create a channel, invite people to it and mark it
-read. It deliberately leaves out `groups:history`.
+read, and `chat:write`, which the `slack.reply` action uses to post. It deliberately leaves out `groups:history`.
 
 ## Channels
 

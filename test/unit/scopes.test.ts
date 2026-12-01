@@ -1,10 +1,10 @@
 /**
- * The sign-in scopes that let an agent create a channel and invite people.
+ * The sign-in scopes that let an agent create a channel and invite people, and post a reply.
  *
- * Both run Slack's `slack_create_conversation` tool: a channel with a `channel_name`, and the people named in
+ * Creating runs Slack's `slack_create_conversation` tool: a channel with a `channel_name`, and the people named in
  * `user_ids` invited in the same call. Slack's MCP server lists that tool only for a sign-in that granted
- * `channels:write` or `groups:write`, so the defaults must ask for them, and the app manifest must allow everything the
- * plugin asks for.
+ * `channels:write` or `groups:write`, so the defaults must ask for them. A reply runs `chat.postMessage`, which needs
+ * `chat:write`. The app manifest must allow everything the plugin asks for.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -17,6 +17,13 @@ test("the default scopes let Slack create a channel and invite people to it", ()
   assert.equal(create?.class, "share")
   assert.ok(DEFAULT_SCOPES.includes("channels:write"), "a public channel needs channels:write")
   assert.ok(DEFAULT_SCOPES.includes("groups:write"), "a private channel needs groups:write")
+})
+
+test("the default scopes let Slack post a reply", () => {
+  const reply = manifest.methods["reply"]
+  assert.equal(reply?.class, "send")
+  assert.deepEqual(reply?.operations, ["auth.test", "chat.postMessage"])
+  assert.ok(DEFAULT_SCOPES.includes("chat:write"), "chat.postMessage needs chat:write")
 })
 
 test("the Slack app manifest allows every default scope", () => {

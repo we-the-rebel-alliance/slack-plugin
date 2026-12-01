@@ -1,6 +1,6 @@
 /**
  * What a handler asks the provider for, independent of how it is answered. The real provider reads Slack through the
- * account's MCP server and its three Web API calls; the tests answer the same interface with recorded synthetic data.
+ * account's MCP server and its four Web API calls; the tests answer the same interface with recorded synthetic data.
  */
 import type { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 
@@ -108,8 +108,10 @@ export interface SlackProvider {
   listChannels(alias: string, call: ToolCall): Promise<readonly ChannelOption[]>
   /** `assistant.search.context`, as the alias's own sign-in. */
   search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<SearchPage>
-  /** `conversations.mark`, as the alias's own sign-in. The plugin's one own write. */
+  /** `conversations.mark`, as the alias's own sign-in. */
   mark(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
+  /** `chat.postMessage`, as the alias's own sign-in: `text` in `channel`, under `threadTs`. Answers the posted ts. */
+  postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }>
 }
 
 /** A provider failure in the contract's form; the register maps it to `CODE` and a next step. */

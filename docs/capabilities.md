@@ -14,6 +14,8 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
 | `channels_list` | read | optional | `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
+| `plan_reply` | read | optional | — |
+| `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `mark_read` | write | optional | `conversations.mark` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
@@ -52,7 +54,9 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `slack.reply` | notify | `plan_reply` | `reply` |
 
 ### Bus events
 
@@ -67,12 +71,14 @@ confirm. A `G…` id that is a private channel needs `groups:history`, which is 
 read is `thread_read`, from a listed event's own `thread` field.
 
 `slack.mentions` is the messages that mention the signed-in user, found with `assistant.search.context` as that user. It
-has no scope: the search is the person's own mentions, and nothing narrower is available.
+has no scope: the search is the person's own mentions, and nothing narrower is available. Each event carries its sender,
+its conversation and thread and its Slack permalink; when Slack's answer gives no permalink, the plugin builds one from
+the workspace's own address. That permalink is what the attention feed opens and what `slack.reply` targets.
 
 Both sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor moves
 past it.
 
-## The plugin's own reads
+## The plugin's own methods
 
 | Method | Reads | Notes |
 |---|---|---|
@@ -82,8 +88,21 @@ past it.
 | `events_list` | the workspace source | Oldest first; the cursor is bound to the account and scope. |
 | `thread_read` | a listed event's thread | The source's detail read. A thread over the source's limit is `TOO_LARGE`, never cut. |
 | `channels_list` | the account's conversations | Ids and names only, for a scope a person confirms. |
-| `mentions_list` | `assistant.search.context` | The user's mentions, oldest first. `effect: deny` keeps it off at every level unless a later allow rule names it. |
+| `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. `effect: deny` keeps it off at every level unless a later allow rule names it. |
+| `plan_reply` | nothing | The preview of the `slack.reply` action: the conversation, thread and exact text a permalink names. It calls Slack not at all. |
+| `reply` | nothing; writes | `chat.postMessage` for one reply, after checking the account is signed in to the permalink's workspace. Emits `changed` for `slack.workspace` after the write. |
 | `mark_read` | nothing; writes | `conversations.mark` for one conversation. Emits `changed` for `slack.workspace` after the write. |
+
+## The reply action
+
+`slack.reply` is the plugin's one declared action. A client previews it with `plan_reply`, whose input is a message's
+permalink and the text: the preview reads the permalink into the conversation and thread, shows the exact text and who
+it reaches, and calls Slack not at all. The person then confirms, and the commit posts the same words with
+`chat.postMessage` as the account's own Slack user. The commit refuses a permalink from another workspace, and it answers
+the reply's ts and permalink.
+
+The action is `notify`, because a reply reaches other people, and its commit asks at every access level. The
+`chat:write` scope is a default, so a sign-in can post.
 
 ## Slack's tools, passed through
 
@@ -110,5 +129,5 @@ not run one, and a later allow rule for one agent or tool is the only way to. Th
 
 ## The bus
 
-The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read` writes. It carries no
-content: an app re-reads `slack.workspace` for that account.
+The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` after `mark_read` or `reply` writes. It
+carries no content: an app re-reads `slack.workspace` for that account.

@@ -55,7 +55,7 @@ export function recordingBus(): { readonly bus: Bus; readonly emitted: Emitted[]
 }
 
 /** One call, as a door would hand it to a handler. */
-export function callFor(account: string, options: { readonly bus?: Bus; readonly signal?: AbortSignal; readonly unguarded?: MethodCall["unguardedAgents"] } = {}): MethodCall {
+export function callFor(account: string, options: { readonly bus?: Bus; readonly signal?: AbortSignal; readonly unguarded?: MethodCall["unguardedAgents"]; readonly plan?: unknown } = {}): MethodCall {
   return {
     sessionID: "ses_unit",
     agent: "build",
@@ -67,6 +67,7 @@ export function callFor(account: string, options: { readonly bus?: Bus; readonly
     bus: options.bus ?? recordingBus().bus,
     unguardedAgents: options.unguarded ?? (async () => ({ ok: true as const, agents: [] })),
     door: "codemode",
+    ...(options.plan === undefined ? {} : { plan: options.plan }),
   }
 }
 

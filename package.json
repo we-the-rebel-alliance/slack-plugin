@@ -222,6 +222,21 @@
           "assistant.search.context"
         ]
       },
+      "plan_reply": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "reply": {
+        "class": "send",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "chat.postMessage"
+        ],
+        "commits": "plan_reply",
+        "effect": "ask"
+      },
       "mark_read": {
         "class": "write",
         "accounts": "optional",
@@ -422,7 +437,75 @@
         ]
       }
     ],
-    "actions": [],
+    "actions": [
+      {
+        "id": "slack.reply",
+        "effect": "notify",
+        "preview": "plan_reply",
+        "commit": "reply",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            },
+            "permalink": {
+              "type": "string",
+              "description": "The Slack permalink of the message to reply to, as a mention in the feed carries it."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "The reply's text, exactly as it will be posted."
+            }
+          },
+          "required": [
+            "permalink",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "thread_ts": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "ts": {
+              "type": "string"
+            },
+            "permalink": {
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "thread_ts",
+            "text",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
     "events": {
       "changed": {}
     }

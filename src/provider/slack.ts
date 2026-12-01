@@ -13,6 +13,10 @@ import type { ChannelPage, ChannelRead, ChannelOption, SearchPage, SignedInAccou
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 const ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/
+/** A conversation the answer names: a channel, private group or direct message. */
+const CHANNEL = /^[CDG][A-Z0-9]{8,12}$/
+/** A Slack message ts: whole seconds, a dot and microseconds. */
+const TS = /^\d{9,11}\.\d{1,6}$/
 /** A name `auth.test` gives: one line, without control characters. */
 const NAME = /^[^\u0000-\u001f\u007f]{1,200}$/
 /** A workspace's address in `auth.test`'s `url`: `https://<name>.slack.com/` or an Enterprise Grid one. */
@@ -110,6 +114,16 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
 
     async mark(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void> {
       await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal)
+    },
+
+    async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }> {
+      const body = await webCall(ctx, alias, "chat.postMessage", { channel: input.channel, text: input.text, thread_ts: input.threadTs }, signal)
+      const channel = text(body["channel"])
+      const ts = text(body["ts"])
+      if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) {
+        throw failure("UNAVAILABLE", `Slack's chat.postMessage answered no channel and ts for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+      }
+      return { channel, ts }
     },
   }
 }

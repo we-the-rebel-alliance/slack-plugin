@@ -3,11 +3,11 @@
  *
  * The default scopes are the consent-list reads (`channels:read`, `groups:read`, `im:read`, `mpim:read`), public-channel
  * search, the user profile, the private and direct-message search the mentions source uses, direct-message and
- * group-message history, and the public and private channel write scopes. Those write scopes let Slack's
- * `slack_create_conversation` tool create a channel and invite the people named in `user_ids`, and let `mark_read` mark a
- * channel read. A private **channel**'s history needs `groups:history`, which is deliberately not a default: the plugin
- * never reads a private channel's history unless a person adds that scope, and `docs/configuration.md` says so beside
- * the channels setting.
+ * group-message history, the public and private channel write scopes, and the scope a reply needs. Those write scopes let
+ * Slack's `slack_create_conversation` tool create a channel and invite the people named in `user_ids`, let `mark_read`
+ * mark a channel read, and let `reply` post with `chat.postMessage`. A private **channel**'s history needs
+ * `groups:history`, which is deliberately not a default: the plugin never reads a private channel's history unless a
+ * person adds that scope, and `docs/configuration.md` says so beside the channels setting.
  */
 
 /** The loopback redirect the Slack app should list; the plugin's default. */
@@ -18,6 +18,7 @@ export const DEFAULT_SCOPES: readonly string[] = [
   "channels:history",
   "channels:read",
   "channels:write",
+  "chat:write",
   "groups:read",
   "groups:write",
   "im:history",

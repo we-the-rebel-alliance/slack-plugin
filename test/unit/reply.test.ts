@@ -1,0 +1,138 @@
+/**
+ * The reply action: its declaration, the preview that shows exactly what will be posted, and the commit that posts it.
+ *
+ * The preview calls Slack not at all, so a test that forbids every provider call proves it writes nothing. The commit
+ * posts through `chat.postMessage` as the plan's account, after checking the permalink names that account's workspace.
+ */
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { REPLY_OUTPUT } from "../../src/handlers/reply.ts"
+import { manifest } from "../../src/manifest.ts"
+import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
+import { createFakeProvider, REPLY_TS, type Posted } from "../support/fake.ts"
+
+const WORK_MENTION = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
+const WORK_THREAD_REPLY = "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600?thread_ts=1795081200.000500&cid=C0AAWORK01"
+const REPLY_TEXT = "Thanks, I will look at the notes today."
+
+/** A preview's answer, as the handlers and the register see it. */
+interface Preview {
+  readonly method: string
+  readonly output: Record<string, unknown>
+  readonly reaches: { readonly id: string; readonly label?: string }[]
+  readonly changes: readonly string[]
+  readonly cost: unknown
+  readonly trust: string
+  readonly workspace: string
+}
+
+const previewOf = async (table = fakeTable(), permalink: string = WORK_MENTION, text: string = REPLY_TEXT, account = "work"): Promise<Preview> =>
+  (await table["plan_reply"]!.run({ permalink, text }, callFor(account))) as Preview
+
+const commitOf = (table: ReturnType<typeof handlersWith>, preview: unknown, options: { readonly account?: string; readonly bus?: ReturnType<typeof recordingBus>["bus"] } = {}) =>
+  table["reply"]!.run({ planId: "plan_fixture_reply_1" }, callFor(options.account ?? "work", { plan: preview, ...(options.bus === undefined ? {} : { bus: options.bus }) }))
+
+test("the manifest declares slack.reply, previewed by plan_reply and committed by reply", () => {
+  const action = manifest.actions.find((entry) => entry.id === "slack.reply")
+  assert.ok(action !== undefined, "slack.reply is declared")
+  assert.equal(action.effect, "notify")
+  assert.equal(action.preview, "plan_reply")
+  assert.equal(action.commit, "reply")
+  assert.deepEqual(action.input["required"], ["permalink", "text"])
+  assert.equal((action.input["properties"] as Record<string, unknown>)["text"] !== undefined, true, "the text is an input")
+  assert.deepEqual(action.output, REPLY_OUTPUT, "the action's output is the commit's own schema")
+
+  const preview = manifest.methods["plan_reply"]
+  assert.equal(preview?.class, "read", "a preview writes nothing")
+  assert.equal(preview?.plans, true)
+  assert.equal(preview?.accounts, "optional")
+
+  const commit = manifest.methods["reply"]
+  assert.equal(commit?.class, "send", "a reply reaches other people")
+  assert.equal(commit?.commits, "plan_reply")
+  assert.equal(commit?.effect, "ask", "the commit asks at every access level")
+  assert.deepEqual(commit?.operations, ["auth.test", "chat.postMessage"])
+})
+
+test("plan_reply shows the conversation, the thread and the exact text, and calls Slack not at all", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith({ ...fake, identity: async () => Promise.reject(new Error("the preview called Slack")) })
+  const preview = await previewOf(table, WORK_MENTION, "  Thanks, I will look at the notes today.  ")
+  assert.equal(preview.method, "reply")
+  assert.deepEqual(preview.output, {
+    account: "work",
+    channel_id: "C0AAWORK01",
+    thread_ts: "1795081200.000500",
+    text: REPLY_TEXT,
+  })
+  assert.deepEqual(preview.reaches, [{ id: "slack:C0AAWORK01", label: "the conversation C0AAWORK01" }])
+  assert.equal(preview.trust, "untrusted")
+  assert.equal(preview.workspace, "acme.slack.com")
+  assert.equal(fake.posts.length, 0, "the preview posts nothing")
+})
+
+test("plan_reply targets a thread reply's own thread", async () => {
+  const preview = await previewOf(fakeTable(), WORK_THREAD_REPLY)
+  assert.equal(preview.output["channel_id"], "C0AAWORK01")
+  assert.equal(preview.output["thread_ts"], "1795081200.000500")
+})
+
+test("plan_reply refuses a permalink that is not a Slack message, and an empty text", async () => {
+  const table = fakeTable()
+  const refuses = (permalink: string, text = REPLY_TEXT) => table["plan_reply"]!.run({ permalink, text }, callFor("work"))
+  await assert.rejects(() => refuses("not a url"), /INPUT_INVALID: the permalink is not a URL/)
+  await assert.rejects(() => refuses("http://acme.slack.com/archives/C0AAWORK01/p1795081200000500"), /INPUT_INVALID: the permalink is not an https address/)
+  await assert.rejects(() => refuses("https://acme.example.com/archives/C0AAWORK01/p1795081200000500"), /INPUT_INVALID: the permalink is not an https address/)
+  await assert.rejects(() => refuses("https://acme.slack.com/channels/C0AAWORK01"), /INPUT_INVALID: the permalink does not name a Slack message/)
+  await assert.rejects(() => refuses("https://acme.slack.com/archives/C0AAWORK01/p12"), /INPUT_INVALID: the permalink does not name a Slack message/)
+  await assert.rejects(() => refuses("https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=nope"), /INPUT_INVALID: the permalink's thread_ts/)
+  await assert.rejects(() => refuses("https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081200.000500&cid=D0AAKAI001"), /INPUT_INVALID: the permalink names two conversations/)
+  await assert.rejects(() => refuses(WORK_MENTION, "   "), /INPUT_INVALID: the reply's text is empty/)
+  await assert.rejects(() => refuses(WORK_MENTION, "x".repeat(40_001)), /INPUT_INVALID: the reply's text is 40001 characters/)
+})
+
+test("reply posts the previewed words in the previewed conversation and thread, and answers the reply's ts and permalink", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  const preview = await previewOf(table)
+  const { bus, emitted } = recordingBus()
+  const receipt = (await commitOf(table, preview, { bus })) as Record<string, unknown>
+  assert.deepEqual(fake.posts, [{ alias: "work", channel: "C0AAWORK01", threadTs: "1795081200.000500", text: REPLY_TEXT }] satisfies Posted[])
+  assert.deepEqual(receipt, {
+    account: "work",
+    channel_id: "C0AAWORK01",
+    thread_ts: "1795081200.000500",
+    text: REPLY_TEXT,
+    ts: REPLY_TS,
+    permalink: `https://acme.slack.com/archives/C0AAWORK01/p${REPLY_TS.replace(".", "")}?thread_ts=1795081200.000500&cid=C0AAWORK01`,
+    trust: "untrusted",
+  })
+  assert.deepEqual(emitted, [{ event: "changed", data: { capability: "slack.workspace", account: "work", reason: "reply" } }])
+})
+
+test("reply refuses a permalink from another workspace before it posts", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  const preview = await previewOf(table)
+  await assert.rejects(() => commitOf(table, preview, { account: "personal" }), /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com/)
+  assert.deepEqual(fake.posts, [])
+})
+
+test("reply refuses a plan that is not the preview plan_reply answered, and posts nothing", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  await assert.rejects(() => table["reply"]!.run({ planId: "plan_fixture_reply_1" }, callFor("work")), /PLAN_INVALID:/)
+  await assert.rejects(() => commitOf(table, { method: "send", output: {}, workspace: "acme.slack.com" }), /PLAN_INVALID:/)
+  await assert.rejects(() => commitOf(table, { method: "reply", output: { channel_id: "C0AAWORK01", thread_ts: "nope", text: REPLY_TEXT }, workspace: "acme.slack.com" }), /PLAN_INVALID:/)
+  assert.deepEqual(fake.posts, [])
+})
+
+test("reply passes the provider's own refusal through", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith({
+    ...fake,
+    postMessage: async () => Promise.reject(new Error("UNAVAILABLE: Slack's chat.postMessage failed (restricted_action). Next step: Try again.")),
+  })
+  const preview = await previewOf(handlersWith(fake))
+  await assert.rejects(() => commitOf(table, preview), /UNAVAILABLE:/)
+})

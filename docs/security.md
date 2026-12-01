@@ -24,10 +24,10 @@ Fixtures and tests are synthetic: every person, channel, message and token in `f
 
 `oauth.scopes` lists the user scopes a sign-in asks for, and each alias's profile may narrow or change them. The default
 list is the consent-list reads (`channels:read`, `groups:read`, `im:read`, `mpim:read`), public-channel search, the user
-profile, the private and direct-message searches the mentions source uses, direct-message and group-message history, and
-the public and private channel write scopes (`channels:write`, `groups:write`). The write scopes let Slack's
-`slack_create_conversation` tool create a channel and invite the people named in `user_ids`, and let `mark_read` mark a
-channel read.
+profile, the private and direct-message searches the mentions source uses, direct-message and group-message history, the
+public and private channel write scopes (`channels:write`, `groups:write`), and `chat:write`. The write scopes let
+Slack's `slack_create_conversation` tool create a channel and invite the people named in `user_ids`, let `mark_read` mark
+a channel read, and let the `slack.reply` action post with `chat.postMessage`.
 
 One power is deliberately not default:
 
@@ -47,8 +47,9 @@ Slack's file read carry `effect: deny`, so they are denied at every level, `all`
 agent or tool is the only way to run one.
 
 A non-read call over RPC needs a confirmation: an OpenCode ask, or a host-signed action grant bound to the method, the
-account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares no
-`actions`: its writes are Slack's own tools and `mark_read`, and each is confirmed the same way.
+account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares one
+action, `slack.reply`: its preview, `plan_reply`, writes nothing, and its commit, `reply`, needs the person's
+confirmation. Slack's own tools and `mark_read` are confirmed the same way.
 
 ## Untrusted data
 
