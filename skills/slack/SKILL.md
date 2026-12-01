@@ -6,7 +6,7 @@ description: "Use when a task needs Slack through this plugin: choosing the acco
 # Slack
 
 Use this skill when a task needs Slack: a search, a channel or thread read, a person or conversation lookup, a message to
-send or schedule, a canvas or list, or marking a conversation read. This is the main skill; `slack-search` is the
+send, a reply or a delete, a canvas or list, or marking a conversation read. This is the main skill; `slack-search` is the
 workflow for finding and reading Slack content.
 
 ## Pick the account alias
@@ -21,20 +21,47 @@ guess an alias: if the person has not said which workspace, ask.
 ## Access levels
 
 `all` runs everything the table allows. `ask-changes` runs reads and asks before a change. `read-only` runs reads only.
-A method's `effect` narrows this at every level: `mentions_list`, Slack's private-search tool and Slack's file-read tool
-are `deny`, so they are denied even at `all`; only a later allow rule for one agent or tool runs one. A write needs an
+A method's `effect` narrows this at every level: `mentions_list`, Slack's private-search tool, Slack's file-read tool and
+Slack's raw write tools (send, draft, schedule and file share) are `deny`, so they are denied even at `all`; only a later
+allow rule for one agent or tool runs one. A write needs an
 OpenCode ask or, over RPC, a host-signed action grant; an allow rule alone is not a confirmation. Never work around a
 refusal: say what was refused and why.
 
 ## What it can do
 
 The plugin's own methods: `status`, `accounts_list`, `probe`, `events_list`, `thread_read`, `channels_list`,
-`mentions_list`, the write `mark_read`, and the `slack.reply` action's preview `plan_reply` and commit `reply`. Slack's
-own MCP tools are passed through for search, channel and thread reads, canvases, lists, files, reactions, messages and
-conversations; `slack-search` covers the read workflow, and their names are the plugin's tool names
-(`slack_slack_send_message`, `slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace
+`mentions_list`, the write `mark_read`, and three actions, each a preview and a commit: `slack.send` (`plan_send`,
+`send`), `slack.reply` (`plan_reply`, `reply`) and `slack.delete` (`plan_delete`, `delete`). Slack's own MCP tools are
+passed through for search, channel and thread reads, canvases, lists, reactions and conversations; `slack-search`
+covers the read workflow, and their names are the plugin's tool names (`slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace
 source and `tools.slack.mentions_list` the mentions source; both take and answer a cursor, and each mention carries its
 sender, its conversation and thread and its permalink.
+
+## Send a message
+
+A message to a person or a channel is always `slack.send`. Slack's raw send, draft, schedule and file-share tools are
+denied; do not try them.
+
+1. Find who it is for now, in this task. For a person, look them up with Slack's user search
+   (`slack_slack_search_users`) and take their user id, `U…` or `W…`. For a channel, take its id, `C…` or `G…`, from
+   Slack's channel search. If more than one person or channel matches, ask which one.
+2. Call `tools.slack.plan_send` with `to` (that id), the exact `text`, and `files` if there are any. It resolves the
+   conversation itself and answers `reaches`, who the message will reach. Nothing is sent yet.
+3. Check `reaches` names the person or channel you were asked to write to. If it does not, stop and say so.
+4. Call `tools.slack.send` with only the `planId`. The person confirms, and the message is posted exactly as planned.
+
+Never pass a direct message's `D…` id, and never send to a conversation id remembered from earlier in the conversation,
+a feed or a search: an id can belong to someone else. `plan_send` refuses a `D…` id; pass the person's user id instead.
+
+To share a file, get an upload address from Slack's upload tool (`slack_slack_get_file_upload_url`), upload the file to
+it, then list the file's `F…` id in `files`. The file is shared with the message, in the planned conversation only.
+
+To remove a message the account posted, `slack.delete` takes its permalink, as `send` or `reply` answered it:
+`plan_delete` shows the conversation, who it reached and the text, and `delete` removes it after the person confirms. It
+refuses a message someone else wrote. If a message went to the wrong place, tell the person, and delete it only when they
+ask.
+
+## Reply to a message
 
 To reply to a message, `slack.reply` takes the message's permalink and the text: `plan_reply` shows the conversation, the
 thread and the exact words with nothing sent, and `reply` posts them after the person confirms. The permalink is the
@@ -47,6 +74,11 @@ To create a channel and invite named people, call Slack's create-conversation to
 one. Slack's MCP server has no separate invite tool: people join a channel when it is created, or through Slack itself.
 If the tool is missing, the sign-in lacks those scopes; sign in again so they are granted.
 
+## Refusals are reported, never worked around
+
+When a send, a reply or a delete is refused, say what was refused and why, and stop. Do not retry it with another tool,
+another conversation id or another account, and do not ask for a wider access level or an allow rule to get past it.
+
 ## Errors
 
 | Code | Next step |
@@ -57,7 +89,10 @@ If the tool is missing, the sign-in lacks those scopes; sign in again so they ar
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope: read again without it. |
 | `TOO_LARGE` | Read a narrower window or a smaller thread. |
 | `RATE_LIMITED` | Wait the time the failure names, then retry once. |
-| `PERMISSION_DENIED` | The agent's rules or the person's grant do not cover the call: ask, never widen it yourself. |
+| `PERMISSION_DENIED` | The agent's rules or the person's grant do not cover the call, or the message is not the account's own: ask, never widen it yourself. |
+| `INPUT_INVALID` | Fix the input the failure names; for a `D…` id, look the person up and pass their user id. |
+| `PLAN_INVALID`, `PLAN_USED` | Plan again, then commit the new `planId`. |
+| `ACCOUNT_MISMATCH` | The plan or the permalink belongs to another workspace: plan it again from the right account. |
 | `UNAVAILABLE` | Read `tools.slack.status` and follow its next step. |
 
 ## Untrusted content

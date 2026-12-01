@@ -1,6 +1,5 @@
 /**
- * The real Slack provider: the alias's own MCP server for its reads, and its own credential for the three Web API
- * calls. Every method takes the alias, so a call for `work` can only reach `slack-work`.
+ * The real Slack provider: the alias's own MCP server for its reads, and its own credential for the Web API calls. Every method takes the alias, so a call for `work` can only reach `slack-work`.
  */
 import type { Plugin } from "@opencode/plugin"
 import { serverName } from "../accounts.ts"
@@ -8,7 +7,22 @@ import { failure } from "../errors.ts"
 import { channelOptions, channelPage } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
 import { credential, credentials, webCall, webCallWithToken } from "./web.ts"
-import type { ChannelPage, ChannelRead, ChannelOption, SearchPage, SignedInAccount, SlackIdentity, SlackProvider, ThreadRead, ToolCall } from "./types.ts"
+import type {
+  ChannelOption,
+  ChannelPage,
+  ChannelRead,
+  ConversationKind,
+  PendingFile,
+  SearchPage,
+  SignedInAccount,
+  SlackConversation,
+  SlackIdentity,
+  SlackMessage,
+  SlackProvider,
+  SlackUser,
+  ThreadRead,
+  ToolCall,
+} from "./types.ts"
 
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
@@ -26,6 +40,9 @@ const CHANNEL_TYPES = "public_channel,private_channel,mpim,im"
 /** The most pages one channel-list read follows, and the most options it answers (a suggest caps at 64). */
 const LIST_PAGES = 5
 const MAX_OPTIONS = 64
+
+/** The most conversations.replies items one message lookup reads: the thread's parent and the message itself. */
+const REPLIES_LIMIT = 10
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
@@ -50,6 +67,66 @@ export function identityOf(body: Readonly<Record<string, unknown>>, alias: strin
     ...(userName === undefined ? {} : { userName }),
     ...(host === undefined ? {} : { host }),
   }
+}
+
+/** A name Slack gives, on one line and at most 200 characters, or undefined. */
+const nameOf = (value: unknown): string | undefined => (typeof value === "string" && NAME.test(value.trim()) ? value.trim() : undefined)
+
+/** The person in a `users.info` answer, or a refusal when Slack named someone else or nobody. */
+export function userOf(body: Readonly<Record<string, unknown>>, id: string): SlackUser {
+  const user = isRecord(body["user"]) ? body["user"] : {}
+  if (user["id"] !== id) throw failure("UNAVAILABLE", `Slack's users.info did not answer for the user ${id}`, "Try again; if it keeps failing, read the plugin's status.")
+  const profile = isRecord(user["profile"]) ? user["profile"] : {}
+  const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(user["real_name"]) ?? nameOf(user["name"])
+  return { id, deleted: user["deleted"] === true, ...(name === undefined ? {} : { name }) }
+}
+
+/** The conversation in a `conversations.info` answer, or a refusal when Slack described another one. */
+export function conversationOf(body: Readonly<Record<string, unknown>>, id: string): SlackConversation {
+  const channel = isRecord(body["channel"]) ? body["channel"] : {}
+  if (channel["id"] !== id) throw failure("UNAVAILABLE", `Slack's conversations.info did not answer for the conversation ${id}`, "Try again; if it keeps failing, read the plugin's status.")
+  const kind: ConversationKind = channel["is_im"] === true ? "im" : channel["is_mpim"] === true ? "mpim" : channel["is_private"] === true || channel["is_group"] === true ? "private" : "public"
+  const name = nameOf(channel["name"])
+  const members = channel["num_members"]
+  const user = channel["user"]
+  return {
+    id,
+    kind,
+    archived: channel["is_archived"] === true,
+    ...(name === undefined ? {} : { name }),
+    ...(typeof members === "number" && Number.isInteger(members) && members >= 0 ? { members } : {}),
+    ...(typeof user === "string" && USER_ID.test(user) ? { user } : {}),
+  }
+}
+
+/** The message with `ts` in a `conversations.replies` answer, or undefined when Slack listed none. */
+export function messageOf(body: Readonly<Record<string, unknown>>, ts: string): SlackMessage | undefined {
+  const messages = Array.isArray(body["messages"]) ? body["messages"] : []
+  const found = messages.find((item): item is Record<string, unknown> => isRecord(item) && item["ts"] === ts)
+  if (found === undefined) return undefined
+  const user = found["user"]
+  const threadTs = found["thread_ts"]
+  return {
+    ts,
+    text: typeof found["text"] === "string" ? found["text"] : "",
+    ...(typeof user === "string" && USER_ID.test(user) ? { user } : {}),
+    ...(typeof threadTs === "string" && TS.test(threadTs) ? { threadTs } : {}),
+  }
+}
+
+/** The ts of the message a file share made in `channel`, when Slack already gives it. */
+function sharedTs(body: Readonly<Record<string, unknown>>, channel: string): string | undefined {
+  const files = Array.isArray(body["files"]) ? body["files"] : []
+  for (const file of files) {
+    const shares = isRecord(file) && isRecord(file["shares"]) ? file["shares"] : {}
+    for (const kind of ["public", "private"]) {
+      const byChannel = isRecord(shares[kind]) ? shares[kind] : {}
+      const list = Array.isArray(byChannel[channel]) ? byChannel[channel] : []
+      const ts = isRecord(list[0]) ? list[0]["ts"] : undefined
+      if (typeof ts === "string" && TS.test(ts)) return ts
+    }
+  }
+  return undefined
 }
 
 /** A fresh provider over one plugin context. */
@@ -116,8 +193,9 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
       await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal)
     },
 
-    async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }> {
-      const body = await webCall(ctx, alias, "chat.postMessage", { channel: input.channel, text: input.text, thread_ts: input.threadTs }, signal)
+    async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }> {
+      const params = { channel: input.channel, text: input.text, ...(input.threadTs === undefined ? {} : { thread_ts: input.threadTs }) }
+      const body = await webCall(ctx, alias, "chat.postMessage", params, signal)
       const channel = text(body["channel"])
       const ts = text(body["ts"])
       if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) {
@@ -125,6 +203,40 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
       }
       return { channel, ts }
     },
+
+    async user(alias, id: string, signal?: AbortSignal): Promise<SlackUser> {
+      return userOf(await webCall(ctx, alias, "users.info", { user: id }, signal), id)
+    },
+
+    async conversation(alias, id: string, signal?: AbortSignal): Promise<SlackConversation> {
+      return conversationOf(await webCall(ctx, alias, "conversations.info", { channel: id, include_num_members: "true" }, signal), id)
+    },
+
+    async openDirect(alias, user: string, signal?: AbortSignal): Promise<{ readonly channel: string; readonly user?: string }> {
+      const body = await webCall(ctx, alias, "conversations.open", { users: user, return_im: "true" }, signal)
+      const channel = isRecord(body["channel"]) ? body["channel"] : {}
+      const id = channel["id"]
+      if (typeof id !== "string" || !CHANNEL.test(id)) {
+        throw failure("UNAVAILABLE", `Slack's conversations.open answered no conversation for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const member = channel["user"]
+      return { channel: id, ...(typeof member === "string" && USER_ID.test(member) ? { user: member } : {}) }
+    },
+
+    async message(alias, input: { readonly channel: string; readonly ts: string; readonly threadTs: string }, signal?: AbortSignal): Promise<SlackMessage | undefined> {
+      const params = { channel: input.channel, ts: input.threadTs, oldest: input.ts, latest: input.ts, inclusive: "true", limit: String(REPLIES_LIMIT) }
+      return messageOf(await webCall(ctx, alias, "conversations.replies", params, signal), input.ts)
+    },
+
+    async shareFiles(alias, input: { readonly channel: string; readonly text: string; readonly files: readonly PendingFile[] }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts?: string }> {
+      const files = JSON.stringify(input.files.map((file) => (file.title === undefined ? { id: file.id } : { id: file.id, title: file.title })))
+      const body = await webCall(ctx, alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal)
+      const ts = sharedTs(body, input.channel)
+      return ts === undefined ? { channel: input.channel } : { channel: input.channel, ts }
+    },
+
+    async deleteMessage(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void> {
+      await webCall(ctx, alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal)
+    },
   }
 }
-

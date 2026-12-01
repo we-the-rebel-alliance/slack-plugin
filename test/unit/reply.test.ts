@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { REPLY_OUTPUT } from "../../src/handlers/reply.ts"
 import { manifest } from "../../src/manifest.ts"
+import { actPreview } from "../support/act.ts"
 import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
 import { createFakeProvider, REPLY_TS, type Posted } from "../support/fake.ts"
 
@@ -64,11 +65,18 @@ test("plan_reply shows the conversation, the thread and the exact text, and call
     channel_id: "C0AAWORK01",
     thread_ts: "1795081200.000500",
     text: REPLY_TEXT,
+    trust: "untrusted",
   })
   assert.deepEqual(preview.reaches, [{ id: "slack:C0AAWORK01", label: "the conversation C0AAWORK01" }])
   assert.equal(preview.trust, "untrusted")
   assert.equal(preview.workspace, "acme.slack.com")
   assert.equal(fake.posts.length, 0, "the preview posts nothing")
+})
+
+test("through the contract's act door, plan_reply's preview keeps the action's output schema", async () => {
+  const outcome = await actPreview(createFakeProvider(), "slack.reply", { account: "work", permalink: WORK_MENTION, text: REPLY_TEXT })
+  assert.ok(outcome.ok && outcome.phase === "preview", outcome.ok ? "" : outcome.failure.message)
+  assert.deepEqual(outcome.preview.output, { account: "work", channel_id: "C0AAWORK01", thread_ts: "1795081200.000500", text: REPLY_TEXT, trust: "untrusted" })
 })
 
 test("plan_reply targets a thread reply's own thread", async () => {

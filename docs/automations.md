@@ -52,8 +52,8 @@ so it is denied at every level until a later allow rule names it for the automat
 
 ## After a write
 
-`mark_read` emits `rpc.slack.changed` with `{ capability: "slack.workspace", account, reason: "write" }`, and the
-`slack.reply` action's commit, `reply`, emits the same event with reason `"reply"`. An app that receives one re-reads
+`mark_read` emits `rpc.slack.changed` with `{ capability: "slack.workspace", account, reason: "write" }`. The actions'
+commits emit the same event: `reply` with reason `"reply"`, `send` with `"send"` and `delete` with `"delete"`. An app that receives one re-reads
 `slack.workspace` for that account through RPC; the event carries no content. A missed nudge costs a re-read, never data.
 
 ## App-driven reads

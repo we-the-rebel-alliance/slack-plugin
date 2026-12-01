@@ -27,6 +27,17 @@ const PERSONAL_THREAD = "slack-thread:D0BBROWAN1:1794942300.000100"
 /** The work account's first mention, and the reply the action records. */
 const REPLY_TO = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 const REPLY_TEXT = "Thanks, I will look at the notes today."
+/** The person the send action records a direct message to, and the words. */
+const SEND_TO = "U0AAKAI001"
+const SEND_TEXT = "The rollout plan is ready for your review."
+/** The work account's own message, which the delete action records removing. */
+const DELETE_PERMALINK = "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"
+
+/** The fields of a preview §8 defines, as the fixture records them. */
+function previewOf(answer: unknown): Record<string, unknown> {
+  const preview = answer as Readonly<Record<string, unknown>>
+  return { output: preview["output"], reaches: preview["reaches"], changes: preview["changes"], cost: preview["cost"], trust: preview["trust"] }
+}
 
 /** A refusal's message, as the handler wrote it. */
 async function refusalOf(work: () => Promise<unknown>): Promise<string> {
@@ -40,7 +51,7 @@ async function refusalOf(work: () => Promise<unknown>): Promise<string> {
 
 /**
  * Every recording the kit reads: the two accounts, both sources with their pages, probes, the detail, the suggest
- * read, status, and the RPC confirmation of the plugin's one write.
+ * read, status, the three actions' previews and commits, and the RPC confirmation of the plugin's own write.
  */
 /** Redact the personal values a fixture carries, then re-hash the events whose actors changed. */
 function redacted(value: unknown): unknown {
@@ -89,6 +100,10 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
     readonly trust: unknown
   }
   const replyCommit = await run("reply", { planId: "plan_fixture_reply_1" }, "work", replyPreview)
+  const sendPreview = await run("plan_send", { to: SEND_TO, text: SEND_TEXT })
+  const sendCommit = await run("send", { planId: "plan_fixture_send_1" }, "work", sendPreview)
+  const deletePreview = await run("plan_delete", { permalink: DELETE_PERMALINK })
+  const deleteCommit = await run("delete", { planId: "plan_fixture_delete_1" }, "work", deletePreview)
 
   const fixture = {
     $comment:
@@ -161,11 +176,15 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         },
         commit: { answer: replyCommit },
       },
+      { id: "slack.send", preview: { answer: previewOf(sendPreview) }, commit: { answer: sendCommit } },
+      { id: "slack.delete", preview: { answer: previewOf(deletePreview) }, commit: { answer: deleteCommit } },
     ],
     rpc: {
       inputs: {
         mark_read: { channel_id: "C0AAWORK01", ts: "1794996900.000100" },
         plan_reply: { permalink: REPLY_TO, text: REPLY_TEXT },
+        plan_send: { to: SEND_TO, text: SEND_TEXT },
+        plan_delete: { permalink: DELETE_PERMALINK },
       },
       calls: [{ method: "mark_read", ask: "denied", expect: { code: "PERMISSION_DENIED" } }],
     },

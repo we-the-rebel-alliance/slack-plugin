@@ -3,8 +3,10 @@
  *
  * Creating runs Slack's `slack_create_conversation` tool: a channel with a `channel_name`, and the people named in
  * `user_ids` invited in the same call. Slack's MCP server lists that tool only for a sign-in that granted
- * `channels:write` or `groups:write`, so the defaults must ask for them. A reply runs `chat.postMessage`, which needs
- * `chat:write`. The app manifest must allow everything the plugin asks for.
+ * `channels:write` or `groups:write`, so the defaults must ask for them. A reply or a send runs `chat.postMessage`, and a
+ * delete `chat.delete`, which need `chat:write`. A send to a person opens their direct message with `conversations.open`,
+ * which needs `im:write`, and a send with files shares them with `files.completeUploadExternal`, which needs
+ * `files:write`. The app manifest must allow everything the plugin asks for.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -24,6 +26,15 @@ test("the default scopes let Slack post a reply", () => {
   assert.equal(reply?.class, "send")
   assert.deepEqual(reply?.operations, ["auth.test", "chat.postMessage"])
   assert.ok(DEFAULT_SCOPES.includes("chat:write"), "chat.postMessage needs chat:write")
+})
+
+test("the default scopes let the send action open a person's direct message, share files and delete its own message", () => {
+  assert.ok(manifest.methods["plan_send"]?.operations?.includes("conversations.open"))
+  assert.ok(DEFAULT_SCOPES.includes("im:write"), "conversations.open with one person needs im:write")
+  assert.ok(manifest.methods["send"]?.operations?.includes("files.completeUploadExternal"))
+  assert.ok(DEFAULT_SCOPES.includes("files:write"), "files.completeUploadExternal needs files:write")
+  assert.ok(manifest.methods["delete"]?.operations?.includes("chat.delete"))
+  assert.ok(DEFAULT_SCOPES.includes("chat:write"), "chat.delete needs chat:write")
 })
 
 test("the Slack app manifest allows every default scope", () => {

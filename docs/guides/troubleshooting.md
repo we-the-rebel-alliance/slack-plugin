@@ -22,7 +22,7 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 | Code | Next step |
 |---|---|
-| `SCOPE_MISSING` | Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign in again. A private channel's history needs `groups:history`; a direct or group message marked read needs `im:write` or `mpim:write`; a reply needs `chat:write`, which is a default. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
+| `SCOPE_MISSING` | Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign in again. A private channel's history needs `groups:history`; a group message marked read needs `mpim:write`; a send or a reply needs `chat:write`, a send to a person `im:write` and a send with files `files:write`, which are defaults; deleting a message in a private channel needs `groups:history`. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Pass one of the aliases the failure lists. [Several workspaces](several-workspaces.md) has the steps. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope. Read again without it. |
 | `CURSOR_EXPIRED` | Slack no longer keeps that history. Read again without the cursor. |
@@ -37,11 +37,19 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 denied at every access level, `all` included. A later allow rule for one agent or tool is the only way to run one;
 raising `access` does not.
 
+## A raw send is denied
+
+`slack_slack_send_message`, `slack_slack_send_message_draft`, `slack_slack_schedule_message` and
+`slack_slack_complete_file_upload` carry `effect: deny`, at every access level. Send with the `slack.send` action
+instead: `plan_send` with the person's user id, found with a user lookup now, or a channel id, then `send` with its
+`planId`. A direct message's `D…` id is refused; pass the person's user id.
+
 ## A write does not run
 
 Every write needs a confirmation: an OpenCode ask, or a host-signed action grant over RPC. An allow rule alone is not a
-confirmation. `read-only` turns every write off; `ask-changes` asks first. The `slack.reply` action is the same: its
-preview, `plan_reply`, writes nothing, and its commit, `reply`, runs only with the person's confirmation.
+confirmation. `read-only` turns every write off; `ask-changes` asks first. The actions are the same: a preview
+(`plan_send`, `plan_reply`, `plan_delete`) writes nothing, and its commit (`send`, `reply`, `delete`) runs only with the
+person's confirmation, at every access level but `read-only`.
 
 ## Next
 

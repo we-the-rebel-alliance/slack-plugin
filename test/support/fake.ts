@@ -8,7 +8,21 @@
 import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { failure, needsSignIn } from "../../src/errors.ts"
 import { serverName } from "../../src/accounts.ts"
-import type { ChannelOption, ChannelPage, ChannelRead, SearchPage, SignedInAccount, SlackIdentity, SlackMessage, SlackProvider, ThreadRead, ToolCall } from "../../src/provider/types.ts"
+import type {
+  ChannelOption,
+  ChannelPage,
+  ChannelRead,
+  PendingFile,
+  SearchPage,
+  SignedInAccount,
+  SlackConversation,
+  SlackIdentity,
+  SlackMessage,
+  SlackProvider,
+  SlackUser,
+  ThreadRead,
+  ToolCall,
+} from "../../src/provider/types.ts"
 
 /** The answer's time, fixed so a recorded fixture is deterministic. */
 export const AS_OF = "2026-11-20T09:00:00.000Z"
@@ -20,6 +34,12 @@ export interface FakeWorkspace {
   readonly messages: Readonly<Record<string, readonly SlackMessage[]>>
   /** `assistant.search.context` items, newest first. */
   readonly mentions: readonly Readonly<Record<string, unknown>>[]
+  /** Every person `users.info` knows, by user id. */
+  readonly people: Readonly<Record<string, SlackUser>>
+  /** The direct message `conversations.open` answers for each person, by user id. */
+  readonly directs: Readonly<Record<string, string>>
+  /** Every conversation `conversations.info` describes, by id. */
+  readonly conversations: Readonly<Record<string, SlackConversation>>
 }
 
 const message = (ts: string, user: string, name: string, text: string, extra: { readonly threadTs?: string; readonly replies?: number } = {}): SlackMessage => ({
@@ -64,6 +84,21 @@ export const WORK: FakeWorkspace = {
       permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600",
     },
   ],
+  people: {
+    U0AAANA001: { id: "U0AAANA001", name: "Ana Silva", deleted: false },
+    U0AAKAI001: { id: "U0AAKAI001", name: "Kai Mensah", deleted: false },
+    U0AALEE001: { id: "U0AALEE001", name: "Lee Park", deleted: false },
+    U0AAOLD001: { id: "U0AAOLD001", name: "Sam Former", deleted: true },
+  },
+  directs: { U0AAANA001: "D0AAANA001", U0AAKAI001: "D0AAKAI001", U0AALEE001: "D0AALEE001" },
+  conversations: {
+    C0AAWORK01: { id: "C0AAWORK01", kind: "public", name: "research", members: 3, archived: false },
+    G0AAPLAN01: { id: "G0AAPLAN01", kind: "private", name: "launch-plans", members: 4, archived: false },
+    C0AAOLD001: { id: "C0AAOLD001", kind: "public", name: "old-project", members: 2, archived: true },
+    D0AAANA001: { id: "D0AAANA001", kind: "im", user: "U0AAANA001", archived: false },
+    D0AAKAI001: { id: "D0AAKAI001", kind: "im", user: "U0AAKAI001", archived: false },
+    D0AALEE001: { id: "D0AALEE001", kind: "im", user: "U0AALEE001", archived: false },
+  },
 }
 
 /** The `personal` workspace: one direct message, and one mention from its other side. */
@@ -83,6 +118,14 @@ export const PERSONAL: FakeWorkspace = {
       permalink: "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942300000100",
     },
   ],
+  people: {
+    U0BBANA002: { id: "U0BBANA002", name: "Ana Silva (personal)", deleted: false },
+    U0BBROWAN1: { id: "U0BBROWAN1", name: "Rowan Vale", deleted: false },
+  },
+  directs: { U0BBROWAN1: "D0BBROWAN1" },
+  conversations: {
+    D0BBROWAN1: { id: "D0BBROWAN1", kind: "im", user: "U0BBROWAN1", archived: false },
+  },
 }
 
 /** The two workspaces, by alias. */
@@ -95,21 +138,45 @@ export interface MarkedRead {
   readonly ts: string
 }
 
-/** One reply the fake posted. */
+/** One message the fake posted: a reply carries its thread. */
 export interface Posted {
   readonly alias: string
   readonly channel: string
-  readonly threadTs: string
+  readonly threadTs?: string
   readonly text: string
+}
+
+/** One file share the fake made. */
+export interface Shared {
+  readonly alias: string
+  readonly channel: string
+  readonly text: string
+  readonly files: readonly PendingFile[]
+}
+
+/** One message the fake deleted. */
+export interface Deleted {
+  readonly alias: string
+  readonly channel: string
+  readonly ts: string
 }
 
 /** The ts every fake reply answers: after every synthetic message, so a receipt is distinguishable. */
 export const REPLY_TS = "1795085000.000700"
 
 /** A fresh fake provider, with the calls it saw and the aliases whose sign-in it refuses. */
-export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[] } = {}): SlackProvider & { readonly marks: MarkedRead[]; readonly posts: Posted[] } {
+export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[] } = {}): SlackProvider & {
+  readonly marks: MarkedRead[]
+  readonly posts: Posted[]
+  readonly shares: Shared[]
+  readonly deletes: Deleted[]
+  readonly opened: { readonly alias: string; readonly user: string }[]
+} {
   const marks: MarkedRead[] = []
   const posts: Posted[] = []
+  const shares: Shared[] = []
+  const deletes: Deleted[] = []
+  const opened: { alias: string; user: string }[] = []
   const workspace = (alias: string): FakeWorkspace => {
     if (options.signedOut?.includes(alias)) throw needsSignIn(alias, serverName(alias), "this read")
     const found = WORKSPACES[alias]
@@ -129,10 +196,18 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     if (!found.channels.some((option) => option.id === channel)) throw failure("INPUT_INVALID", `the account "${alias}" has no conversation ${channel}`, "Confirm a channel this account can read, then read again.")
     return found.messages[channel] ?? []
   }
+  const described = (alias: string, channel: string): SlackConversation => {
+    const found = workspace(alias).conversations[channel]
+    if (found === undefined) throw failure("INPUT_INVALID", `Slack's conversations.info refused the input (channel_not_found)`, "Check the ids and the timestamp, then try again.")
+    return found
+  }
 
   return {
     marks,
     posts,
+    shares,
+    deletes,
+    opened,
     asOf: () => options.asOf ?? AS_OF,
 
     async identity(alias) {
@@ -176,10 +251,44 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
       marks.push({ alias, channel: input.channel, ts: input.ts })
     },
 
-    async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs: string }) {
-      find(alias, input.channel)
-      posts.push({ alias, channel: input.channel, threadTs: input.threadTs, text: input.text })
+    async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }) {
+      described(alias, input.channel)
+      posts.push({ alias, channel: input.channel, ...(input.threadTs === undefined ? {} : { threadTs: input.threadTs }), text: input.text })
       return { channel: input.channel, ts: REPLY_TS }
+    },
+
+    async user(alias, id: string): Promise<SlackUser> {
+      const found = workspace(alias).people[id]
+      if (found === undefined) throw failure("INPUT_INVALID", "Slack's users.info refused the input (user_not_found)", "Check the ids and the timestamp, then try again.")
+      return found
+    },
+
+    async conversation(alias, id: string): Promise<SlackConversation> {
+      return described(alias, id)
+    },
+
+    async openDirect(alias, user: string) {
+      const channel = workspace(alias).directs[user]
+      if (channel === undefined) throw failure("INPUT_INVALID", "Slack's conversations.open refused the input (user_not_found)", "Check the ids and the timestamp, then try again.")
+      opened.push({ alias, user })
+      return { channel, user }
+    },
+
+    async message(alias, input: { readonly channel: string; readonly ts: string; readonly threadTs: string }): Promise<SlackMessage | undefined> {
+      described(alias, input.channel)
+      const gone = deletes.some((item) => item.alias === alias && item.channel === input.channel && item.ts === input.ts)
+      return gone ? undefined : (workspace(alias).messages[input.channel] ?? []).find((item) => item.ts === input.ts)
+    },
+
+    async shareFiles(alias, input: { readonly channel: string; readonly text: string; readonly files: readonly PendingFile[] }) {
+      described(alias, input.channel)
+      shares.push({ alias, channel: input.channel, text: input.text, files: input.files })
+      return { channel: input.channel, ts: REPLY_TS }
+    },
+
+    async deleteMessage(alias, input: { readonly channel: string; readonly ts: string }) {
+      described(alias, input.channel)
+      deletes.push({ alias, channel: input.channel, ts: input.ts })
     },
   }
 }

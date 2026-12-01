@@ -16,9 +16,12 @@ for the teams whose agents read and change their Slack content.
 - Reads the workspace feed, a thread detail, the conversation list a person confirms and the user's mentions as pages
   with a cursor. A mention carries its sender, its conversation, its thread and its Slack permalink, so it can open the
   thread and be answered.
-- Sends, schedules or drafts a message, reacts to one and uploads a file.
+- Sends a message to one person, by their user id, or to one channel, with files if it has any. The send action
+  resolves the conversation, shows who the message reaches and the exact text, and posts only after the person confirms.
 - Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
   and the exact text, and posts them only after the person confirms.
+- Deletes a message the account itself posted, behind one confirmation.
+- Reacts to a message and uploads a file.
 - Creates a channel and invites named people to it, and creates and updates canvases and lists.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
@@ -47,12 +50,15 @@ for the teams whose agents read and change their Slack content.
   sign-in, cursors and tool rules.
 - **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `accounts_list`,
   `probe` and `mark_read` use the same account's sign-in.
-- **One declared action.** `slack.reply` previews a reply to any message a permalink names, with its conversation,
-  thread and exact text, and commits it only after the person confirms.
+- **Three declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
+  who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.delete` removes the
+  account's own message. Each previews, then commits only the plan the person confirmed.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
-- **Confirmed writes.** `mark_read`, `reply` and Slack's writes need an OpenCode ask or a host-signed grant; an allow
-  rule alone is not a confirmation.
+- **Confirmed writes.** `mark_read`, the actions' commits and Slack's writes need an OpenCode ask or a host-signed
+  grant; an allow rule alone is not a confirmation.
+- **Raw sends denied.** Slack's own send, draft, schedule and file-share tools are denied at every access level, so a
+  message goes only where the send action resolved it.
 - **Three private reads denied.** `mentions_list`, Slack's private search and Slack's file read are denied at every
   access level until a later allow rule names one.
 - **Untrusted by default.** Every page and event carries `trust: "untrusted"`; Slack's text never becomes an
@@ -131,6 +137,10 @@ MIT. See [LICENSE](LICENSE).
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `plan_reply` | read | optional | — |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
+| `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
+| `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
+| `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
+| `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
 | `mark_read` | write | optional | `conversations.mark` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
@@ -172,6 +182,8 @@ MIT. See [LICENSE](LICENSE).
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `slack.reply` | notify | `plan_reply` | `reply` |
+| `slack.send` | notify | `plan_send` | `send` |
+| `slack.delete` | irreversible | `plan_delete` | `delete` |
 
 ### Bus events
 

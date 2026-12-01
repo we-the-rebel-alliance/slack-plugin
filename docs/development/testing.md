@@ -31,7 +31,10 @@ can carry it.
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
 | `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
-| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all, and the commit's one post |
+| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all and keeps the act door's checks, and the commit's one post |
+| `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
+| `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, and the one delete |
+| `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
 | `test/unit/release.test.ts` | the release publishes the package, the conformance report and the checksums |
 | `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |

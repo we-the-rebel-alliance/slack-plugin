@@ -17,22 +17,24 @@ import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 
 /** The most characters Slack keeps in one message; a longer text is refused rather than truncated. */
-const TEXT_LIMIT = 40_000
+export const TEXT_LIMIT = 40_000
 
 /** A workspace address: `acme.slack.com`, or a grid's `acme.enterprise.slack.com`. */
 const WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/
 /** A permalink's path: the conversation and the message's ts, without its dot. */
 const ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/
 
-/** Where a reply goes: the conversation, the thread under it and the workspace the permalink names. */
+/** Where a reply goes: the conversation, the message, the thread it sits in and the workspace the permalink names. */
 export interface ReplyTarget {
   readonly channel: string
+  /** The message's own ts. */
+  readonly ts: string
   readonly threadTs: string
   readonly host: string
 }
 
 /** The workspace label a host starts with, so `acme.slack.com` and `acme.enterprise.slack.com` are one workspace. */
-function workspaceOf(host: string): string {
+export function workspaceOf(host: string): string {
   return host.split(".", 1)[0] ?? host
 }
 
@@ -69,7 +71,7 @@ export function targetOf(permalink: string): ReplyTarget {
   if (cid !== null && cid !== channel) {
     throw failure("INPUT_INVALID", "the permalink names two conversations", "Pass the message's own permalink, without editing its query.")
   }
-  return { channel, threadTs: thread === null || thread === ts ? ts : thread, host: url.hostname }
+  return { channel, ts, threadTs: thread === null || thread === ts ? ts : thread, host: url.hostname }
 }
 
 /** A reply's own permalink: its place in the thread, on the workspace's address. */
@@ -130,7 +132,7 @@ const INPUT = {
 } as const
 
 /** The channel, thread, text and workspace a stored plan holds, or a refusal when it is not a preview's plan. */
-function planned(value: unknown): ReplyTarget & { readonly text: string } {
+function planned(value: unknown): Omit<ReplyTarget, "ts"> & { readonly text: string } {
   const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
   const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? (plan["output"] as Record<string, unknown>) : {}
   const channel = output["channel_id"]
@@ -178,7 +180,7 @@ export function planReplyHandler(_context: HandlerContext): MethodHandler {
       const text = textOf(input["text"])
       return {
         method: "reply",
-        output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text },
+        output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text, trust: "untrusted" as const },
         reaches: [{ id: `slack:${target.channel}`, label: `the conversation ${target.channel}` }],
         changes: [
           `Post a reply in the conversation ${target.channel}, in the thread ${target.threadTs}, as the account's own Slack user.`,

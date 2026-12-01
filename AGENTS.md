@@ -8,12 +8,14 @@ silent, they decide.
 ## What this plugin is
 
 Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server
-has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, and a
-probe of the signed-in owner. Every mention carries its sender, its conversation and thread and its Slack permalink. Its
-own writes are `mark_read` and the `slack.reply` action's commit `reply`; Slack's create-conversation tool creates a
-channel and invites the people named in the same approved call. Each account alias is one Slack workspace, held by
-Slack's MCP server with its own OAuth sign-in; one global Slack-app integration carries the client ID every alias signs
-in with.
+has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, and
+a probe of the signed-in owner. Every mention carries its sender, its conversation and thread and its Slack permalink.
+Its own writes are `mark_read` and the commits of its three actions: `slack.send` (`send`), which resolves the
+conversation from a person's user id or a channel id and names who it reaches, `slack.reply` (`reply`) and
+`slack.delete` (`delete`). Slack's raw send, draft, schedule and file-share tools are `effect: deny`, so the send action
+is the way to post. Slack's create-conversation tool creates a channel and invites the people named in the same approved
+call. Each account alias is one Slack workspace, held by Slack's MCP server with its own OAuth sign-in; one global
+Slack-app integration carries the client ID every alias signs in with.
 
 ## Names
 

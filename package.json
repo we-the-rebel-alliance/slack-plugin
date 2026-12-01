@@ -237,6 +237,50 @@
         "commits": "plan_reply",
         "effect": "ask"
       },
+      "plan_send": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "users.info",
+          "conversations.open",
+          "conversations.info"
+        ],
+        "plans": true
+      },
+      "send": {
+        "class": "send",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "chat.postMessage",
+          "files.completeUploadExternal"
+        ],
+        "commits": "plan_send",
+        "effect": "ask"
+      },
+      "plan_delete": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.replies",
+          "conversations.info",
+          "users.info"
+        ],
+        "plans": true
+      },
+      "delete": {
+        "class": "delete",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.replies",
+          "chat.delete"
+        ],
+        "commits": "plan_delete",
+        "effect": "ask"
+      },
       "mark_read": {
         "class": "write",
         "accounts": "optional",
@@ -254,7 +298,8 @@
       },
       "mcp:slack_complete_file_upload": {
         "class": "send",
-        "accounts": "optional"
+        "accounts": "optional",
+        "effect": "deny"
       },
       "mcp:slack_create_canvas": {
         "class": "write",
@@ -311,7 +356,8 @@
       },
       "mcp:slack_schedule_message": {
         "class": "send",
-        "accounts": "optional"
+        "accounts": "optional",
+        "effect": "deny"
       },
       "mcp:slack_search_channels": {
         "class": "read",
@@ -336,11 +382,13 @@
       },
       "mcp:slack_send_message": {
         "class": "send",
-        "accounts": "optional"
+        "accounts": "optional",
+        "effect": "deny"
       },
       "mcp:slack_send_message_draft": {
         "class": "send",
-        "accounts": "optional"
+        "accounts": "optional",
+        "effect": "deny"
       },
       "mcp:slack_update_canvas": {
         "class": "write",
@@ -499,6 +547,182 @@
             "account",
             "channel_id",
             "thread_ts",
+            "text",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.send",
+        "effect": "notify",
+        "preview": "plan_send",
+        "commit": "send",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^[CGUW][A-Z0-9]{8,12}$",
+              "description": "Who the message is for: one person's user id (U…, W…), looked up now, or a channel id (C…, G…). A direct message's D… id is refused: address the person instead."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "The message's text, exactly as it will be posted"
+            },
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^F[A-Z0-9]{8,12}$",
+                    "description": "The file's id, F…, from an upload this account made and has not shared"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The title the file is shared under"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Files this account uploaded and has not shared, to share with the message"
+            }
+          },
+          "required": [
+            "to",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^F[A-Z0-9]{8,12}$",
+                    "description": "The file's id, F…, from an upload this account made and has not shared"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The title the file is shared under"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "ts": {
+              "type": "string"
+            },
+            "permalink": {
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "to",
+            "channel_id",
+            "text",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.delete",
+        "effect": "irreversible",
+        "preview": "plan_delete",
+        "commit": "delete",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            },
+            "permalink": {
+              "type": "string",
+              "description": "The Slack permalink of a message this account posted, as send or reply answered it"
+            }
+          },
+          "required": [
+            "permalink"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "ts": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "ts",
             "text",
             "trust"
           ],
