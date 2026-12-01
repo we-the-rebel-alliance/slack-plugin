@@ -17,6 +17,10 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 - **No server at all**: the plugin registers a server only when it resolves the app's client ID. Paste it in `/connect`
   under **Slack app client ID**, or set `oauth.client_id`, then restart.
 - **`error`**: status gives the reason and the next step. A reason is redacted and cut, and never carries a token.
+- **A write tool is absent**: `status` names the default scopes the sign-in lacks, such as `channels:write` and
+  `groups:write` for creating a channel and inviting people. Sign in again to grant them. If a scope stays missing after
+  that, the Slack app does not offer it: its administrator adds it to the app's user scopes from
+  [`docs/slack-app-manifest.json`](../slack-app-manifest.json), then people sign in again.
 
 ## A call is refused
 

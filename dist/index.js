@@ -21446,10 +21446,18 @@ function ownerOf(identity) {
 }
 async function statusOf(context, unguardedAgents2, signal) {
   const signals = {};
+  const missingAnywhere = [];
   for (const profile of context.profiles) {
     try {
       const identity = await context.provider.identity(profile.alias, signal);
-      signals[profile.alias] = { state: "ready", owner: ownerOf(identity) };
+      const missing = missingScopes(scopesOf(profile.profile, context.options.oauth.scopes), identity.scopes);
+      if (missing.length === 0) {
+        signals[profile.alias] = { state: "ready", owner: ownerOf(identity) };
+      } else {
+        missingAnywhere.push(...missing);
+        const what = missing.length === 1 ? `the default scope ${missing[0]}` : `the default scopes ${missing.join(", ")}`;
+        signals[profile.alias] = { state: "error", owner: ownerOf(identity), reason: `The sign-in lacks ${what}.` };
+      }
     } catch (error2) {
       if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in" };
       else signals[profile.alias] = { state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
@@ -21462,9 +21470,18 @@ async function statusOf(context, unguardedAgents2, signal) {
     version: context.version,
     hostVersion: context.hostVersion,
     accounts,
-    problems: [...context.problems],
+    problems: [...context.problems, ...missingAnywhere.length === 0 ? [] : [scopeStep(missingAnywhere)]],
     unguardedAgents: unguardedAgents2
   });
+}
+function missingScopes(requested, granted) {
+  if (granted === void 0) return [];
+  const held = new Set(granted);
+  return DEFAULT_SCOPES.filter((scope2) => requested.includes(scope2) && !held.has(scope2));
+}
+function scopeStep(missing) {
+  const creates = missing.includes("channels:write") || missing.includes("groups:write");
+  return creates ? "Sign in again to let the agent create channels and invite people. If they stay missing, the app's administrator adds them from docs/slack-app-manifest.json." : "Sign in again so the agent has every scope this plugin asks for. If one stays missing, the app's administrator adds it from docs/slack-app-manifest.json.";
 }
 function statusText(answer) {
   const lines = [`Slack ${answer.version} on OpenCode ${answer.host.version}: ${answer.state}.`];
@@ -21481,7 +21498,7 @@ function statusText(answer) {
 var EMPTY_INPUT2 = { type: "object", properties: {}, additionalProperties: false };
 function statusHandler(context) {
   return {
-    description: "Read the Slack plugin's state: its host range, every account alias with its owner, and the next step when one is not ready.",
+    description: "Read the Slack plugin's state: its host range, every account alias with its owner and any default scopes its sign-in lacks, and the next step when one is not ready.",
     input: EMPTY_INPUT2,
     output: STATUS_SCHEMA,
     async run(_input, call) {
@@ -21510,8 +21527,7 @@ function probeHandler(context) {
         throw failure3("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source2)}`, "Pass workspace or mentions, or leave source out.");
       }
       const identity = await context.provider.identity(call.account, call.signal);
-      const scopes = await context.provider.grantedScopes(call.account).catch(() => void 0);
-      return probeResult({ source: source2, account: call.account, owner: ownerOf(identity) }, scopes === void 0 ? {} : { scopes });
+      return probeResult({ source: source2, account: call.account, owner: ownerOf(identity) }, identity.scopes === void 0 ? {} : { scopes: identity.scopes });
     }
   };
 }
@@ -21880,9 +21896,11 @@ function parsed2(content) {
 }
 
 // src/provider/web.ts
+var OAUTH_SCOPES = "x-oauth-scopes";
 var TIMEOUT_MS = 1e4;
 var SLACK_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 var NEEDED = /^[a-z][a-z0-9:._-]{0,63}(?:,[a-z][a-z0-9:._-]{0,63}){0,9}$/;
+var SCOPE2 = /^[a-z][a-z0-9:._-]{0,63}$/;
 var RETRY_AFTER = /^\d{1,5}$/;
 var AUTH_ERRORS = /* @__PURE__ */ new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive", "invalid_token"]);
 var INPUT_ERRORS = /* @__PURE__ */ new Set([
@@ -21909,6 +21927,10 @@ var INPUT_ERRORS = /* @__PURE__ */ new Set([
 ]);
 var DENIED_ERRORS = /* @__PURE__ */ new Set(["cant_delete_message", "restricted_action", "not_allowed_token_type"]);
 var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function grantedScopes(header) {
+  const scopes = (header ?? "").split(/[,\s]+/).map((scope2) => scope2.trim()).filter((scope2) => scope2 !== "" && SCOPE2.test(scope2));
+  return scopes.length === 0 ? void 0 : scopes;
+}
 function scrub(value) {
   if (typeof value === "string") return secretKinds(value).length > 0 ? void 0 : value;
   if (Array.isArray(value)) return value.map(scrub).filter((item2) => item2 !== void 0);
@@ -21971,6 +21993,7 @@ async function webCallWithToken(alias, method, params, token, signal) {
   let status;
   let body;
   let retryAfter = null;
+  let scopesHeader = null;
   try {
     const response = await fetch(`${SLACK_API_URL}${method}`, {
       method: "POST",
@@ -21981,6 +22004,7 @@ async function webCallWithToken(alias, method, params, token, signal) {
     });
     status = response.status;
     retryAfter = response.headers.get("retry-after");
+    scopesHeader = response.headers.get(OAUTH_SCOPES);
     body = status === 429 ? void 0 : await response.json().catch(() => void 0);
   } catch {
     throw failure3("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.");
@@ -21990,7 +22014,10 @@ async function webCallWithToken(alias, method, params, token, signal) {
     throw rateLimited(method, wait);
   }
   if (!isRecord7(body) || typeof body["ok"] !== "boolean") throw failure3("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
-  if (body["ok"] === true) return scrub(body);
+  if (body["ok"] === true) {
+    const scopes = grantedScopes(scopesHeader);
+    return { body: scrub(body), ...scopes === void 0 ? {} : { scopes } };
+  }
   const error2 = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error";
   if (AUTH_ERRORS.has(error2)) throw needsSignIn(alias, server, method);
   if (error2 === "missing_scope") {
@@ -22011,14 +22038,13 @@ var CHANNEL2 = /^[CDG][A-Z0-9]{8,12}$/;
 var TS4 = /^\d{9,11}\.\d{1,6}$/;
 var NAME = /^[^\u0000-\u001f\u007f]{1,200}$/;
 var WORKSPACE_URL = /^https:\/\/([a-z0-9][a-z0-9-]*\.(?:enterprise\.)?slack\.com)\/?$/i;
-var SCOPE2 = /^[a-z][a-z0-9:._-]{0,63}$/;
 var CHANNEL_TYPES = "public_channel,private_channel,mpim,im";
 var LIST_PAGES = 5;
 var MAX_OPTIONS = 64;
 var REPLIES_LIMIT = 10;
 var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
-function identityOf(body, alias) {
+function identityOf(body, alias, scopes) {
   const teamId = body["team_id"];
   const userId = body["user_id"];
   if (typeof teamId !== "string" || !TEAM_ID3.test(teamId) || typeof userId !== "string" || !USER_ID3.test(userId)) {
@@ -22035,7 +22061,8 @@ function identityOf(body, alias) {
     ...teamName === void 0 ? {} : { teamName },
     ...enterpriseId === void 0 ? {} : { enterpriseId },
     ...userName === void 0 ? {} : { userName },
-    ...host2 === void 0 ? {} : { host: host2 }
+    ...host2 === void 0 ? {} : { host: host2 },
+    ...scopes === void 0 ? {} : { scopes }
   };
 }
 var nameOf = (value) => typeof value === "string" && NAME.test(value.trim()) ? value.trim() : void 0;
@@ -22093,21 +22120,16 @@ function createSlackProvider(ctx) {
   return {
     asOf: () => (/* @__PURE__ */ new Date()).toISOString(),
     async identity(alias, signal) {
-      return identityOf(await webCall(ctx, alias, "auth.test", {}, signal), alias);
+      const answer = await webCall(ctx, alias, "auth.test", {}, signal);
+      return identityOf(answer.body, alias, answer.scopes);
     },
     async accounts(alias, signal) {
       const found = [];
       for (const stored of await credentials(ctx, alias)) {
-        const identity = identityOf(await webCallWithToken(alias, "auth.test", {}, stored.token, signal), alias);
-        found.push({ credentialID: stored.id, active: stored.active, identity });
+        const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal);
+        found.push({ credentialID: stored.id, active: stored.active, identity: identityOf(answer.body, alias, answer.scopes) });
       }
       return found;
-    },
-    async grantedScopes(alias) {
-      const found = await credential(ctx, alias).catch(() => void 0);
-      const scope2 = found?.metadata?.["scope"];
-      if (typeof scope2 !== "string" || scope2.trim() === "") return void 0;
-      return scope2.trim().split(/[\s,]+/).filter((item2) => SCOPE2.test(item2));
     },
     async readChannel(alias, input, call) {
       const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call);
@@ -22131,7 +22153,7 @@ function createSlackProvider(ctx) {
       return [...seen.values()];
     },
     async search(alias, input, signal) {
-      const body = await webCall(ctx, alias, "assistant.search.context", input, signal);
+      const { body } = await webCall(ctx, alias, "assistant.search.context", input, signal);
       const results = isRecord8(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
       const metadata = isRecord8(body["response_metadata"]) ? body["response_metadata"] : {};
@@ -22143,7 +22165,7 @@ function createSlackProvider(ctx) {
     },
     async postMessage(alias, input, signal) {
       const params = { channel: input.channel, text: input.text, ...input.threadTs === void 0 ? {} : { thread_ts: input.threadTs } };
-      const body = await webCall(ctx, alias, "chat.postMessage", params, signal);
+      const { body } = await webCall(ctx, alias, "chat.postMessage", params, signal);
       const channel = text4(body["channel"]);
       const ts = text4(body["ts"]);
       if (channel === void 0 || !CHANNEL2.test(channel) || ts === void 0 || !TS4.test(ts)) {
@@ -22152,13 +22174,13 @@ function createSlackProvider(ctx) {
       return { channel, ts };
     },
     async user(alias, id, signal) {
-      return userOf(await webCall(ctx, alias, "users.info", { user: id }, signal), id);
+      return userOf((await webCall(ctx, alias, "users.info", { user: id }, signal)).body, id);
     },
     async conversation(alias, id, signal) {
-      return conversationOf(await webCall(ctx, alias, "conversations.info", { channel: id, include_num_members: "true" }, signal), id);
+      return conversationOf((await webCall(ctx, alias, "conversations.info", { channel: id, include_num_members: "true" }, signal)).body, id);
     },
     async openDirect(alias, user, signal) {
-      const body = await webCall(ctx, alias, "conversations.open", { users: user, return_im: "true" }, signal);
+      const { body } = await webCall(ctx, alias, "conversations.open", { users: user, return_im: "true" }, signal);
       const channel = isRecord8(body["channel"]) ? body["channel"] : {};
       const id = channel["id"];
       if (typeof id !== "string" || !CHANNEL2.test(id)) {
@@ -22169,11 +22191,11 @@ function createSlackProvider(ctx) {
     },
     async message(alias, input, signal) {
       const params = { channel: input.channel, ts: input.threadTs, oldest: input.ts, latest: input.ts, inclusive: "true", limit: String(REPLIES_LIMIT) };
-      return messageOf(await webCall(ctx, alias, "conversations.replies", params, signal), input.ts);
+      return messageOf((await webCall(ctx, alias, "conversations.replies", params, signal)).body, input.ts);
     },
     async shareFiles(alias, input, signal) {
       const files = JSON.stringify(input.files.map((file2) => file2.title === void 0 ? { id: file2.id } : { id: file2.id, title: file2.title }));
-      const body = await webCall(ctx, alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal);
+      const { body } = await webCall(ctx, alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal);
       const ts = sharedTs(body, input.channel);
       return ts === void 0 ? { channel: input.channel } : { channel: input.channel, ts };
     },

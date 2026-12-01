@@ -33,8 +33,7 @@ export function probeHandler(context: HandlerContext): MethodHandler {
         throw failure("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source)}`, "Pass workspace or mentions, or leave source out.")
       }
       const identity = await context.provider.identity(call.account, call.signal)
-      const scopes = await context.provider.grantedScopes(call.account).catch(() => undefined)
-      return probeResult({ source, account: call.account, owner: ownerOf(identity) }, scopes === undefined ? {} : { scopes })
+      return probeResult({ source, account: call.account, owner: ownerOf(identity) }, identity.scopes === undefined ? {} : { scopes: identity.scopes })
     },
   }
 }

@@ -53,7 +53,7 @@ const message = (ts: string, user: string, name: string, text: string, extra: { 
 
 /** The `work` workspace: a research channel with a thread, and a direct message. */
 export const WORK: FakeWorkspace = {
-  identity: { teamId: "T0AAWORK01", teamName: "Acme", userId: "U0AAANA001", userName: "Ana Silva", host: "acme.slack.com" },
+  identity: { teamId: "T0AAWORK01", teamName: "Acme", userId: "U0AAANA001", userName: "Ana Silva", host: "acme.slack.com", scopes: DEFAULT_SCOPES },
   channels: [
     { id: "C0AAWORK01", label: "research" },
     { id: "D0AAKAI001", label: "Kai Mensah (direct message)" },
@@ -103,7 +103,7 @@ export const WORK: FakeWorkspace = {
 
 /** The `personal` workspace: one direct message, and one mention from its other side. */
 export const PERSONAL: FakeWorkspace = {
-  identity: { teamId: "T0BBPERS01", teamName: "Home", userId: "U0BBANA002", userName: "Ana Silva (personal)", host: "ana-home.slack.com" },
+  identity: { teamId: "T0BBPERS01", teamName: "Home", userId: "U0BBANA002", userName: "Ana Silva (personal)", host: "ana-home.slack.com", scopes: DEFAULT_SCOPES },
   channels: [{ id: "D0BBROWAN1", label: "Rowan Vale (direct message)" }],
   messages: {
     D0BBROWAN1: [message("1794942300.000100", "U0BBROWAN1", "Rowan Vale", "Are we still walking on Saturday?")],
@@ -216,11 +216,6 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
 
     async accounts(alias): Promise<readonly SignedInAccount[]> {
       return [{ credentialID: `cred-${alias}`, active: true, identity: workspace(alias).identity }]
-    },
-
-    async grantedScopes(alias) {
-      workspace(alias)
-      return DEFAULT_SCOPES
     },
 
     async readChannel(alias, input: ChannelRead, _call: ToolCall): Promise<ChannelPage> {

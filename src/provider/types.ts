@@ -20,6 +20,8 @@ export interface SlackIdentity {
   readonly userName?: string
   /** The workspace's address, such as `example.slack.com`, when Slack gives one. */
   readonly host?: string
+  /** The scopes Slack says the sign-in holds, from `auth.test`'s `x-oauth-scopes` header; absent when it sends none. */
+  readonly scopes?: readonly string[]
 }
 
 /** One signed-in account: the OpenCode credential that holds it, and the workspace and user Slack names. */
@@ -126,12 +128,10 @@ export interface ThreadRead {
 export interface SlackProvider {
   /** When the answer was read, UTC ISO. */
   asOf(): string
-  /** `auth.test`: the workspace and user the alias is signed in as. Never reads content. */
+  /** `auth.test`: the workspace, the user and the scopes its sign-in holds. Never reads content. */
   identity(alias: string, signal?: AbortSignal): Promise<SlackIdentity>
   /** Every credential the alias's server holds, each resolved without making it active. */
   accounts(alias: string, signal?: AbortSignal): Promise<readonly SignedInAccount[]>
-  /** The scopes Slack granted the alias's sign-in, when OpenCode stored them with the credential. */
-  grantedScopes(alias: string): Promise<readonly string[] | undefined>
   /** `slack_read_channel`, through the alias's own MCP server. */
   readChannel(alias: string, input: ChannelRead, call: ToolCall): Promise<ChannelPage>
   /** `slack_read_thread`, through the alias's own MCP server. */

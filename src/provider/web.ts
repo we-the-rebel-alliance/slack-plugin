@@ -50,11 +50,23 @@ export const SLACK_API_METHODS = [
 ] as const
 export type SlackApiMethod = (typeof SLACK_API_METHODS)[number]
 
+/** The header `auth.test` answers with the scopes its sign-in holds. */
+const OAUTH_SCOPES = "x-oauth-scopes"
+
+/** One Web API answer: Slack's JSON body, and the scopes its `x-oauth-scopes` header lists when it sends one. */
+export interface WebAnswer {
+  readonly body: Readonly<Record<string, unknown>>
+  /** What the sign-in holds, as Slack lists it; absent when the answer names no scopes. */
+  readonly scopes?: readonly string[]
+}
+
 const TIMEOUT_MS = 10_000
 /** Slack's error codes are lower snake case, such as `missing_scope` or `channel_not_found`. */
 const SLACK_CODE = /^[a-z][a-z0-9_]{0,63}$/
 /** The scope or scopes Slack's `missing_scope` names in `needed`, such as `im:write`. */
 const NEEDED = /^[a-z][a-z0-9:._-]{0,63}(?:,[a-z][a-z0-9:._-]{0,63}){0,9}$/
+/** One Slack user scope, such as `channels:read` or `search:read.public`. */
+const SCOPE = /^[a-z][a-z0-9:._-]{0,63}$/
 /** Slack's `Retry-After` header on a 429: whole seconds. */
 const RETRY_AFTER = /^\d{1,5}$/
 
@@ -87,6 +99,15 @@ const INPUT_ERRORS = new Set([
 const DENIED_ERRORS = new Set(["cant_delete_message", "restricted_action", "not_allowed_token_type"])
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** The scopes a `x-oauth-scopes` header lists, comma- or space-separated; absent when it lists none. */
+function grantedScopes(header: string | null): readonly string[] | undefined {
+  const scopes = (header ?? "")
+    .split(/[,\s]+/)
+    .map((scope) => scope.trim())
+    .filter((scope) => scope !== "" && SCOPE.test(scope))
+  return scopes.length === 0 ? undefined : scopes
+}
 
 /** A copy of Slack's answer with every string the contract's detector names a credential left out. */
 function scrub(value: unknown): unknown {
@@ -155,22 +176,23 @@ export async function credentials(ctx: WebContext, alias: string): Promise<reado
 
 /**
  * One request to Slack's Web API as the alias's own sign-in. The answer is Slack's JSON, scrubbed of token-shaped
- * strings; a refusal is a contract code with one next step.
+ * strings, with the scopes its `x-oauth-scopes` header lists; a refusal is a contract code with one next step.
  */
-export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<WebAnswer> {
   const found = await credential(ctx, alias)
   if (found === undefined) throw needsSignIn(alias, accountName("slack", alias), method)
   return webCallWithToken(alias, method, params, found.token, signal)
 }
 
 /** One Web API request with a credential already resolved: used for an account that is not the active one. */
-export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal): Promise<Readonly<Record<string, unknown>>> {
+export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal): Promise<WebAnswer> {
   const server = accountName("slack", alias)
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
   let status: number
   let body: unknown
   let retryAfter: string | null = null
+  let scopesHeader: string | null = null
   try {
     const response = await fetch(`${SLACK_API_URL}${method}`, {
       method: "POST",
@@ -181,6 +203,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     })
     status = response.status
     retryAfter = response.headers.get("retry-after")
+    scopesHeader = response.headers.get(OAUTH_SCOPES)
     body = status === 429 ? undefined : await response.json().catch(() => undefined)
   } catch {
     throw failure("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.")
@@ -190,7 +213,10 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     throw rateLimited(method, wait)
   }
   if (!isRecord(body) || typeof body["ok"] !== "boolean") throw failure("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.")
-  if (body["ok"] === true) return scrub(body) as Record<string, unknown>
+  if (body["ok"] === true) {
+    const scopes = grantedScopes(scopesHeader)
+    return { body: scrub(body) as Record<string, unknown>, ...(scopes === undefined ? {} : { scopes }) }
+  }
 
   const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
   if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)

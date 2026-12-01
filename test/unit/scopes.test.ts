@@ -12,6 +12,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { DEFAULT_SCOPES } from "../../src/defaults.ts"
+import { missingScopes } from "../../src/handlers/status.ts"
 import { manifest } from "../../src/manifest.ts"
 
 test("the default scopes let Slack create a channel and invite people to it", () => {
@@ -43,4 +44,12 @@ test("the Slack app manifest allows every default scope", () => {
   }
   const allowed = new Set(app.oauth_config.scopes.user)
   assert.deepEqual(DEFAULT_SCOPES.filter((scope) => !allowed.has(scope)), [])
+})
+
+test("the default scopes a sign-in lacks are the ones it was asked for", () => {
+  assert.deepEqual(missingScopes(DEFAULT_SCOPES, DEFAULT_SCOPES), [])
+  const granted = DEFAULT_SCOPES.filter((scope) => scope !== "channels:write" && scope !== "groups:write")
+  assert.deepEqual(missingScopes(DEFAULT_SCOPES, granted), ["channels:write", "groups:write"])
+  assert.deepEqual(missingScopes(DEFAULT_SCOPES, undefined), [])
+  assert.deepEqual(missingScopes(["groups:history"], []), [], "a default the alias never asked for is not missing")
 })
