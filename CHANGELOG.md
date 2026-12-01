@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+- Every emitted event carries plugin-contract v0.1.1's event envelope, and the status path writes one account event when
+  an account is ready, signs out or needs sign-in.
+- The lockfile resolves `cross-spawn` 7.1.2, past the critical advisory GHSA-ghv9-86vm-4v8m.
+
 ## 0.0.1 (2026-12-01)
 
 - `accounts_list` lists every signed-in account by OpenCode credential id, with the workspace and user names Slack gives
