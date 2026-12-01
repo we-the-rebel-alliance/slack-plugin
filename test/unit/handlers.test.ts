@@ -157,6 +157,7 @@ test("channels_list answers the account's conversations as options", async () =>
   const answer = (await run("channels_list", { source: "workspace" })) as { options: { id: string; label?: string }[] }
   assert.deepEqual(answer.options, [
     { id: "C0AAWORK01", label: "research" },
+    { id: "G0AAWORK02", label: "leadership (private)" },
     { id: "D0AAKAI001", label: "Kai Mensah (direct message)" },
   ])
 })

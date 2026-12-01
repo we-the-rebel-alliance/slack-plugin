@@ -3,7 +3,8 @@
  *
  * Every person, channel and message is invented. The fake answers the provider's interface the way Slack does: a
  * channel and its thread pages newest first with a cursor, a channel list with a next-page cursor, a search page
- * newest first, and `auth.test` per workspace. Nothing here talks to the network.
+ * newest first, `auth.test` per workspace, and an invite that knows who is already in a conversation. Nothing here
+ * talks to the network.
  */
 import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { failure, needsSignIn } from "../../src/errors.ts"
@@ -34,6 +35,8 @@ export interface FakeWorkspace {
   readonly messages: Readonly<Record<string, readonly SlackMessage[]>>
   /** `assistant.search.context` items, newest first. */
   readonly mentions: readonly Readonly<Record<string, unknown>>[]
+  /** The people in each conversation, by id: who an invite finds there already. */
+  readonly members: Readonly<Record<string, readonly string[]>>
   /** Every person `users.info` knows, by user id. */
   readonly people: Readonly<Record<string, SlackUser>>
   /** The direct message `conversations.open` answers for each person, by user id. */
@@ -51,11 +54,12 @@ const message = (ts: string, user: string, name: string, text: string, extra: { 
   ...(extra.replies === undefined ? {} : { replies: extra.replies }),
 })
 
-/** The `work` workspace: a research channel with a thread, and a direct message. */
+/** The `work` workspace: a research channel with a thread, a private channel, and a direct message. */
 export const WORK: FakeWorkspace = {
   identity: { teamId: "T0AAWORK01", teamName: "Acme", userId: "U0AAANA001", userName: "Ana Silva", host: "acme.slack.com", scopes: DEFAULT_SCOPES },
   channels: [
     { id: "C0AAWORK01", label: "research" },
+    { id: "G0AAWORK02", label: "leadership (private)" },
     { id: "D0AAKAI001", label: "Kai Mensah (direct message)" },
   ],
   messages: {
@@ -84,15 +88,22 @@ export const WORK: FakeWorkspace = {
       permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600",
     },
   ],
+  members: {
+    C0AAWORK01: ["U0AAANA001", "U0AAKAI001"],
+    G0AAWORK02: ["U0AAANA001"],
+    D0AAKAI001: ["U0AAANA001", "U0AAKAI001"],
+  },
   people: {
     U0AAANA001: { id: "U0AAANA001", name: "Ana Silva", deleted: false },
     U0AAKAI001: { id: "U0AAKAI001", name: "Kai Mensah", deleted: false },
+    U0AAJOR003: { id: "U0AAJOR003", name: "Jordan Reyes", deleted: false },
     U0AALEE001: { id: "U0AALEE001", name: "Lee Park", deleted: false },
     U0AAOLD001: { id: "U0AAOLD001", name: "Sam Former", deleted: true },
   },
   directs: { U0AAANA001: "D0AAANA001", U0AAKAI001: "D0AAKAI001", U0AALEE001: "D0AALEE001" },
   conversations: {
     C0AAWORK01: { id: "C0AAWORK01", kind: "public", name: "research", members: 3, archived: false },
+    G0AAWORK02: { id: "G0AAWORK02", kind: "private", name: "leadership", members: 1, archived: false },
     G0AAPLAN01: { id: "G0AAPLAN01", kind: "private", name: "launch-plans", members: 4, archived: false },
     C0AAOLD001: { id: "C0AAOLD001", kind: "public", name: "old-project", members: 2, archived: true },
     D0AAANA001: { id: "D0AAANA001", kind: "im", user: "U0AAANA001", archived: false },
@@ -118,6 +129,7 @@ export const PERSONAL: FakeWorkspace = {
       permalink: "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942300000100",
     },
   ],
+  members: { D0BBROWAN1: ["U0BBANA002", "U0BBROWAN1"] },
   people: {
     U0BBANA002: { id: "U0BBANA002", name: "Ana Silva (personal)", deleted: false },
     U0BBROWAN1: { id: "U0BBROWAN1", name: "Rowan Vale", deleted: false },
@@ -146,6 +158,13 @@ export interface Posted {
   readonly text: string
 }
 
+/** One `conversations.invite` the fake saw. */
+export interface Invite {
+  readonly alias: string
+  readonly channel: string
+  readonly users: readonly string[]
+}
+
 /** One file share the fake made. */
 export interface Shared {
   readonly alias: string
@@ -168,12 +187,14 @@ export const REPLY_TS = "1795085000.000700"
 export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[] } = {}): SlackProvider & {
   readonly marks: MarkedRead[]
   readonly posts: Posted[]
+  readonly invites: Invite[]
   readonly shares: Shared[]
   readonly deletes: Deleted[]
   readonly opened: { readonly alias: string; readonly user: string }[]
 } {
   const marks: MarkedRead[] = []
   const posts: Posted[] = []
+  const invites: Invite[] = []
   const shares: Shared[] = []
   const deletes: Deleted[] = []
   const opened: { alias: string; user: string }[] = []
@@ -205,6 +226,7 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
   return {
     marks,
     posts,
+    invites,
     shares,
     deletes,
     opened,
@@ -244,6 +266,25 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     async mark(alias, input: { readonly channel: string; readonly ts: string }) {
       find(alias, input.channel)
       marks.push({ alias, channel: input.channel, ts: input.ts })
+    },
+
+    async invite(alias, input: { readonly channel: string; readonly users: readonly string[] }) {
+      const found = workspace(alias)
+      const members = found.members[input.channel]
+      if (members === undefined) {
+        throw failure("INPUT_INVALID", `the account "${alias}" has no conversation ${input.channel}`, "Confirm a channel this account is in, then invite again.")
+      }
+      for (const user of input.users) {
+        if (found.people[user] === undefined) throw failure("INPUT_INVALID", `the account "${alias}" has no person ${user}`, "Pass people in this Slack workspace, then invite again.")
+        if (user === found.identity.userId) throw failure("INPUT_INVALID", "Slack's conversations.invite refused the input (cant_invite_self)", "Check the channel and user ids, then try again.")
+      }
+      // Slack refuses the whole invite when any named person cannot join, so nobody is invited. The provider accepts that
+      // refusal only when the call names one person who is already a member; a longer list is refused as Slack refused it.
+      const already = input.users.filter((user) => members.includes(user))
+      if (already.length > 0 && input.users.length > 1) {
+        throw failure("INPUT_INVALID", "Slack's conversations.invite refused the input (already_in_channel)", "Remove the people already in the channel from users, then invite the rest.")
+      }
+      invites.push({ alias, channel: input.channel, users: [...input.users] })
     },
 
     async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }) {

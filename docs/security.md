@@ -5,7 +5,7 @@
 The plugin talks to two Slack endpoints and nothing else:
 
 - `https://mcp.slack.com/mcp`, through the account's own MCP server, for Slack's tools;
-- `https://slack.com/api/`, for `auth.test`, `assistant.search.context` and `conversations.mark`.
+- `https://slack.com/api/`, for `auth.test`, `assistant.search.context`, `conversations.mark` and `conversations.invite`.
 
 A read sends only what the call names: channel ids, a cursor bound to the account and scope, a thread key, a search
 query built from the signed-in user's own id. Nothing is sent to any other host, and no telemetry is collected.
@@ -27,9 +27,10 @@ list is the consent-list reads (`channels:read`, `groups:read`, `im:read`, `mpim
 profile, the private and direct-message searches the mentions source uses, direct-message and group-message history, the
 public and private channel write scopes (`channels:write`, `groups:write`), `chat:write`, `im:write` and `files:write`.
 The write scopes let Slack's `slack_create_conversation` tool create a channel and invite the people named in `user_ids`,
-and let `mark_read` mark a channel or a direct message read. `chat:write` lets the `slack.send` and `slack.reply` actions
-post with `chat.postMessage` and the `slack.delete` action remove the account's own message. `im:write` lets `slack.send`
-open the direct message with the person it names, and `files:write` lets it share the files it previewed.
+let `channel_invite` add people to a channel that already exists, and let `mark_read` mark a channel or a direct message
+read. `chat:write` lets the `slack.send` and `slack.reply` actions post with `chat.postMessage` and the `slack.delete`
+action remove the account's own message. `im:write` lets `slack.send` open the direct message with the person it names,
+and `files:write` lets it share the files it previewed.
 
 One power is deliberately not default:
 
@@ -55,8 +56,8 @@ account, the manifest hash and the exact input. An allow rule alone is not a con
 actions, `slack.send`, `slack.reply` and `slack.delete`. Each preview writes nothing and answers a plan; each commit
 takes only that plan and needs the person's confirmation, so the conversation and the words cannot change between the
 confirmation and the write. `slack.send` resolves a person's direct message from their user id at the time of the send
-and refuses a direct message's own `D…` id, which can belong to someone else. Slack's own tools and `mark_read` are
-confirmed the same way.
+and refuses a direct message's own `D…` id, which can belong to someone else. Slack's own tools, `mark_read` and
+`channel_invite` are confirmed the same way.
 
 ## Untrusted data
 

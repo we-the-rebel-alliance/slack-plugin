@@ -50,9 +50,9 @@ Use Slack's own search tools: `slack_slack_search_public`, `slack_slack_search_c
 
 ## Where the account goes
 
-`events_list`, `thread_read`, `mentions_list`, `channels_list`, `probe` and `mark_read` take `account` when more than
-one alias is configured. `status` takes none. The pass-through MCP tools take none either: the alias is in the server
-name.
+`events_list`, `thread_read`, `mentions_list`, `channels_list`, `probe`, `mark_read` and `channel_invite` take `account`
+when more than one alias is configured. `status` takes none. The pass-through MCP tools take none either: the alias is in
+the server name.
 
 ## Next
 

@@ -10,6 +10,7 @@ import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/regist
 import type { SlackOptions } from "../options.ts"
 import type { SlackProvider } from "../provider/types.ts"
 import { accountsHandler } from "./accounts.ts"
+import { channelInviteHandler } from "./channel-invite.ts"
 import { channelsListHandler } from "./channels-list.ts"
 import { deleteHandler, planDeleteHandler } from "./delete.ts"
 import { eventsListHandler } from "./events-list.ts"
@@ -54,5 +55,6 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     plan_delete: planDeleteHandler(context),
     delete: deleteHandler(context),
     mark_read: markReadHandler(context),
+    channel_invite: channelInviteHandler(context),
   }
 }

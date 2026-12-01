@@ -9,9 +9,11 @@ On top of Slack's tools the plugin adds the reads Slack's MCP server has no tool
 thread detail, the conversation list a person confirms, the user's mentions, and a probe of the signed-in owner. It
 declares three actions, each previewed and then committed only after the person confirms: `slack.send` writes to one
 person, by their user id, or one channel, and names who it reaches; `slack.reply` answers a permalink's message in its
-thread; and `slack.delete` removes the account's own message. Its own writes are those commits and `mark_read`. Slack's
-raw send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send` resolved it. Slack's create-conversation tool creates a channel and
-invites the people named in the same `share` call, and the default sign-in scopes include the write scopes these need.
+thread; and `slack.delete` removes the account's own message. Its own writes are those commits, `channel_invite` and
+`mark_read`. Slack's raw send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send`
+resolved it. Slack's create-conversation tool creates a channel and invites the people named in the same `share` call,
+and `channel_invite` invites people to a channel that already exists; the default sign-in scopes include the write scopes
+these need.
 
 ## How it fits together
 
@@ -19,7 +21,7 @@ invites the people named in the same `share` call, and the default sign-in scope
 flowchart LR
   Agent["OpenCode agent"] --> Plugin["Slack plugin"]
   Plugin -->|"27 MCP tools"| MCP["Slack's MCP server"]
-  Plugin -->|"events_list, thread_read, mentions_list, probe, the actions, mark_read"| API["Slack Web API"]
+  Plugin -->|"events_list, thread_read, mentions_list, probe, the actions, channel_invite, mark_read"| API["Slack Web API"]
   MCP --> Slack["Your workspaces"]
   API --> Slack
 ```

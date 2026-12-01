@@ -27,6 +27,8 @@ const PERSONAL_THREAD = "slack-thread:D0BBROWAN1:1794942300.000100"
 /** The work account's first mention, and the reply the action records. */
 const REPLY_TO = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 const REPLY_TEXT = "Thanks, I will look at the notes today."
+/** The channel and person the invite records. */
+const INVITE = { channel: "C0AAWORK01", users: ["U0AAKAI001"] }
 /** The person the send action records a direct message to, and the words. */
 const SEND_TO = "U0AAKAI001"
 const SEND_TEXT = "The rollout plan is ready for your review."
@@ -51,7 +53,8 @@ async function refusalOf(work: () => Promise<unknown>): Promise<string> {
 
 /**
  * Every recording the kit reads: the two accounts, both sources with their pages, probes, the detail, the suggest
- * read, status, the three actions' previews and commits, and the RPC confirmation of the plugin's own write.
+ * read, status, the invite's answer, the three actions' previews and commits, and the RPC confirmation of the plugin's
+ * writes.
  */
 /** Redact the personal values a fixture carries, then re-hash the events whose actors changed. */
 function redacted(value: unknown): unknown {
@@ -162,6 +165,9 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       emitted: ["changed"],
       status: await run("status", {}, "default"),
     },
+    methods: {
+      channel_invite: { input: INVITE, answer: await run("channel_invite", INVITE) },
+    },
     actions: [
       {
         id: "slack.reply",
@@ -183,6 +189,7 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       inputs: {
         mark_read: { channel_id: "C0AAWORK01", ts: "1794996900.000100" },
         plan_reply: { permalink: REPLY_TO, text: REPLY_TEXT },
+        channel_invite: INVITE,
         plan_send: { to: SEND_TO, text: SEND_TEXT },
         plan_delete: { permalink: DELETE_PERMALINK },
       },

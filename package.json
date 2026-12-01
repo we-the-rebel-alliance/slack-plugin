@@ -288,6 +288,13 @@
           "conversations.mark"
         ]
       },
+      "channel_invite": {
+        "class": "share",
+        "accounts": "optional",
+        "operations": [
+          "conversations.invite"
+        ]
+      },
       "mcp:slack_add_list_record": {
         "class": "write",
         "accounts": "optional"
