@@ -1,6 +1,6 @@
 /**
- * Slack's Web API, for the three calls Slack's MCP server has no tool for: `auth.test`, `conversations.mark` and
- * `assistant.search.context`.
+ * Slack's Web API, for the calls Slack's MCP server has no tool for: `auth.test`, `conversations.mark`,
+ * `assistant.search.context` and `chat.postMessage`.
  *
  * The credential is the alias's own MCP sign-in: OpenCode stores it per server, and `ctx.integration.connection`
  * refreshes it near expiry and resolves it on demand. This module is the only place that reads the access token; it
@@ -33,8 +33,8 @@ export interface StoredCredential {
   readonly metadata?: Readonly<Record<string, unknown>>
 }
 
-/** The three Web API methods the plugin calls. */
-export const SLACK_API_METHODS = ["auth.test", "conversations.mark", "assistant.search.context"] as const
+/** The four Web API methods the plugin calls. */
+export const SLACK_API_METHODS = ["auth.test", "conversations.mark", "assistant.search.context", "chat.postMessage"] as const
 export type SlackApiMethod = (typeof SLACK_API_METHODS)[number]
 
 const TIMEOUT_MS = 10_000

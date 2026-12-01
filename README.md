@@ -14,8 +14,11 @@ for the teams whose agents read and change their Slack content.
 
 - Searches Slack and reads a channel, a thread, a person, a canvas or a list through Slack's own MCP tools.
 - Reads the workspace feed, a thread detail, the conversation list a person confirms and the user's mentions as pages
-  with a cursor.
+  with a cursor. A mention carries its sender, its conversation, its thread and its Slack permalink, so it can open the
+  thread and be answered.
 - Sends, schedules or drafts a message, reacts to one and uploads a file.
+- Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
+  and the exact text, and posts them only after the person confirms.
 - Creates a channel and invites named people to it, and creates and updates canvases and lists.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
@@ -44,10 +47,12 @@ for the teams whose agents read and change their Slack content.
   sign-in, cursors and tool rules.
 - **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `accounts_list`,
   `probe` and `mark_read` use the same account's sign-in.
+- **One declared action.** `slack.reply` previews a reply to any message a permalink names, with its conversation,
+  thread and exact text, and commits it only after the person confirms.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
-- **Confirmed writes.** `mark_read` and Slack's writes need an OpenCode ask or a host-signed grant; an allow rule alone
-  is not a confirmation.
+- **Confirmed writes.** `mark_read`, `reply` and Slack's writes need an OpenCode ask or a host-signed grant; an allow
+  rule alone is not a confirmation.
 - **Three private reads denied.** `mentions_list`, Slack's private search and Slack's file read are denied at every
   access level until a later allow rule names one.
 - **Untrusted by default.** Every page and event carries `trust: "untrusted"`; Slack's text never becomes an
@@ -124,6 +129,8 @@ MIT. See [LICENSE](LICENSE).
 | `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
 | `channels_list` | read | optional | `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
+| `plan_reply` | read | optional | — |
+| `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `mark_read` | write | optional | `conversations.mark` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
@@ -162,7 +169,9 @@ MIT. See [LICENSE](LICENSE).
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `slack.reply` | notify | `plan_reply` | `reply` |
 
 ### Bus events
 

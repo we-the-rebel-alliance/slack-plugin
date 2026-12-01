@@ -4,6 +4,10 @@
  * Slack's MCP search cannot take a viewer's own user id, so this read uses the Web API's `assistant.search.context`
  * with the id `auth.test` names, over public and private channels, group messages and direct messages. A message the
  * user wrote itself is not a mention. A message holding a secret is refused for good.
+ *
+ * Every mention carries its sender, its conversation and thread and its Slack permalink, so the attention feed can open
+ * it and the reply action can target it. When Slack's search answer gives no permalink, one is built from the
+ * workspace's own address, which `auth.test` names.
  */
 import { decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { EVENT_LIMITS, PAGE_SCHEMA, eventsListResult, fitPage, makeEvent, parseEventsListInput, screenEvents, startTime, type PageExtras, type RefusedEvent, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
@@ -36,8 +40,19 @@ function threadOfLink(permalink: string): string | undefined {
   }
 }
 
+/**
+ * A mention's Slack permalink: Slack's own, or one built from the workspace's address when the search answer gives
+ * none, so every mention in the feed carries the address the attention feed opens and the reply action targets.
+ */
+function linkOf(channel: string, ts: string, threadTs: string | undefined, permalink: string | undefined, host: string | undefined): string | null {
+  if (permalink !== undefined && permalink.startsWith("https://")) return permalink
+  if (host === undefined) return null
+  const reply = threadTs !== undefined && threadTs !== ts
+  return `https://${host}/archives/${channel}/p${ts.replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`
+}
+
 /** One search result as an event, or undefined when it lacks what a mention needs, or the user wrote it. */
-export function mentionEvent(account: string, self: string, value: unknown): { readonly at: bigint; readonly event: SourceEvent } | undefined {
+export function mentionEvent(account: string, self: string, value: unknown, host?: string): { readonly at: bigint; readonly event: SourceEvent } | undefined {
   const item = record(value)
   const channel = str(item["channel_id"])
   const ts = str(item["message_ts"])
@@ -64,7 +79,7 @@ export function mentionEvent(account: string, self: string, value: unknown): { r
       actors: [{ role: "from", id: `slack:${user}`, ...(name === undefined ? {} : { name: cut(name, EVENT_LIMITS.actorName) }) }],
       title: first === "" ? `Mention in ${channel}` : cut(first, 120),
       text,
-      url: permalink?.startsWith("https://") ? permalink : null,
+      url: linkOf(channel, ts, threadTs, permalink, host),
       labels: ["mention", kindOfChannel(channel), `channel:${channel}`, ...(reply ? ["thread-reply"] : [])],
     }),
   }
@@ -132,7 +147,7 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
         )
         let older = false
         for (const item of answer.messages) {
-          const mention = mentionEvent(call.account, identity.userId, item)
+          const mention = mentionEvent(call.account, identity.userId, item, identity.host)
           if (mention === undefined) continue
           // Only a strictly older ts proves the search has passed the window: a same-ts item may come before or after
           // the cursor's own id in the page, so it is filtered by the pair and never stops the page.

@@ -20257,6 +20257,7 @@ var DEFAULT_SCOPES = [
   "channels:history",
   "channels:read",
   "channels:write",
+  "chat:write",
   "groups:read",
   "groups:write",
   "im:history",
@@ -20755,6 +20756,7 @@ function threadOf(key) {
   const match = typeof key === "string" ? THREAD_KEY.exec(key) : null;
   return match === null ? void 0 : { channel: match[1], ts: match[2] };
 }
+var CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/;
 var LISTED_ID = /\b([CDG][A-Z0-9]{8,12})\b/;
 function channelLayout(content) {
   const lines = content.split(/\r?\n/);
@@ -20919,13 +20921,13 @@ function eventsListHandler(context) {
 }
 
 // src/handlers/mark-read.ts
-var MARKED_CAPABILITY = "slack.workspace";
-var CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/;
+var WORKSPACE_CAPABILITY = "slack.workspace";
+var CONVERSATION_ID2 = /^[CDG][A-Z0-9]{8,12}$/;
 var TS2 = /^\d{9,11}\.\d{6}$/;
 var INPUT2 = {
   type: "object",
   properties: {
-    channel_id: { type: "string", pattern: CONVERSATION_ID.source, description: "A channel (C\u2026, G\u2026) or direct message (D\u2026)" },
+    channel_id: { type: "string", pattern: CONVERSATION_ID2.source, description: "A channel (C\u2026, G\u2026) or direct message (D\u2026)" },
     ts: { type: "string", pattern: TS2.source, description: "The message ts to mark read up to" }
   },
   required: ["channel_id", "ts"],
@@ -20949,14 +20951,14 @@ function markReadHandler(context) {
     async run(input, call) {
       const channel = input["channel_id"];
       const ts = input["ts"];
-      if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
+      if (typeof channel !== "string" || !CONVERSATION_ID2.test(channel)) {
         throw failure3("INPUT_INVALID", "mark_read's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.");
       }
       if (typeof ts !== "string" || !TS2.test(ts)) {
         throw failure3("INPUT_INVALID", "mark_read's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.");
       }
       await context.provider.mark(call.account, { channel, ts }, call.signal);
-      await call.bus.emit("changed", { capability: MARKED_CAPABILITY, account: call.account, reason: "write" });
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" });
       return { channel_id: channel, ts, marked_read: true };
     }
   };
@@ -20979,7 +20981,13 @@ function threadOfLink(permalink) {
     return void 0;
   }
 }
-function mentionEvent(account, self, value) {
+function linkOf2(channel, ts, threadTs, permalink, host2) {
+  if (permalink !== void 0 && permalink.startsWith("https://")) return permalink;
+  if (host2 === void 0) return null;
+  const reply = threadTs !== void 0 && threadTs !== ts;
+  return `https://${host2}/archives/${channel}/p${ts.replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`;
+}
+function mentionEvent(account, self, value, host2) {
   const item2 = record4(value);
   const channel = str(item2["channel_id"]);
   const ts = str(item2["message_ts"]);
@@ -21006,7 +21014,7 @@ function mentionEvent(account, self, value) {
       actors: [{ role: "from", id: `slack:${user}`, ...name === void 0 ? {} : { name: cut2(name, EVENT_LIMITS.actorName) } }],
       title: first === "" ? `Mention in ${channel}` : cut2(first, 120),
       text: text5,
-      url: permalink?.startsWith("https://") ? permalink : null,
+      url: linkOf2(channel, ts, threadTs, permalink, host2),
       labels: ["mention", kindOfChannel(channel), `channel:${channel}`, ...reply ? ["thread-reply"] : []]
     })
   };
@@ -21066,7 +21074,7 @@ function mentionsListHandler(context) {
         );
         let older = false;
         for (const item2 of answer.messages) {
-          const mention = mentionEvent(call.account, identity.userId, item2);
+          const mention = mentionEvent(call.account, identity.userId, item2, identity.host);
           if (mention === void 0) continue;
           if (mention.at < bound.at) older = true;
           else if (afterBound(mention.at, mention.event.external_id)) found.set(mention.event.external_id, mention);
@@ -21186,10 +21194,172 @@ function probeHandler(context) {
   };
 }
 
+// src/handlers/reply.ts
+var TEXT_LIMIT = 4e4;
+var WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/;
+var ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/;
+function workspaceOf(host2) {
+  return host2.split(".", 1)[0] ?? host2;
+}
+function targetOf(permalink) {
+  let url2;
+  try {
+    url2 = new URL(permalink);
+  } catch {
+    throw failure3("INPUT_INVALID", "the permalink is not a URL", "Pass the message's Slack permalink, as a mention carries it.");
+  }
+  if (url2.protocol !== "https:" || !WORKSPACE_HOST.test(url2.hostname)) {
+    throw failure3("INPUT_INVALID", "the permalink is not an https address on a Slack workspace", "Pass a permalink such as https://acme.slack.com/archives/C0123ABCD45/p1700000000000100.");
+  }
+  const path = ARCHIVES.exec(url2.pathname);
+  if (path === null) {
+    throw failure3("INPUT_INVALID", "the permalink does not name a Slack message", "Pass the message's own permalink, with its /archives/<conversation>/p<ts> path.");
+  }
+  const channel = path[1];
+  const digits = path[2];
+  const ts = `${digits.slice(0, -6)}.${digits.slice(-6)}`;
+  if (!isTs(ts)) {
+    throw failure3("INPUT_INVALID", "the permalink's message ts is not a Slack timestamp", "Pass the message's own permalink, without editing its path.");
+  }
+  const thread2 = url2.searchParams.get("thread_ts");
+  if (thread2 !== null && !isTs(thread2)) {
+    throw failure3("INPUT_INVALID", "the permalink's thread_ts is not a Slack timestamp", "Pass the message's own permalink, without editing its query.");
+  }
+  const cid = url2.searchParams.get("cid");
+  if (cid !== null && cid !== channel) {
+    throw failure3("INPUT_INVALID", "the permalink names two conversations", "Pass the message's own permalink, without editing its query.");
+  }
+  return { channel, threadTs: thread2 === null || thread2 === ts ? ts : thread2, host: url2.hostname };
+}
+function replyLink(host2, channel, threadTs, ts) {
+  return `https://${host2}/archives/${channel}/p${ts.replace(".", "")}?thread_ts=${threadTs}&cid=${channel}`;
+}
+var ANSWER = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    thread_ts: { type: "string" },
+    text: { type: "string" },
+    ts: { type: "string" },
+    permalink: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "channel_id", "thread_ts", "text", "trust"],
+  additionalProperties: false
+};
+var REPLY_OUTPUT = ANSWER;
+var PLAN_ANSWER = {
+  type: "object",
+  properties: {
+    method: { type: "string", enum: ["reply"] },
+    output: ANSWER,
+    reaches: {
+      type: "array",
+      maxItems: 20,
+      items: {
+        type: "object",
+        properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
+        required: ["id"],
+        additionalProperties: false
+      }
+    },
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    cost: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] },
+    workspace: { type: "string", description: "The workspace the permalink names; the commit checks the account is signed in to it" }
+  },
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "workspace"],
+  additionalProperties: false
+};
+var INPUT5 = {
+  type: "object",
+  properties: {
+    permalink: { type: "string", description: "The Slack permalink of the message to reply to, as a mention in the feed carries it" },
+    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted" }
+  },
+  required: ["permalink", "text"],
+  additionalProperties: false
+};
+function planned(value) {
+  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
+  const channel = output["channel_id"];
+  const threadTs = output["thread_ts"];
+  const text5 = output["text"];
+  const workspace = plan["workspace"];
+  if (plan["method"] !== "reply" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !WORKSPACE_HOST.test(workspace)) {
+    throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.");
+  }
+  return { channel, threadTs, text: text5, host: workspace };
+}
+function textOf2(value) {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw failure3("INPUT_INVALID", "the reply's text is empty", "Pass the words to post as text.");
+  }
+  const text5 = value.trim();
+  if (text5.length > TEXT_LIMIT) {
+    throw failure3("INPUT_INVALID", `the reply's text is ${text5.length} characters, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.");
+  }
+  return text5;
+}
+function planReplyHandler(_context) {
+  return {
+    description: "Preview a reply to a Slack message: the conversation, the thread, the exact text and who it reaches, with nothing sent. Pass the message's permalink, as a mention's url carries it, and the words to post. It answers the planId that reply commits.",
+    input: INPUT5,
+    output: PLAN_ANSWER,
+    async run(input, call) {
+      const target = targetOf(String(input["permalink"] ?? ""));
+      const text5 = textOf2(input["text"]);
+      return {
+        method: "reply",
+        output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text: text5 },
+        reaches: [{ id: `slack:${target.channel}`, label: `the conversation ${target.channel}` }],
+        changes: [
+          `Post a reply in the conversation ${target.channel}, in the thread ${target.threadTs}, as the account's own Slack user.`,
+          "Slack notifies the thread's participants, and everyone in the conversation can read the reply."
+        ],
+        cost: "Sending is free; Slack's own rate limits apply.",
+        trust: "untrusted",
+        workspace: target.host
+      };
+    }
+  };
+}
+function replyHandler(context) {
+  return {
+    description: "Commit a plan_reply: post the reply it previewed, in the same conversation and thread, as the account's own Slack user. It takes only the planId plan_reply answered, and answers the reply's ts and permalink.",
+    input: COMMIT_INPUT,
+    output: REPLY_OUTPUT,
+    async run(_input, call) {
+      const plan = planned(call.plan);
+      const identity = await context.provider.identity(call.account, call.signal);
+      if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
+        throw failure3(
+          "ACCOUNT_MISMATCH",
+          `the permalink is from the Slack workspace ${plan.host}, and the account "${call.account}" is signed in to ${identity.host}`,
+          "Reply from the account that can see that message, or use a permalink from this account's workspace."
+        );
+      }
+      const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal);
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" });
+      return {
+        account: call.account,
+        channel_id: posted.channel,
+        thread_ts: plan.threadTs,
+        text: plan.text,
+        ts: posted.ts,
+        ...identity.host === void 0 ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, posted.ts) },
+        trust: "untrusted"
+      };
+    }
+  };
+}
+
 // src/handlers/thread-read.ts
 var THREAD_PAGES = 3;
 var THREAD_PAGE_SIZE = 100;
-var INPUT5 = {
+var INPUT6 = {
   type: "object",
   properties: {
     scope: {
@@ -21210,7 +21380,7 @@ var INPUT5 = {
 function threadReadHandler(context) {
   return {
     description: "Read the Slack thread a listed event belongs to, from the event's own thread field, as a page of messages oldest first.",
-    input: INPUT5,
+    input: INPUT6,
     output: PAGE_SCHEMA,
     async run(input, call) {
       const fields = typeof input["fields"] === "object" && input["fields"] !== null ? input["fields"] : {};
@@ -21262,6 +21432,8 @@ function createHandlers(context) {
     thread_read: threadReadHandler(context),
     channels_list: channelsListHandler(context),
     mentions_list: mentionsListHandler(context),
+    plan_reply: planReplyHandler(context),
+    reply: replyHandler(context),
     mark_read: markReadHandler(context)
   };
 }
@@ -21449,6 +21621,8 @@ async function webCallWithToken(alias, method, params, token, signal) {
 var TEAM_ID = /^[TE][A-Z0-9]{2,20}$/;
 var USER_ID2 = /^[UW][A-Z0-9]{2,20}$/;
 var ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/;
+var CHANNEL2 = /^[CDG][A-Z0-9]{8,12}$/;
+var TS4 = /^\d{9,11}\.\d{1,6}$/;
 var NAME = /^[^\u0000-\u001f\u007f]{1,200}$/;
 var WORKSPACE_URL = /^https:\/\/([a-z0-9][a-z0-9-]*\.(?:enterprise\.)?slack\.com)\/?$/i;
 var SCOPE2 = /^[a-z][a-z0-9:._-]{0,63}$/;
@@ -21529,6 +21703,15 @@ function createSlackProvider(ctx) {
     },
     async mark(alias, input, signal) {
       await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal);
+    },
+    async postMessage(alias, input, signal) {
+      const body = await webCall(ctx, alias, "chat.postMessage", { channel: input.channel, text: input.text, thread_ts: input.threadTs }, signal);
+      const channel = text4(body["channel"]);
+      const ts = text4(body["ts"]);
+      if (channel === void 0 || !CHANNEL2.test(channel) || ts === void 0 || !TS4.test(ts)) {
+        throw failure3("UNAVAILABLE", `Slack's chat.postMessage answered no channel and ts for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
+      }
+      return { channel, ts };
     }
   };
 }

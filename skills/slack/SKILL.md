@@ -29,11 +29,17 @@ refusal: say what was refused and why.
 ## What it can do
 
 The plugin's own methods: `status`, `accounts_list`, `probe`, `events_list`, `thread_read`, `channels_list`,
-`mentions_list` and the write `mark_read`. Slack's own MCP tools are passed through for search, channel and thread
-reads, canvases, lists, files, reactions, messages and conversations; `slack-search` covers the read workflow, and their
-names are the plugin's tool names (`slack_slack_send_message`, `slack_slack_read_channel`, …). For a feed,
-`tools.slack.events_list` reads the workspace source and `tools.slack.mentions_list` the mentions source; both take and
-answer a cursor.
+`mentions_list`, the write `mark_read`, and the `slack.reply` action's preview `plan_reply` and commit `reply`. Slack's
+own MCP tools are passed through for search, channel and thread reads, canvases, lists, files, reactions, messages and
+conversations; `slack-search` covers the read workflow, and their names are the plugin's tool names
+(`slack_slack_send_message`, `slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace
+source and `tools.slack.mentions_list` the mentions source; both take and answer a cursor, and each mention carries its
+sender, its conversation and thread and its permalink.
+
+To reply to a message, `slack.reply` takes the message's permalink and the text: `plan_reply` shows the conversation, the
+thread and the exact words with nothing sent, and `reply` posts them after the person confirms. The permalink is the
+mention's own `url`, so a feed item is answered without leaving the client. The default sign-in holds `chat:write` for it;
+if Slack answers `SCOPE_MISSING`, sign in again.
 
 To create a channel and invite named people, call Slack's create-conversation tool with `channel_name` and their
 `user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at

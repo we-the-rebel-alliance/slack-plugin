@@ -6,9 +6,10 @@ once without one alias's credential reaching another's tools. It is for a person
 for the teams whose agents read and change their Slack content.
 
 On top of Slack's tools the plugin adds the reads Slack's MCP server has no tool for: a cursor-based workspace feed, a
-thread detail, the conversation list a person confirms, the user's mentions, and a probe of the signed-in owner. Its one
-write of its own is `mark_read`. Slack's create-conversation tool creates a channel and invites the people named in the
-same `share` call, and the default sign-in scopes include the channel write scopes it needs.
+thread detail, the conversation list a person confirms, the user's mentions, and a probe of the signed-in owner. It
+declares one action, `slack.reply`, which previews a reply to a permalink's message and posts it only after the person
+confirms. Its own writes are that commit, `reply`, and `mark_read`. Slack's create-conversation tool creates a channel and
+invites the people named in the same `share` call, and the default sign-in scopes include the write scopes these need.
 
 ## How it fits together
 
@@ -16,7 +17,7 @@ same `share` call, and the default sign-in scopes include the channel write scop
 flowchart LR
   Agent["OpenCode agent"] --> Plugin["Slack plugin"]
   Plugin -->|"27 MCP tools"| MCP["Slack's MCP server"]
-  Plugin -->|"events_list, thread_read, mentions_list, probe, mark_read"| API["Slack Web API"]
+  Plugin -->|"events_list, thread_read, mentions_list, probe, plan_reply, reply, mark_read"| API["Slack Web API"]
   MCP --> Slack["Your workspaces"]
   API --> Slack
 ```

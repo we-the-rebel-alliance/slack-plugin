@@ -15,6 +15,7 @@ import { eventsListHandler } from "./events-list.ts"
 import { markReadHandler } from "./mark-read.ts"
 import { mentionsListHandler } from "./mentions-list.ts"
 import { probeHandler } from "./probe.ts"
+import { planReplyHandler, replyHandler } from "./reply.ts"
 import { statusHandler } from "./status.ts"
 import { threadReadHandler } from "./thread-read.ts"
 
@@ -44,6 +45,8 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     thread_read: threadReadHandler(context),
     channels_list: channelsListHandler(context),
     mentions_list: mentionsListHandler(context),
+    plan_reply: planReplyHandler(context),
+    reply: replyHandler(context),
     mark_read: markReadHandler(context),
   }
 }

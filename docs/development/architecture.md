@@ -8,7 +8,7 @@
 | Manifest | `package.json` `capabilities` | Every method, source and event. `src/manifest.ts` reads it from the installed package. |
 | Accounts | `src/accounts.ts` | The global Slack-app sign-in, one MCP server per alias, the alias's scopes and redirect. |
 | Provider | `src/provider/` | The two endpoints, the MCP tool call and the Web API call. |
-| Handlers | `src/handlers/` | One file per method, every provider call behind `SlackProvider`, and Slack's two answer shapes parsed into contract events. |
+| Handlers | `src/handlers/` | One file per method or planned write, every provider call behind `SlackProvider`, and Slack's two answer shapes parsed into contract events. |
 | Skills | `skills/slack/`, `skills/slack-search/` | The main skill (accounts, access, errors) and the search/read workflow. |
 
 `src/index.ts` never adds a tool, an RPC method or a permission rule. `register` reads the manifest and the handler table,
@@ -22,11 +22,11 @@ Two ways into Slack, both with the account's own sign-in:
 - **The vendor's MCP tools.** `events_list`, `thread_read` and `channels_list` run `slack_read_channel`,
   `slack_read_thread` and `slack_list_user_channels` through the host's executor for `<server>_<tool>`, with the caller's
   own context. The person's rules for that tool apply to the inner call, and the plugin never sees the MCP credential.
-- **Slack's Web API.** `probe`, `mentions_list` and `mark_read` call `auth.test`, `assistant.search.context` and
-  `conversations.mark` at `https://slack.com/api/`. They resolve the alias's MCP sign-in through
-  `ctx.integration.connection` (OpenCode refreshes it near expiry) and put the access token in one `Authorization`
-  header. `src/provider/web.ts` is the only module that reads it; it is never returned, stored, logged or put in an
-  error.
+- **Slack's Web API.** `probe`, `mentions_list`, `mark_read` and the `reply` action call `auth.test`,
+  `assistant.search.context`, `conversations.mark` and `chat.postMessage` at `https://slack.com/api/`. They resolve the
+  alias's MCP sign-in through `ctx.integration.connection` (OpenCode refreshes it near expiry) and put the access token
+  in one `Authorization` header. `src/provider/web.ts` is the only module that reads it; it is never returned, stored,
+  logged or put in an error.
 
 The two endpoints are named once, in `src/provider/endpoints.ts`.
 

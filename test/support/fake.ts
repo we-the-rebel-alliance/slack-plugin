@@ -95,9 +95,21 @@ export interface MarkedRead {
   readonly ts: string
 }
 
+/** One reply the fake posted. */
+export interface Posted {
+  readonly alias: string
+  readonly channel: string
+  readonly threadTs: string
+  readonly text: string
+}
+
+/** The ts every fake reply answers: after every synthetic message, so a receipt is distinguishable. */
+export const REPLY_TS = "1795085000.000700"
+
 /** A fresh fake provider, with the calls it saw and the aliases whose sign-in it refuses. */
-export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[] } = {}): SlackProvider & { readonly marks: MarkedRead[] } {
+export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[] } = {}): SlackProvider & { readonly marks: MarkedRead[]; readonly posts: Posted[] } {
   const marks: MarkedRead[] = []
+  const posts: Posted[] = []
   const workspace = (alias: string): FakeWorkspace => {
     if (options.signedOut?.includes(alias)) throw needsSignIn(alias, serverName(alias), "this read")
     const found = WORKSPACES[alias]
@@ -120,6 +132,7 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
 
   return {
     marks,
+    posts,
     asOf: () => options.asOf ?? AS_OF,
 
     async identity(alias) {
@@ -161,6 +174,12 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     async mark(alias, input: { readonly channel: string; readonly ts: string }) {
       find(alias, input.channel)
       marks.push({ alias, channel: input.channel, ts: input.ts })
+    },
+
+    async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs: string }) {
+      find(alias, input.channel)
+      posts.push({ alias, channel: input.channel, threadTs: input.threadTs, text: input.text })
+      return { channel: input.channel, ts: REPLY_TS }
     },
   }
 }

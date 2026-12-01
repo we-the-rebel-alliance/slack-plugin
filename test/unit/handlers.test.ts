@@ -203,6 +203,41 @@ test("mentions_list never skips a same-timestamp mention across a page boundary"
   assert.deepEqual(third.events, [])
 })
 
+test("mentions_list builds the permalink and thread when Slack's search gives none", async () => {
+  const provider = withProvider({
+    search: async () => ({
+      messages: [
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081200.000500",
+          thread_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "Ana, the notes need your sign-off.",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "Ana, the rehearsal is booked.",
+        },
+      ],
+    }),
+  })
+  const table = handlersWith(provider)
+  const page = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work"))) as {
+    events: { external_id: string; url: string | null; thread: string | null }[]
+  }
+  assert.deepEqual(
+    page.events.map((event) => [event.external_id, event.url, event.thread]),
+    [
+      ["C0AAWORK01:1795081000.000400", "https://acme.slack.com/archives/C0AAWORK01/p1795081000000400", null],
+      ["C0AAWORK01:1795081200.000500", "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01", "slack-thread:C0AAWORK01:1795081000.000400"],
+    ],
+  )
+})
+
 test("mark_read writes, then nudges the workspace capability", async () => {
   const provider = createFakeProvider()
   const { bus, emitted } = recordingBus()

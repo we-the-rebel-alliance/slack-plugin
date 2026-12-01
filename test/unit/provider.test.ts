@@ -146,6 +146,26 @@ test("webCall maps a network failure to UNAVAILABLE", async () => {
   await assert.rejects(() => withFetch(stub, () => webCall(webContext(), "work", "auth.test", {})), /UNAVAILABLE:/)
 })
 
+test("postMessage posts as the alias's own user, in the thread, and answers the channel and ts", async () => {
+  let seen: { url: string; body: string; authorization: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body), authorization: (init.headers as Record<string, string>)["authorization"]! }
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, channel: "C0AAWORK01", ts: "1795085000.000700", message: { text: "Thanks." } }) }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const answer = await withFetch(stub, () => provider.postMessage("work", { channel: "C0AAWORK01", threadTs: "1795081200.000500", text: "Thanks." }))
+  assert.deepEqual(answer, { channel: "C0AAWORK01", ts: "1795085000.000700" })
+  assert.equal(seen?.url, "https://slack.com/api/chat.postMessage")
+  assert.equal(seen?.authorization, `Bearer ${ACCESS}`)
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), { channel: "C0AAWORK01", text: "Thanks.", thread_ts: "1795081200.000500" })
+})
+
+test("postMessage refuses an answer without a channel and ts", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await assert.rejects(() => withFetch(stub, () => provider.postMessage("work", { channel: "C0AAWORK01", threadTs: "1795081200.000500", text: "Thanks." })), /UNAVAILABLE:/)
+})
+
 test("webCall keeps a 429's Retry-After", async () => {
   const stub = (async () => ({ status: 429, headers: { get: () => "7" }, json: async () => undefined })) as unknown as typeof globalThis.fetch
   try {
