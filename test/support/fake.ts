@@ -317,14 +317,19 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
       const query = input["query"] ?? ""
       const items = query === "to:me" ? (found.directMessages ?? []) : query === "from:me" ? (found.ownReplies ?? []) : found.mentions
       const after = input["after"] === undefined ? undefined : Number(input["after"])
-      const filtered =
-        after === undefined || !Number.isFinite(after)
-          ? items
-          : items.filter((item) => {
-              const ts = typeof item["message_ts"] === "string" ? Number(item["message_ts"]) : NaN
-              return Number.isFinite(ts) && ts >= after
-            })
-      const sorted = [...filtered].sort((a, b) => (String(a["message_ts"] ?? "") < String(b["message_ts"] ?? "") ? 1 : -1))
+      const before = input["before"] === undefined ? undefined : Number(input["before"])
+      const filtered = items.filter((item) => {
+        const ts = typeof item["message_ts"] === "string" ? Number(item["message_ts"]) : NaN
+        if (after !== undefined && Number.isFinite(after) && (!Number.isFinite(ts) || ts < after)) return false
+        if (before !== undefined && Number.isFinite(before) && (!Number.isFinite(ts) || ts > before)) return false
+        return true
+      })
+      const asc = input["sort_dir"] === "asc"
+      const sorted = [...filtered].sort((a, b) => {
+        const left = String(a["message_ts"] ?? "")
+        const right = String(b["message_ts"] ?? "")
+        return left === right ? 0 : asc ? (left < right ? -1 : 1) : left < right ? 1 : -1
+      })
       const limit = Number(input["limit"] ?? 20)
       const result = page(sorted, input["cursor"], Number.isInteger(limit) && limit > 0 ? limit : 20)
       return { messages: result.items, ...(result.next === undefined ? {} : { next: result.next }) }

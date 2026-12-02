@@ -20829,11 +20829,12 @@ function permalinkOf(channel, message2, host2) {
   const reply = message2.threadTs !== void 0 && message2.threadTs !== message2.ts;
   return `https://${host2}/archives/${channel}/p${message2.ts.replace(".", "")}${reply ? `?thread_ts=${message2.threadTs}&cid=${channel}` : ""}`;
 }
-function messageEvent(source2, account, channel, message2, host2) {
+function messageEvent(source2, account, channel, message2, host2, self) {
   const parent = (message2.replies ?? 0) > 0 ? message2.ts : void 0;
   const thread2 = message2.threadTs ?? parent;
   const reply = message2.threadTs !== void 0 && message2.threadTs !== message2.ts;
   const first = message2.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
+  const isSelf = self !== void 0 && message2.user === self;
   return makeEvent({
     source: source2,
     account,
@@ -20841,7 +20842,14 @@ function messageEvent(source2, account, channel, message2, host2) {
     kind: "message",
     occurred_at: Number(micros(message2.ts) / 1000n),
     thread: thread2 === void 0 ? null : `slack-thread:${channel}:${thread2}`,
-    actors: message2.user === void 0 ? [] : [{ role: "from", id: `slack:${message2.user}`, ...message2.name === void 0 ? {} : { name: cut2(message2.name, EVENT_LIMITS.actorName) } }],
+    actors: message2.user === void 0 ? [] : [
+      {
+        role: "from",
+        id: `slack:${message2.user}`,
+        ...message2.name === void 0 ? {} : { name: cut2(message2.name, EVENT_LIMITS.actorName) },
+        ...isSelf ? { self: true } : {}
+      }
+    ],
     title: first === "" ? `Message in ${channel}` : cut2(first, 120),
     text: message2.text,
     url: permalinkOf(channel, message2, host2),
@@ -21491,7 +21499,7 @@ var DIRECT_SOURCE = "direct";
 var OVERLAP_SECONDS = 45;
 var OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1000000n;
 var SEARCH_PAGE2 = 20;
-var SEARCH_PAGES2 = 5;
+var SEARCH_PAGES2 = 3;
 var TS4 = /^\d{9,11}\.\d{1,6}$/;
 var CHANNEL2 = /^[CDG][A-Z0-9]{8,12}$/;
 var USER2 = /^[UW][A-Z0-9]{2,20}$/;
@@ -21505,17 +21513,17 @@ function queriesFor(userId) {
     { kind: "self", query: "from:me", channelTypes: "public_channel,private_channel,mpim,im" }
   ];
 }
-function isMpim(channel, item2, queryKind) {
-  if (!channel.startsWith("G")) return false;
-  if (queryKind === "direct") return true;
-  if (item2["is_mpim"] === true) return true;
-  if (str2(item2["channel_type"]) === "mpim") return true;
-  return str2(item2["channel_name"])?.startsWith("mpdm-") === true;
-}
-function conversationLabel(channel, mpim) {
-  if (channel.startsWith("D")) return "dm";
-  if (mpim) return "group-dm";
-  return kindOfChannel(channel);
+function classifyConversation(channel, item2, queryKind) {
+  const channelType = str2(item2["channel_type"]);
+  if (item2["is_mpim"] === true || channelType === "mpim") return { conv: "group-dm", explicit: true };
+  if (item2["is_im"] === true || channelType === "im") return { conv: "dm", explicit: true };
+  if (channelType === "group" || channelType === "private_channel") return { conv: "group", explicit: true };
+  if (channelType === "public_channel") return { conv: "channel", explicit: true };
+  if (str2(item2["channel_name"])?.startsWith("mpdm-") === true) return { conv: "group-dm", explicit: true };
+  if (queryKind === "direct") {
+    return { conv: channel.startsWith("D") ? "dm" : "group-dm", explicit: true };
+  }
+  return { conv: kindOfChannel(channel), explicit: false };
 }
 function parseHit(value, queryKind, self) {
   const item2 = record5(value);
@@ -21526,11 +21534,11 @@ function parseHit(value, queryKind, self) {
   const text5 = typeof item2["content"] === "string" ? item2["content"] : void 0;
   if (channel === void 0 || !CHANNEL2.test(channel) || ts === void 0 || !TS4.test(ts)) return void 0;
   if (user === void 0 || !USER2.test(user) || text5 === void 0) return void 0;
-  if (queryKind === "direct" && !channel.startsWith("D") && !channel.startsWith("G")) return void 0;
   if (queryKind === "self" && user !== self) return void 0;
   const thread2 = str2(item2["thread_ts"]) ?? (permalink === void 0 ? void 0 : threadOfLink(permalink));
   const threadTs = thread2 !== void 0 && TS4.test(thread2) ? thread2 : void 0;
   const name = str2(item2["author_name"]);
+  const classified = classifyConversation(channel, item2, queryKind);
   return {
     externalId: `${channel}:${ts}`,
     channel,
@@ -21541,18 +21549,19 @@ function parseHit(value, queryKind, self) {
     text: text5,
     ...threadTs === void 0 ? {} : { threadTs },
     ...permalink === void 0 ? {} : { permalink },
-    mpim: isMpim(channel, item2, queryKind)
+    conv: classified.conv,
+    convExplicit: classified.explicit
   };
 }
 function directEvent(account, self, entry, host2) {
-  const { hit, reasons, mpim } = entry;
+  const { hit, reasons, conv } = entry;
   const isSelf = hit.user === self;
   const reply = hit.threadTs !== void 0 && hit.threadTs !== hit.ts;
-  const conv = conversationLabel(hit.channel, mpim);
+  const audience = conv === "dm" ? "dm" : conv === "group-dm" || conv === "group" ? "group" : "channel";
   const first = hit.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
   const labels = [];
   if (isSelf) {
-    labels.push("self-reply");
+    labels.push(reply ? "self-reply" : "self");
   } else {
     if (reasons.has("direct") || conv === "dm" || conv === "group-dm") labels.push("direct");
     if (reasons.has("mention")) labels.push("mention");
@@ -21579,7 +21588,8 @@ function directEvent(account, self, entry, host2) {
       title: first === "" ? `Message in ${hit.channel}` : cut2(first, 120),
       text: hit.text,
       url: linkOf2(hit.channel, hit.ts, hit.threadTs, hit.permalink, host2),
-      labels
+      labels,
+      audience
     })
   };
 }
@@ -21629,9 +21639,14 @@ function directListHandler(context) {
       const afterSeconds = state.at / 1000000n;
       const afterParam = String(afterSeconds > 0n ? afterSeconds - 1n : 0n);
       const found = /* @__PURE__ */ new Map();
+      let horizon;
+      let truncated = false;
+      const truncatedStarts = [];
       for (const spec of queriesFor(identity.userId)) {
         let next;
         let complete = false;
+        let firstRawAt;
+        let lastRawAt;
         for (let page = 0; page < SEARCH_PAGES2; page++) {
           const answer = await context.provider.search(
             call.account,
@@ -21640,45 +21655,73 @@ function directListHandler(context) {
               channel_types: spec.channelTypes,
               content_types: "messages",
               sort: "timestamp",
-              sort_dir: "desc",
+              sort_dir: "asc",
               after: afterParam,
               limit: String(SEARCH_PAGE2),
               ...next === void 0 ? {} : { cursor: next }
             },
             call.signal
           );
-          let older = false;
           for (const raw of answer.messages) {
             const rawTs = str2(record5(raw)["message_ts"]);
-            if (rawTs !== void 0 && TS4.test(rawTs) && micros(rawTs) < state.at) {
-              older = true;
-              continue;
+            if (rawTs !== void 0 && TS4.test(rawTs)) {
+              const at = micros(rawTs);
+              if (firstRawAt === void 0 || at < firstRawAt) firstRawAt = at;
+              if (lastRawAt === void 0 || at > lastRawAt) lastRawAt = at;
             }
             const hit = parseHit(raw, spec.kind, identity.userId);
             if (hit === void 0) continue;
             if (!afterBound(hit.at, hit.externalId)) continue;
             const existing = found.get(hit.externalId);
             if (existing === void 0) {
-              found.set(hit.externalId, { hit, reasons: /* @__PURE__ */ new Set([spec.kind]), mpim: hit.mpim });
+              found.set(hit.externalId, { hit, reasons: /* @__PURE__ */ new Set([spec.kind]), conv: hit.conv, convExplicit: hit.convExplicit });
             } else {
               existing.reasons.add(spec.kind);
-              existing.mpim = existing.mpim || hit.mpim;
+              if (!existing.convExplicit && hit.convExplicit) {
+                existing.conv = hit.conv;
+                existing.convExplicit = true;
+              } else if (existing.conv !== "dm" && existing.conv !== "group-dm" && (hit.conv === "dm" || hit.conv === "group-dm")) {
+                existing.conv = hit.conv;
+                existing.convExplicit = existing.convExplicit || hit.convExplicit;
+              }
               if (existing.hit.name === void 0 && hit.name !== void 0) existing.hit = { ...existing.hit, name: hit.name };
               if (existing.hit.threadTs === void 0 && hit.threadTs !== void 0) existing.hit = { ...existing.hit, threadTs: hit.threadTs };
               if (existing.hit.permalink === void 0 && hit.permalink !== void 0) existing.hit = { ...existing.hit, permalink: hit.permalink };
             }
           }
           next = answer.next;
-          if (next === void 0 || older) {
+          if (answer.pageLimitReached === true) break;
+          if (next === void 0) {
             complete = true;
             break;
           }
         }
         if (!complete) {
-          throw failure3("TOO_LARGE", "more messages were posted after the cursor or since than one direct_list call reads", "Call direct_list again with a later since, without a cursor.");
+          truncated = true;
+          if (firstRawAt === void 0 || lastRawAt === void 0) {
+            throw failure3("TOO_LARGE", "more messages were posted after the cursor or since than one direct_list call reads", "Call direct_list again with a later since, without a cursor.");
+          }
+          truncatedStarts.push(firstRawAt);
+          if (horizon === void 0 || lastRawAt < horizon) horizon = lastRawAt;
         }
       }
-      const listed = [...found.values()].map((entry) => directEvent(call.account, identity.userId, entry, identity.host)).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.event.external_id < b.event.external_id ? -1 : 1);
+      const listed = [...found.values()].filter((entry) => horizon === void 0 || entry.hit.at < horizon).map((entry) => directEvent(call.account, identity.userId, entry, identity.host)).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.event.external_id < b.event.external_id ? -1 : 1);
+      if (truncated && listed.length === 0) {
+        const advanceTo = horizon !== void 0 && horizon > 0n ? horizon - 1n : void 0;
+        const nextAfterSec = advanceTo === void 0 ? 0n : advanceTo / 1000000n > 0n ? advanceTo / 1000000n - 1n : 0n;
+        const stalled = advanceTo === void 0 || advanceTo <= state.at || advanceTo / 1000000n <= state.at / 1000000n || truncatedStarts.some((earliest) => earliest / 1000000n >= nextAfterSec);
+        if (stalled) {
+          throw failure3("TOO_LARGE", "more messages were posted at one timestamp after the cursor or since than one direct_list call reads", "Call direct_list again with a later since, without a cursor.");
+        }
+        const nextHi2 = advanceTo > state.hi ? advanceTo : state.hi;
+        const cursor2 = encodeBoundCursor(binding, {
+          t: tsOf(advanceTo),
+          hi: tsOf(nextHi2),
+          f: tsOf(state.floor)
+        });
+        const extras2 = { plugin: PLUGIN_PACKAGE, asOf: context.provider.asOf() };
+        return eventsListResult({ source: DIRECT_SOURCE, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, [], cursor2, true, extras2);
+      }
       const screened = screenEvents(listed.map((item2) => item2.event));
       const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]));
       const fits = fitPage(screened.events, request.limit, MAX_BYTES2);
@@ -21694,7 +21737,7 @@ function directListHandler(context) {
         last = { at: item2.at, id: item2.event.external_id };
         consumed++;
       }
-      const more = consumed < listed.length;
+      const more = truncated || consumed < listed.length;
       const nextHi = last.at > state.hi ? last.at : state.hi;
       let cursorState;
       if (more && last.id !== void 0) {
@@ -22037,6 +22080,7 @@ var THREAD_PAGE_SIZE = 100;
 var INPUT8 = {
   type: "object",
   properties: {
+    source: { type: "string", description: "The source the detail is read for: workspace or direct" },
     scope: {
       type: "object",
       properties: { channels: { type: "array", items: { type: "string" } } },
@@ -22063,11 +22107,16 @@ function threadReadHandler(context) {
       if (thread2 === void 0) {
         throw failure3("INPUT_INVALID", "thread_read's fields.thread is not a thread key this source wrote", "Pass the listed event's own thread field, such as slack-thread:C0123ABCD45:1700000000.000100.");
       }
+      const requestedSource = input["source"];
+      if (requestedSource !== void 0 && requestedSource !== WORKSPACE_SOURCE && requestedSource !== DIRECT_SOURCE) {
+        throw failure3("SOURCE_UNKNOWN", `thread_read reads threads only for "${WORKSPACE_SOURCE}" or "${DIRECT_SOURCE}"`, `Leave source out, or pass "${WORKSPACE_SOURCE}" or "${DIRECT_SOURCE}".`);
+      }
       const scope2 = typeof input["scope"] === "object" && input["scope"] !== null ? canonicalScopeOf(input["scope"]) : void 0;
       const confirmed = scopeChannels(scope2);
       if (confirmed !== void 0 && confirmed.length > 0 && !confirmed.includes(thread2.channel)) {
         throw failure3("PERMISSION_DENIED", `the thread is in ${thread2.channel}, which the grant's scope does not confirm`, "Confirm that channel for this source, or read only threads of the confirmed channels.");
       }
+      const sourceName = requestedSource !== void 0 ? requestedSource : confirmed !== void 0 && confirmed.length > 0 ? WORKSPACE_SOURCE : scope2 !== void 0 && Object.keys(scope2).length === 0 ? DIRECT_SOURCE : context.options.channels.includes(thread2.channel) ? WORKSPACE_SOURCE : DIRECT_SOURCE;
       const identity = await context.provider.identity(call.account, call.signal);
       const found = /* @__PURE__ */ new Map();
       let next;
@@ -22079,18 +22128,25 @@ function threadReadHandler(context) {
         more = next !== void 0;
         if (!more) break;
       }
-      const events2 = [...found.values()].sort((a, b) => micros(a.ts) < micros(b.ts) ? -1 : 1).map((message2) => messageEvent(WORKSPACE_SOURCE, call.account, thread2.channel, message2, identity.host));
+      const events2 = [...found.values()].sort((a, b) => micros(a.ts) < micros(b.ts) ? -1 : 1).map((message2) => messageEvent(sourceName, call.account, thread2.channel, message2, identity.host, identity.userId));
       const screened = screenEvents(events2);
       const refused = screened.refused;
-      const threadScope = { channels: [thread2.channel] };
-      const cursor = encodeBoundCursor(bindingOf(`${WORKSPACE_SOURCE}.thread`, call.account, threadScope), { t: thread2.ts });
-      const extras = { plugin: PLUGIN_PACKAGE, asOf: context.provider.asOf(), scope: threadScope, ...refused.length === 0 ? {} : { refused } };
-      const page = eventsListResult({ source: WORKSPACE_SOURCE, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, screened.events, cursor, more, extras);
-      const source2 = findSource(context.manifest, "slack.workspace");
+      const threadScope = sourceName === WORKSPACE_SOURCE ? { channels: [thread2.channel] } : void 0;
+      const cursor = encodeBoundCursor(bindingOf(`${sourceName}.thread`, call.account, threadScope), { t: thread2.ts });
+      const extras = {
+        plugin: PLUGIN_PACKAGE,
+        asOf: context.provider.asOf(),
+        ...threadScope === void 0 ? {} : { scope: threadScope },
+        ...refused.length === 0 ? {} : { refused }
+      };
+      const page = eventsListResult({ source: sourceName, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, screened.events, cursor, more, extras);
+      const sourceId = `slack.${sourceName}`;
+      const source2 = findSource(context.manifest, sourceId);
       const maxBytes = source2 === void 0 ? 65536 : maxBytesOf(source2);
       const bytes = Buffer.byteLength(JSON.stringify(page), "utf8");
       if (bytes > maxBytes) {
-        throw failure3("TOO_LARGE", `the thread's detail page is ${bytes} bytes, over the ${maxBytes}-byte limit of slack.workspace`, "Read the channel's messages with events_list, or read the thread in a client that takes a larger thread.");
+        const listMethod = sourceName === DIRECT_SOURCE ? "direct_list" : "events_list";
+        throw failure3("TOO_LARGE", `the thread's detail page is ${bytes} bytes, over the ${maxBytes}-byte limit of ${sourceId}`, `Read the messages with ${listMethod}, or read the thread in a client that takes a larger thread.`);
       }
       return page;
     }
@@ -22453,7 +22509,12 @@ function createSlackProvider(ctx) {
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
       const metadata = isRecord9(body["response_metadata"]) ? body["response_metadata"] : {};
       const next = text4(metadata["next_cursor"]);
-      return next === void 0 ? { messages } : { messages, next };
+      const pageLimitReached = body["page_limit_reached"] === true;
+      return {
+        messages,
+        ...next === void 0 ? {} : { next },
+        ...pageLimitReached ? { pageLimitReached: true } : {}
+      };
     },
     async mark(alias, input, signal) {
       await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal);

@@ -85,11 +85,14 @@ its conversation and thread and its Slack permalink; when Slack's answer gives n
 the workspace's own address. That permalink is what the attention feed opens and what `slack.reply` targets.
 
 `slack.direct` is the signed-in user's direct messages (`to:me`), group direct messages, `<@self>` mentions and own
-replies (`from:me`) across the workspace, read with `assistant.search.context` and deduplicated oldest first. Messages
-authored by the signed-in user carry `actors[].self: true` so a consumer can close open loops when the person replies in
-Slack. Its bound cursor keeps a 45-second overlap lookback window so late-indexed search results are not missed;
-consumers deduplicate by `external_id` and `hash`. Its detail read is `thread_read` (`slack.direct.thread`), from a
-listed event's own `thread` field.
+replies (`from:me`) across the workspace, read oldest first with `assistant.search.context` (at most 9 search requests
+per call) and deduplicated by `channel_id:message_ts`. Messages authored by the signed-in user carry `actors[].self: true`
+so a consumer can close open loops when the person replies in Slack. When a busy window exceeds one call's page budget,
+`direct_list` stops at the earliest incomplete timestamp and answers `more: true` so the consumer drains the window over
+several pages; once caught up, its bound cursor keeps a 45-second overlap lookback window so late-indexed search results
+are not missed, and consumers deduplicate by `external_id` and `hash`. Its detail read is `thread_read`
+(`slack.direct.thread`), from a listed event's own `thread` field, which returns `source: "direct"` and marks the
+signed-in user's own replies with `actors[].self: true`.
 
 All three sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor
 moves past it.

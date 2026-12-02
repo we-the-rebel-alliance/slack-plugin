@@ -22,6 +22,7 @@ import {
   parseEventsListInput,
   screenEvents,
   startTime,
+  type Audience,
   type PageExtras,
   type RefusedEvent,
   type SourceEvent,
@@ -40,14 +41,18 @@ export const DIRECT_SOURCE = "direct"
 export const OVERLAP_SECONDS = 45
 const OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1_000_000n
 
-/** Slack's most results per search page, and the most pages one query reads. */
+/**
+ * Slack's most results per search page, and the most pages one query reads per call.
+ * Three queries at three pages each keep every call to at most 9 search requests, under Slack's 10 req/min user limit.
+ */
 const SEARCH_PAGE = 20
-const SEARCH_PAGES = 5
+const SEARCH_PAGES = 3
 const TS = /^\d{9,11}\.\d{1,6}$/
 const CHANNEL = /^[CDG][A-Z0-9]{8,12}$/
 const USER = /^[UW][A-Z0-9]{2,20}$/
 
 type DirectQueryKind = "direct" | "mention" | "self"
+type ConversationKindLabel = "dm" | "group-dm" | "channel" | "group"
 
 interface DirectQuery {
   readonly kind: DirectQueryKind
@@ -65,19 +70,21 @@ interface ParsedHit {
   readonly text: string
   readonly threadTs?: string
   readonly permalink?: string
-  readonly mpim: boolean
+  readonly conv: ConversationKindLabel
+  readonly convExplicit: boolean
 }
 
 interface MergedHit {
   hit: ParsedHit
   readonly reasons: Set<DirectQueryKind>
-  mpim: boolean
+  conv: ConversationKindLabel
+  convExplicit: boolean
 }
 
 interface DirectCursor {
   /** Lower bound timestamp to query from (microseconds). */
   readonly at: bigint
-  /** Present only while draining a paginated batch (`more: true`): resume strictly after `(at, id)`. */
+  /** Present while draining a paginated batch (`more: true`): resume strictly after `(at, id)`. */
   readonly id?: string
   /** High-water mark timestamp seen so far (microseconds), so consecutive polls never drift backwards. */
   readonly hi: bigint
@@ -98,20 +105,26 @@ function queriesFor(userId: string): readonly DirectQuery[] {
   ]
 }
 
-/** Whether a search item belongs to a multi-party direct message (group DM). */
-function isMpim(channel: string, item: Readonly<Record<string, unknown>>, queryKind: DirectQueryKind): boolean {
-  if (!channel.startsWith("G")) return false
-  if (queryKind === "direct") return true
-  if (item["is_mpim"] === true) return true
-  if (str(item["channel_type"]) === "mpim") return true
-  return str(item["channel_name"])?.startsWith("mpdm-") === true
-}
-
-/** The conversation kind label: `dm`, `group-dm`, `channel` or `group`. */
-function conversationLabel(channel: string, mpim: boolean): "dm" | "group-dm" | "channel" | "group" {
-  if (channel.startsWith("D")) return "dm"
-  if (mpim) return "group-dm"
-  return kindOfChannel(channel)
+/**
+ * Classify a search hit's conversation kind from Slack's metadata (`is_mpim`, `is_im`, `channel_type`, `channel_name`)
+ * and `channel_types` query role, falling back to `kindOfChannel(channel)` only when none of those are present.
+ */
+function classifyConversation(
+  channel: string,
+  item: Readonly<Record<string, unknown>>,
+  queryKind: DirectQueryKind,
+): { readonly conv: ConversationKindLabel; readonly explicit: boolean } {
+  const channelType = str(item["channel_type"])
+  if (item["is_mpim"] === true || channelType === "mpim") return { conv: "group-dm", explicit: true }
+  if (item["is_im"] === true || channelType === "im") return { conv: "dm", explicit: true }
+  if (channelType === "group" || channelType === "private_channel") return { conv: "group", explicit: true }
+  if (channelType === "public_channel") return { conv: "channel", explicit: true }
+  if (str(item["channel_name"])?.startsWith("mpdm-") === true) return { conv: "group-dm", explicit: true }
+  if (queryKind === "direct") {
+    // `to:me` restricts `channel_types` to `im,mpim`, so a non-`D` id (including modern `C`-prefixed group DMs) is a group DM.
+    return { conv: channel.startsWith("D") ? "dm" : "group-dm", explicit: true }
+  }
+  return { conv: kindOfChannel(channel), explicit: false }
 }
 
 /** Parse one `assistant.search.context` item for `queryKind`, or undefined when it lacks required fields or does not match the query's role. */
@@ -124,11 +137,11 @@ function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): Par
   const text = typeof item["content"] === "string" ? item["content"] : undefined
   if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) return undefined
   if (user === undefined || !USER.test(user) || text === undefined) return undefined
-  if (queryKind === "direct" && !channel.startsWith("D") && !channel.startsWith("G")) return undefined
   if (queryKind === "self" && user !== self) return undefined
   const thread = str(item["thread_ts"]) ?? (permalink === undefined ? undefined : threadOfLink(permalink))
   const threadTs = thread !== undefined && TS.test(thread) ? thread : undefined
   const name = str(item["author_name"])
+  const classified = classifyConversation(channel, item, queryKind)
   return {
     externalId: `${channel}:${ts}`,
     channel,
@@ -139,7 +152,8 @@ function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): Par
     text,
     ...(threadTs === undefined ? {} : { threadTs }),
     ...(permalink === undefined ? {} : { permalink }),
-    mpim: isMpim(channel, item, queryKind),
+    conv: classified.conv,
+    convExplicit: classified.explicit,
   }
 }
 
@@ -147,17 +161,17 @@ function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): Par
 export function directEvent(
   account: string,
   self: string,
-  entry: { readonly hit: ParsedHit; readonly reasons: ReadonlySet<DirectQueryKind>; readonly mpim: boolean },
+  entry: { readonly hit: ParsedHit; readonly reasons: ReadonlySet<DirectQueryKind>; readonly conv: ConversationKindLabel },
   host?: string,
 ): { readonly at: bigint; readonly event: SourceEvent } {
-  const { hit, reasons, mpim } = entry
+  const { hit, reasons, conv } = entry
   const isSelf = hit.user === self
   const reply = hit.threadTs !== undefined && hit.threadTs !== hit.ts
-  const conv = conversationLabel(hit.channel, mpim)
+  const audience: Audience = conv === "dm" ? "dm" : conv === "group-dm" || conv === "group" ? "group" : "channel"
   const first = hit.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
   const labels: string[] = []
   if (isSelf) {
-    labels.push("self-reply")
+    labels.push(reply ? "self-reply" : "self")
   } else {
     if (reasons.has("direct") || conv === "dm" || conv === "group-dm") labels.push("direct")
     if (reasons.has("mention")) labels.push("mention")
@@ -185,6 +199,7 @@ export function directEvent(
       text: hit.text,
       url: linkOf(hit.channel, hit.ts, hit.threadTs, hit.permalink, host),
       labels,
+      audience,
     }),
   }
 }
@@ -250,10 +265,15 @@ export function directListHandler(context: HandlerContext): MethodHandler {
       const afterSeconds = state.at / 1_000_000n
       const afterParam = String(afterSeconds > 0n ? afterSeconds - 1n : 0n)
       const found = new Map<string, MergedHit>()
+      let horizon: bigint | undefined
+      let truncated = false
+      const truncatedStarts: bigint[] = []
 
       for (const spec of queriesFor(identity.userId)) {
         let next: string | undefined
         let complete = false
+        let firstRawAt: bigint | undefined
+        let lastRawAt: bigint | undefined
         for (let page = 0; page < SEARCH_PAGES; page++) {
           const answer = await context.provider.search(
             call.account,
@@ -262,48 +282,85 @@ export function directListHandler(context: HandlerContext): MethodHandler {
               channel_types: spec.channelTypes,
               content_types: "messages",
               sort: "timestamp",
-              sort_dir: "desc",
+              sort_dir: "asc",
               after: afterParam,
               limit: String(SEARCH_PAGE),
               ...(next === undefined ? {} : { cursor: next }),
             },
             call.signal,
           )
-          let older = false
           for (const raw of answer.messages) {
             const rawTs = str(record(raw)["message_ts"])
-            if (rawTs !== undefined && TS.test(rawTs) && micros(rawTs) < state.at) {
-              older = true
-              continue
+            if (rawTs !== undefined && TS.test(rawTs)) {
+              const at = micros(rawTs)
+              if (firstRawAt === undefined || at < firstRawAt) firstRawAt = at
+              if (lastRawAt === undefined || at > lastRawAt) lastRawAt = at
             }
             const hit = parseHit(raw, spec.kind, identity.userId)
             if (hit === undefined) continue
             if (!afterBound(hit.at, hit.externalId)) continue
             const existing = found.get(hit.externalId)
             if (existing === undefined) {
-              found.set(hit.externalId, { hit, reasons: new Set([spec.kind]), mpim: hit.mpim })
+              found.set(hit.externalId, { hit, reasons: new Set([spec.kind]), conv: hit.conv, convExplicit: hit.convExplicit })
             } else {
               existing.reasons.add(spec.kind)
-              existing.mpim = existing.mpim || hit.mpim
+              if (!existing.convExplicit && hit.convExplicit) {
+                existing.conv = hit.conv
+                existing.convExplicit = true
+              } else if (existing.conv !== "dm" && existing.conv !== "group-dm" && (hit.conv === "dm" || hit.conv === "group-dm")) {
+                existing.conv = hit.conv
+                existing.convExplicit = existing.convExplicit || hit.convExplicit
+              }
               if (existing.hit.name === undefined && hit.name !== undefined) existing.hit = { ...existing.hit, name: hit.name }
               if (existing.hit.threadTs === undefined && hit.threadTs !== undefined) existing.hit = { ...existing.hit, threadTs: hit.threadTs }
               if (existing.hit.permalink === undefined && hit.permalink !== undefined) existing.hit = { ...existing.hit, permalink: hit.permalink }
             }
           }
           next = answer.next
-          if (next === undefined || older) {
+          if (answer.pageLimitReached === true) break
+          if (next === undefined) {
             complete = true
             break
           }
         }
         if (!complete) {
-          throw failure("TOO_LARGE", "more messages were posted after the cursor or since than one direct_list call reads", "Call direct_list again with a later since, without a cursor.")
+          truncated = true
+          if (firstRawAt === undefined || lastRawAt === undefined) {
+            throw failure("TOO_LARGE", "more messages were posted after the cursor or since than one direct_list call reads", "Call direct_list again with a later since, without a cursor.")
+          }
+          truncatedStarts.push(firstRawAt)
+          if (horizon === undefined || lastRawAt < horizon) horizon = lastRawAt
         }
       }
 
+      // When any query reached its page budget, keep only events strictly before the earliest stopping timestamp so
+      // every query is complete over the emitted range and ties at the boundary are read together on the next call.
       const listed = [...found.values()]
+        .filter((entry) => horizon === undefined || entry.hit.at < horizon)
         .map((entry) => directEvent(call.account, identity.userId, entry, identity.host))
         .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.event.external_id < b.event.external_id ? -1 : 1))
+
+      if (truncated && listed.length === 0) {
+        const advanceTo = horizon !== undefined && horizon > 0n ? horizon - 1n : undefined
+        const nextAfterSec = advanceTo === undefined ? 0n : advanceTo / 1_000_000n > 0n ? advanceTo / 1_000_000n - 1n : 0n
+        const stalled =
+          advanceTo === undefined ||
+          advanceTo <= state.at ||
+          advanceTo / 1_000_000n <= state.at / 1_000_000n ||
+          truncatedStarts.some((earliest) => earliest / 1_000_000n >= nextAfterSec)
+        if (stalled) {
+          throw failure("TOO_LARGE", "more messages were posted at one timestamp after the cursor or since than one direct_list call reads", "Call direct_list again with a later since, without a cursor.")
+        }
+        const nextHi = advanceTo > state.hi ? advanceTo : state.hi
+        const cursor = encodeBoundCursor(binding, {
+          t: tsOf(advanceTo),
+          hi: tsOf(nextHi),
+          f: tsOf(state.floor),
+        })
+        const extras: PageExtras = { plugin: PLUGIN_PACKAGE, asOf: context.provider.asOf() }
+        return eventsListResult({ source: DIRECT_SOURCE, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, [], cursor, true, extras)
+      }
+
       const screened = screenEvents(listed.map((item) => item.event))
       const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
       const fits = fitPage(screened.events, request.limit, MAX_BYTES)
@@ -320,7 +377,7 @@ export function directListHandler(context: HandlerContext): MethodHandler {
         consumed++
       }
 
-      const more = consumed < listed.length
+      const more = truncated || consumed < listed.length
       const nextHi = last.at > state.hi ? last.at : state.hi
       let cursorState: Record<string, string>
       if (more && last.id !== undefined) {

@@ -5,7 +5,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { ACCESS_LEVELS, evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
+import { decodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { resultProblems, type EventActor, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { bindingOf } from "../../src/handlers/events-list.ts"
 import { manifest } from "../../src/manifest.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { callFor, fakeTable, handlersWith } from "../support/context.ts"
@@ -23,6 +25,7 @@ interface DirectPage {
   readonly cursor: string
   readonly more: boolean
   readonly trust: string
+  readonly scope?: Readonly<Record<string, string | readonly string[]>>
   readonly plugin?: string
   readonly asOf?: string
   readonly refused?: readonly { readonly external_id: string; readonly reason: string; readonly detail?: string }[]
@@ -69,12 +72,17 @@ test("the manifest declares direct_list and slack.direct with private-read deny,
 })
 
 test("direct_list combines 1:1 DMs, group DMs, mentions and own replies oldest first with self: true", async () => {
-  const queries: { readonly query: string; readonly channel_types: string }[] = []
+  const queries: { readonly query: string; readonly channel_types: string; readonly sort: string; readonly sort_dir: string }[] = []
   const fake = createFakeProvider()
   const table = handlersWith({
     ...fake,
     search: async (alias, input, signal) => {
-      queries.push({ query: input["query"] ?? "", channel_types: input["channel_types"] ?? "" })
+      queries.push({
+        query: input["query"] ?? "",
+        channel_types: input["channel_types"] ?? "",
+        sort: input["sort"] ?? "",
+        sort_dir: input["sort_dir"] ?? "",
+      })
       return fake.search(alias, input, signal)
     },
   })
@@ -87,9 +95,9 @@ test("direct_list combines 1:1 DMs, group DMs, mentions and own replies oldest f
   assert.equal(page.more, false)
 
   assert.deepEqual(queries, [
-    { query: "to:me", channel_types: "im,mpim" },
-    { query: "<@U0AAANA001>", channel_types: "public_channel,private_channel,mpim,im" },
-    { query: "from:me", channel_types: "public_channel,private_channel,mpim,im" },
+    { query: "to:me", channel_types: "im,mpim", sort: "timestamp", sort_dir: "asc" },
+    { query: "<@U0AAANA001>", channel_types: "public_channel,private_channel,mpim,im", sort: "timestamp", sort_dir: "asc" },
+    { query: "from:me", channel_types: "public_channel,private_channel,mpim,im", sort: "timestamp", sort_dir: "asc" },
   ])
 
   assert.deepEqual(
@@ -102,19 +110,23 @@ test("direct_list combines 1:1 DMs, group DMs, mentions and own replies oldest f
     ],
   )
 
-  const [dm, mention, groupDm, ownReply] = page.events
+  const [dm, mention, groupDm, ownMessage] = page.events
   assert.deepEqual(dm!.labels, ["direct", "dm", "channel:D0AAKAI001"])
+  assert.equal(dm!.audience, "dm")
   assert.equal((dm!.actors[0] as EventActor).self, undefined)
 
   assert.deepEqual(mention!.labels, ["mention", "channel", "channel:C0AAWORK01"])
+  assert.equal(mention!.audience, "channel")
   assert.equal((mention!.actors[0] as EventActor).self, undefined)
 
   assert.deepEqual(groupDm!.labels, ["direct", "group-dm", "channel:G0AAGRP001"])
+  assert.equal(groupDm!.audience, "group")
   assert.equal((groupDm!.actors[0] as EventActor).self, undefined)
 
-  assert.deepEqual(ownReply!.labels, ["self-reply", "channel", "channel:C0AAWORK01"])
-  assert.equal(ownReply!.actors[0]!.id, "slack:U0AAANA001")
-  assert.equal(ownReply!.actors[0]!.self, true)
+  assert.deepEqual(ownMessage!.labels, ["self", "channel", "channel:C0AAWORK01"])
+  assert.equal(ownMessage!.audience, "channel")
+  assert.equal(ownMessage!.actors[0]!.id, "slack:U0AAANA001")
+  assert.equal(ownMessage!.actors[0]!.self, true)
 })
 
 test("direct_list deduplicates messages returned by multiple queries and preserves combined labels", async () => {
@@ -126,9 +138,11 @@ test("direct_list deduplicates messages returned by multiple queries and preserv
   )
   // Rowan's DM matched both `to:me` and `<@self>`, so it is listed once with both `direct` and `mention`.
   assert.deepEqual(page.events[0]!.labels, ["direct", "mention", "dm", "channel:D0BBROWAN1"])
+  assert.equal(page.events[0]!.audience, "dm")
   assert.equal(page.events[0]!.actors[0]!.self, undefined)
-  // Ana's own reply in the DM is marked `self: true` with `self-reply` and `dm`.
-  assert.deepEqual(page.events[1]!.labels, ["self-reply", "dm", "channel:D0BBROWAN1"])
+  // Ana's own top-level message in the DM is marked `self: true` with `self` and `dm`.
+  assert.deepEqual(page.events[1]!.labels, ["self", "dm", "channel:D0BBROWAN1"])
+  assert.equal(page.events[1]!.audience, "dm")
   assert.equal(page.events[1]!.actors[0]!.self, true)
 })
 
@@ -358,7 +372,7 @@ test("direct_list refuses foreign, cross-source and malformed cursors, unknown s
   await assert.rejects(() => run("direct_list", { source: "direct", since: SINCE, scope: { channels: ["C0AAWORK01"] } }, "work"), /INPUT_INVALID:/)
 })
 
-test("direct_list answers TOO_LARGE when a search query exceeds its page budget", async () => {
+test("direct_list answers TOO_LARGE when more messages sit at one timestamp than one call reads", async () => {
   const provider = withProvider({
     search: async (_alias, input) => {
       if (input["query"] !== "to:me") return { messages: [] }
@@ -379,15 +393,279 @@ test("direct_list answers TOO_LARGE when a search query exceeds its page budget"
   await assert.rejects(() => table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work")), /TOO_LARGE:/)
 })
 
-test("probe accepts source direct and thread_read works without a channel scope for slack.direct.thread", async () => {
+test("direct_list starts and catches up cleanly across more than 100 own messages in 12 hours within 9 requests per call", async () => {
+  // 125 own messages across 12 hours (spaced 5 minutes apart), interleaved with 5 DMs and 3 mentions (including
+  // a same-timestamp tie at index 59 where page 3 ends). Starting with no cursor, every call stays within 9 search
+  // requests and the consumer drains all 133 messages without TOO_LARGE, gaps or duplicates.
+  const baseSec = 1795040000
+  const ownItems = Array.from({ length: 125 }, (_, index) => {
+    const ts = `${baseSec + index * 300}.000100`
+    return {
+      channel_id: "C0AAWORK01",
+      message_ts: ts,
+      author_user_id: "U0AAANA001",
+      author_name: "Ana Silva",
+      content: `Own update number ${index + 1}`,
+    }
+  })
+  const dmItems = [
+    { channel_id: "D0AAKAI001", message_ts: `${baseSec + 10}.000100`, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Morning check-in." },
+    { channel_id: "D0AAKAI001", message_ts: `${baseSec + 59 * 300}.000100`, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Exact tie with the 60th own message." },
+    { channel_id: "D0AAKAI001", message_ts: `${baseSec + 75 * 300 + 30}.000100`, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Afternoon update." },
+    { channel_id: "D0AAKAI001", message_ts: `${baseSec + 110 * 300 + 45}.000100`, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Pre-deploy note." },
+    { channel_id: "D0AAKAI001", message_ts: `${baseSec + 124 * 300 + 60}.000100`, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "End of day sign-off." },
+  ]
+  const mentionItems = [
+    { channel_id: "C0AAWORK01", message_ts: `${baseSec + 25 * 300 + 15}.000100`, author_user_id: "U0AALEE001", author_name: "Lee Park", content: "Ana, could you check this PR?" },
+    { channel_id: "C0AAWORK01", message_ts: `${baseSec + 80 * 300 + 15}.000100`, author_user_id: "U0AALEE001", author_name: "Lee Park", content: "Ana, release notes look good." },
+    { channel_id: "C0AAWORK01", message_ts: `${baseSec + 120 * 300 + 15}.000100`, author_user_id: "U0AALEE001", author_name: "Lee Park", content: "Ana, metrics are green." },
+  ]
+
+  let callsInCurrentPoll = 0
+  const maxCallsPerPoll: number[] = []
+  const provider = withProvider({
+    search: async (_alias, input) => {
+      callsInCurrentPoll++
+      assert.equal(input["sort"], "timestamp")
+      assert.equal(input["sort_dir"], "asc")
+      const query = input["query"] ?? ""
+      const pool = query === "from:me" ? ownItems : query === "to:me" ? dmItems : mentionItems
+      const after = Number(input["after"] ?? "0")
+      const filtered = pool
+        .filter((item) => Number(item.message_ts) >= after)
+        .sort((a, b) => (a.message_ts < b.message_ts ? -1 : a.message_ts > b.message_ts ? 1 : 0))
+      const offset = input["cursor"] === undefined ? 0 : Number(input["cursor"])
+      const limit = Number(input["limit"] ?? "20")
+      const slice = filtered.slice(offset, offset + limit)
+      const next = offset + slice.length < filtered.length ? String(offset + slice.length) : undefined
+      return next === undefined ? { messages: slice } : { messages: slice, next }
+    },
+  })
+  const table = handlersWith(provider)
+  const expectedIds = [...ownItems, ...dmItems, ...mentionItems]
+    .map((item) => ({ ts: item.message_ts, id: `${item.channel_id}:${item.message_ts}` }))
+    .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : a.id < b.id ? -1 : 1))
+    .map((item) => item.id)
+
+  const seen: string[] = []
+  let cursor: string | undefined
+  let pages = 0
+  for (; pages < 10; pages++) {
+    callsInCurrentPoll = 0
+    const page = (await table["direct_list"]!.run(
+      { source: "direct", since: new Date((baseSec - 60) * 1000).toISOString(), ...(cursor === undefined ? {} : { cursor }) },
+      callFor("work"),
+    )) as DirectPage
+    maxCallsPerPoll.push(callsInCurrentPoll)
+    assert.ok(callsInCurrentPoll <= 9, `poll ${pages + 1} made ${callsInCurrentPoll} search requests, over 9`)
+    assert.deepEqual(resultProblems(page), [])
+    seen.push(...page.events.map((event) => event.external_id))
+    cursor = page.cursor
+    if (!page.more) break
+  }
+
+  assert.ok(pages >= 2, `expected multiple pages to drain 133 messages, got ${pages + 1}`)
+  assert.equal(seen.length, expectedIds.length)
+  assert.equal(new Set(seen).size, expectedIds.length, "draining pages never duplicate an event")
+  assert.deepEqual(seen, expectedIds)
+  assert.ok(Math.max(...maxCallsPerPoll) <= 9)
+})
+
+test("direct_list continues draining when Slack stops paging early with page_limit_reached", async () => {
+  const baseSec = 1795040000
+  const ownItems = Array.from({ length: 25 }, (_, index) => ({
+    channel_id: "C0AAWORK01",
+    message_ts: `${baseSec + index * 60}.000100`,
+    author_user_id: "U0AAANA001",
+    author_name: "Ana Silva",
+    content: `Message ${index + 1}`,
+  }))
+  const provider = withProvider({
+    search: async (_alias, input) => {
+      if (input["query"] !== "from:me") return { messages: [] }
+      const after = Number(input["after"] ?? "0")
+      const filtered = ownItems.filter((item) => Number(item.message_ts) >= after)
+      const slice = filtered.slice(0, 20)
+      return slice.length < filtered.length ? { messages: slice, pageLimitReached: true } : { messages: slice }
+    },
+  })
+  const table = handlersWith(provider)
+  const first = (await table["direct_list"]!.run(
+    { source: "direct", since: new Date((baseSec - 60) * 1000).toISOString() },
+    callFor("work"),
+  )) as DirectPage
+  assert.equal(first.more, true)
+  assert.equal(first.events.length, 19)
+
+  const second = (await table["direct_list"]!.run(
+    { source: "direct", since: new Date((baseSec - 60) * 1000).toISOString(), cursor: first.cursor },
+    callFor("work"),
+  )) as DirectPage
+  assert.equal(second.more, false)
+  assert.equal(second.events.length, 6)
+  assert.deepEqual(
+    [...first.events, ...second.events].map((event) => event.external_id),
+    ownItems.map((item) => `${item.channel_id}:${item.message_ts}`),
+  )
+})
+
+test("direct_list classifies C-prefixed group DMs by is_mpim, channel_type and channel_types rather than id prefix", async () => {
+  const provider = withProvider({
+    search: async (_alias, input) => {
+      if (input["query"] === "to:me") {
+        return {
+          messages: [
+            {
+              channel_id: "C0AAGRP003",
+              is_mpim: true,
+              message_ts: "1795081200.000100",
+              author_user_id: "U0AALEE001",
+              author_name: "Lee Park",
+              content: "Group DM with a C id and is_mpim true.",
+            },
+            {
+              channel_id: "C0AAGRP004",
+              message_ts: "1795081210.000100",
+              author_user_id: "U0AAKAI001",
+              author_name: "Kai Mensah",
+              content: "Group DM with a C id trusting channel_types im,mpim.",
+            },
+          ],
+        }
+      }
+      if (input["query"] === "<@U0AAANA001>") {
+        return {
+          messages: [
+            {
+              channel_id: "C0AAGRP005",
+              channel_type: "mpim",
+              message_ts: "1795081220.000100",
+              author_user_id: "U0AALEE001",
+              author_name: "Lee Park",
+              content: "Mention inside a C-prefixed group DM.",
+            },
+            {
+              channel_id: "C0AAPRV006",
+              channel_type: "private_channel",
+              message_ts: "1795081230.000100",
+              author_user_id: "U0AAKAI001",
+              author_name: "Kai Mensah",
+              content: "Mention inside a C-prefixed private channel.",
+            },
+          ],
+        }
+      }
+      if (input["query"] === "from:me") {
+        return {
+          messages: [
+            {
+              channel_id: "C0AAGRP003",
+              is_mpim: true,
+              message_ts: "1795081240.000100",
+              author_user_id: "U0AAANA001",
+              author_name: "Ana Silva",
+              content: "Own top-level post in the C-prefixed group DM.",
+            },
+            {
+              channel_id: "C0AAGRP003",
+              is_mpim: true,
+              message_ts: "1795081250.000100",
+              thread_ts: "1795081200.000100",
+              author_user_id: "U0AAANA001",
+              author_name: "Ana Silva",
+              content: "Own threaded reply in the C-prefixed group DM.",
+            },
+          ],
+        }
+      }
+      return { messages: [] }
+    },
+  })
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  assert.deepEqual(resultProblems(page), [])
+  assert.deepEqual(
+    page.events.map((event) => [event.external_id, event.labels, event.audience, event.actors[0]!.self]),
+    [
+      ["C0AAGRP003:1795081200.000100", ["direct", "group-dm", "channel:C0AAGRP003"], "group", undefined],
+      ["C0AAGRP004:1795081210.000100", ["direct", "group-dm", "channel:C0AAGRP004"], "group", undefined],
+      ["C0AAGRP005:1795081220.000100", ["direct", "mention", "group-dm", "channel:C0AAGRP005"], "group", undefined],
+      ["C0AAPRV006:1795081230.000100", ["mention", "group", "channel:C0AAPRV006"], "group", undefined],
+      ["C0AAGRP003:1795081240.000100", ["self", "group-dm", "channel:C0AAGRP003"], "group", true],
+      ["C0AAGRP003:1795081250.000100", ["self-reply", "group-dm", "channel:C0AAGRP003", "thread-reply"], "group", true],
+    ],
+  )
+})
+
+test("probe accepts source direct and thread_read marks self and binds source direct on a DM thread", async () => {
   const probed = (await run("probe", { source: "direct" })) as { source: string; account: string; owner: { id: string } }
   assert.equal(probed.source, "direct")
   assert.equal(probed.account, "work")
   assert.equal(probed.owner.id, "slack:U0AAANA001")
 
-  const thread = (await run("thread_read", { scope: {}, fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" } })) as DirectPage
+  const dmThread = "slack-thread:D0AAKAI001:1795065000.000400"
+  const dmProvider = withProvider({
+    readThread: async (_alias, input) => {
+      assert.equal(input.channel_id, "D0AAKAI001")
+      assert.equal(input.message_ts, "1795065000.000400")
+      return {
+        messages: [
+          { ts: "1795065000.000400", user: "U0AAKAI001", name: "Kai Mensah", text: "No open incidents. Ping me if the queue backs up.", replies: 1 },
+          { ts: "1795065120.000500", user: "U0AAANA001", name: "Ana Silva", text: "Thanks Kai, all clear on my side.", threadTs: "1795065000.000400" },
+        ],
+      }
+    },
+  })
+  const dmTable = handlersWith(dmProvider)
+
+  // `readDetail` calls `thread_read` with `scope: {}` for unscoped `slack.direct.thread`.
+  const directViaReadDetail = (await dmTable["thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(resultProblems(directViaReadDetail), [])
+  assert.equal(directViaReadDetail.source, "direct")
+  assert.equal(directViaReadDetail.scope, undefined)
+  assert.equal(decodeBoundCursor(bindingOf("direct.thread", "work", undefined), directViaReadDetail.cursor).ok, true)
   assert.deepEqual(
-    thread.events.map((event) => event.external_id),
-    ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200"],
+    directViaReadDetail.events.map((event) => [event.source, event.external_id, event.actors[0]!.id, event.actors[0]!.self]),
+    [
+      ["direct", "D0AAKAI001:1795065000.000400", "slack:U0AAKAI001", undefined],
+      ["direct", "D0AAKAI001:1795065120.000500", "slack:U0AAANA001", true],
+    ],
+  )
+
+  // Explicit `source: "direct"` behaves identically.
+  const directExplicit = (await dmTable["thread_read"]!.run({ source: "direct", fields: { thread: dmThread } }, callFor("work"))) as DirectPage
+  assert.equal(directExplicit.source, "direct")
+  assert.equal(directExplicit.events[1]!.actors[0]!.self, true)
+
+  // Scoped `slack.workspace.thread` keeps `source: "workspace"` and still marks own messages with `self: true`.
+  const workspaceThread = (await run("thread_read", {
+    scope: { channels: ["C0AAWORK01", "D0AAKAI001"] },
+    fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
+  })) as DirectPage
+  assert.deepEqual(resultProblems(workspaceThread), [])
+  assert.equal(workspaceThread.source, "workspace")
+  assert.deepEqual(workspaceThread.scope, { channels: ["C0AAWORK01"] })
+  assert.deepEqual(
+    workspaceThread.events.map((event) => [event.source, event.external_id, event.actors[0]!.self]),
+    [
+      ["workspace", "C0AAWORK01:1794996900.000100", true],
+      ["workspace", "C0AAWORK01:1794997860.000200", undefined],
+    ],
+  )
+
+  // Unknown source is refused, and oversized direct threads name `slack.direct` in TOO_LARGE.
+  await assert.rejects(() => dmTable["thread_read"]!.run({ source: "mentions", fields: { thread: dmThread } }, callFor("work")), /SOURCE_UNKNOWN:/)
+  const hugeProvider = withProvider({
+    readThread: async () => ({
+      messages: Array.from({ length: 24 }, (_, index) => ({
+        ts: `179506${String(5000 + index).padStart(4, "0")}.000100`,
+        user: "U0AAKAI001",
+        text: "a".repeat(4096),
+      })),
+    }),
+  })
+  await assert.rejects(
+    () => handlersWith(hugeProvider)["thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work")),
+    /TOO_LARGE:.*slack\.direct/,
   )
 })

@@ -365,6 +365,48 @@ test("callTool keeps a host permission refusal as PERMISSION_DENIED", async () =
   await assert.rejects(() => callTool(host as never, "work", "slack-work", "slack_read_channel", {}, callFor("work")), /PERMISSION_DENIED:/)
 })
 
+test("search forwards sort_dir and after to assistant.search.context and reports page_limit_reached", async () => {
+  let seen: { url: string; body: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body) }
+    return {
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({
+        ok: true,
+        results: { messages: [{ channel_id: "C0AAWORK01", message_ts: "1795081200.000100", author_user_id: "U0AAANA001", content: "hello" }] },
+        response_metadata: { next_cursor: "" },
+        page_limit_reached: true,
+      }),
+    }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const page = await withFetch(stub, () =>
+    provider.search("work", {
+      query: "from:me",
+      channel_types: "public_channel,private_channel,mpim,im",
+      content_types: "messages",
+      sort: "timestamp",
+      sort_dir: "asc",
+      after: "1795080000",
+      limit: "20",
+    }),
+  )
+  assert.equal(seen?.url, "https://slack.com/api/assistant.search.context")
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), {
+    query: "from:me",
+    channel_types: "public_channel,private_channel,mpim,im",
+    content_types: "messages",
+    sort: "timestamp",
+    sort_dir: "asc",
+    after: "1795080000",
+    limit: "20",
+  })
+  assert.equal(page.messages.length, 1)
+  assert.equal(page.next, undefined)
+  assert.equal(page.pageLimitReached, true)
+})
+
 test("a provider failure is the contract's failure", () => {
   assert.throws(() => {
     throw failure("TOO_LARGE", "a page over the limit", "Read less.")
