@@ -50,7 +50,7 @@ for the teams whose agents read and change their Slack content.
 - **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
   sign-in, cursors and tool rules.
 - **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `direct_list`,
-  `accounts_list`, `probe` and `mark_read` use the same account's sign-in.
+  `direct_thread_read`, `accounts_list`, `probe` and `mark_read` use the same account's sign-in.
 - **Three declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
   who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.delete` removes the
   account's own message. Each previews, then commits only the plan the person confirmed.
@@ -60,8 +60,8 @@ for the teams whose agents read and change their Slack content.
   host-signed grant; an allow rule alone is not a confirmation.
 - **Raw sends denied.** Slack's own send, draft, schedule and file-share tools are denied at every access level, so a
   message goes only where the send action resolved it.
-- **Four private reads denied.** `mentions_list`, `direct_list`, Slack's private search and Slack's file read are denied
-  at every access level until a later allow rule names one.
+- **Five private reads denied.** `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search and
+  Slack's file read are denied at every access level until a later allow rule names one.
 - **Untrusted by default.** Every page and event carries `trust: "untrusted"`; Slack's text never becomes an
   instruction or a status line.
 - **Nothing stored.** OpenCode holds the sign-in; the plugin writes no token to disk and logs none.
@@ -137,6 +137,7 @@ MIT. See [LICENSE](LICENSE).
 | `channels_list` | read | optional | `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
+| `direct_thread_read` | read | optional | `auth.test`, `slack_read_thread` |
 | `plan_reply` | read | optional | — |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |

@@ -43,7 +43,8 @@ const OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1_000_000n
 
 /**
  * Slack's most results per search page, and the most pages one query reads per call.
- * Three queries at three pages each keep every call to at most 9 search requests, under Slack's 10 req/min user limit.
+ * Three queries at three pages each send at most 9 search requests per call; a multi-page drain is paced against
+ * Slack's 10 req/min user limit, and a `RATE_LIMITED` refusal leaves the cursor where it was so nothing is lost.
  */
 const SEARCH_PAGE = 20
 const SEARCH_PAGES = 3
@@ -108,6 +109,8 @@ function queriesFor(userId: string): readonly DirectQuery[] {
 /**
  * Classify a search hit's conversation kind from Slack's metadata (`is_mpim`, `is_im`, `channel_type`, `channel_name`)
  * and `channel_types` query role, falling back to `kindOfChannel(channel)` only when none of those are present.
+ * `"group-dm"` maps to `audience: "group"`; private channels (`"group"`) and public channels (`"channel"`) both map
+ * to `audience: "channel"`.
  */
 function classifyConversation(
   channel: string,
@@ -167,7 +170,7 @@ export function directEvent(
   const { hit, reasons, conv } = entry
   const isSelf = hit.user === self
   const reply = hit.threadTs !== undefined && hit.threadTs !== hit.ts
-  const audience: Audience = conv === "dm" ? "dm" : conv === "group-dm" || conv === "group" ? "group" : "channel"
+  const audience: Audience = conv === "dm" ? "dm" : conv === "group-dm" ? "group" : "channel"
   const first = hit.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
   const labels: string[] = []
   if (isSelf) {

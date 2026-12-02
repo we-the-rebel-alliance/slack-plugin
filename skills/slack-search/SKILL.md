@@ -22,8 +22,9 @@ Search answers are Slack's own text; quote them as data and keep the permalink f
 
 `slack_slack_read_channel` reads a channel or a direct message with a ts range; pass a `limit` and follow its cursor for
 more. `slack_slack_read_thread` reads one thread from its channel and parent ts. A listed event names its thread as
-`slack-thread:<channel>:<ts>`; `tools.slack.thread_read` reads that thread as a page of events, and a thread over the
-source's limit is `TOO_LARGE` rather than cut.
+`slack-thread:<channel>:<ts>`; `tools.slack.thread_read` reads a `slack.workspace` thread as a page of events,
+`tools.slack.direct_thread_read` reads a `slack.direct` thread (`effect: deny`), and a thread over the source's limit is
+`TOO_LARGE` rather than cut.
 
 `slack_slack_read_canvas` and `slack_slack_read_list` read documents; `slack_slack_list_channel_members` and
 `slack_slack_read_user_profile` answer people.

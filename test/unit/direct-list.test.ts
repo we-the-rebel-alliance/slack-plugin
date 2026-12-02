@@ -12,6 +12,7 @@ import { manifest } from "../../src/manifest.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { callFor, fakeTable, handlersWith } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
+import { registered } from "../support/register.ts"
 
 const SINCE = "2026-11-17T00:00:00Z"
 /** A token-shaped fake, assembled at runtime so no file in the repository carries a credential-shaped literal. */
@@ -38,13 +39,20 @@ function withProvider(change: Partial<SlackProvider>): SlackProvider {
   return { ...createFakeProvider(), ...change }
 }
 
-test("the manifest declares direct_list and slack.direct with private-read deny, bus signal and thread detail", () => {
+test("the manifest declares direct_list, direct_thread_read and slack.direct with private-read deny, bus signal and thread detail", () => {
   const method = manifest.methods["direct_list"]
   assert.ok(method !== undefined, "direct_list is declared")
   assert.equal(method.class, "read")
   assert.equal(method.accounts, "optional")
   assert.equal(method.effect, "deny")
   assert.deepEqual(method.operations, ["auth.test", "assistant.search.context"])
+
+  const detailMethod = manifest.methods["direct_thread_read"]
+  assert.ok(detailMethod !== undefined, "direct_thread_read is declared")
+  assert.equal(detailMethod.class, "read")
+  assert.equal(detailMethod.accounts, "optional")
+  assert.equal(detailMethod.effect, "deny")
+  assert.deepEqual(detailMethod.operations, ["auth.test", "slack_read_thread"])
 
   const source = manifest.sources.find((entry) => entry.id === "slack.direct")
   assert.ok(source !== undefined, "slack.direct is declared")
@@ -61,14 +69,20 @@ test("the manifest declares direct_list and slack.direct with private-read deny,
   assert.deepEqual(source.cost, { class: "free" })
   assert.equal(source.maxBytes, 65536)
   assert.deepEqual(source.urlHosts, ["*.slack.com"])
-  assert.deepEqual(source.details, [{ id: "slack.direct.thread", method: "thread_read", from: ["thread"] }])
+  assert.deepEqual(source.details, [{ id: "slack.direct.thread", method: "direct_thread_read", from: ["thread"] }])
 
   for (const level of ACCESS_LEVELS) {
     const rules = rulesFor(manifest, level, ["work", "personal"])
     assert.equal(evaluate(rules, "slack.direct_list", "*"), "deny", `direct_list is denied at ${level}`)
+    assert.equal(evaluate(rules, "slack.direct_thread_read", "*"), "deny", `direct_thread_read is denied at ${level}`)
   }
-  const allowed = [...rulesFor(manifest, "all", ["work"]), { action: "slack.direct_list", resource: "*", effect: "allow" as const }]
+  const allowed = [
+    ...rulesFor(manifest, "all", ["work"]),
+    { action: "slack.direct_list", resource: "*", effect: "allow" as const },
+    { action: "slack.direct_thread_read", resource: "*", effect: "allow" as const },
+  ]
   assert.equal(evaluate(allowed, "slack.direct_list", "*"), "allow")
+  assert.equal(evaluate(allowed, "slack.direct_thread_read", "*"), "allow")
 })
 
 test("direct_list combines 1:1 DMs, group DMs, mentions and own replies oldest first with self: true", async () => {
@@ -509,7 +523,7 @@ test("direct_list continues draining when Slack stops paging early with page_lim
   )
 })
 
-test("direct_list classifies C-prefixed group DMs by is_mpim, channel_type and channel_types rather than id prefix", async () => {
+test("direct_list classifies C-prefixed group DMs as audience group and private channels as audience channel", async () => {
   const provider = withProvider({
     search: async (_alias, input) => {
       if (input["query"] === "to:me") {
@@ -552,6 +566,21 @@ test("direct_list classifies C-prefixed group DMs by is_mpim, channel_type and c
               author_name: "Kai Mensah",
               content: "Mention inside a C-prefixed private channel.",
             },
+            {
+              channel_id: "C0AAPRV007",
+              channel_type: "group",
+              message_ts: "1795081232.000100",
+              author_user_id: "U0AAKAI001",
+              author_name: "Kai Mensah",
+              content: "Mention inside a group-typed private channel.",
+            },
+            {
+              channel_id: "G0AAPRV008",
+              message_ts: "1795081234.000100",
+              author_user_id: "U0AAKAI001",
+              author_name: "Kai Mensah",
+              content: "Mention inside a legacy G-prefixed private channel.",
+            },
           ],
         }
       }
@@ -590,52 +619,38 @@ test("direct_list classifies C-prefixed group DMs by is_mpim, channel_type and c
       ["C0AAGRP003:1795081200.000100", ["direct", "group-dm", "channel:C0AAGRP003"], "group", undefined],
       ["C0AAGRP004:1795081210.000100", ["direct", "group-dm", "channel:C0AAGRP004"], "group", undefined],
       ["C0AAGRP005:1795081220.000100", ["direct", "mention", "group-dm", "channel:C0AAGRP005"], "group", undefined],
-      ["C0AAPRV006:1795081230.000100", ["mention", "group", "channel:C0AAPRV006"], "group", undefined],
+      ["C0AAPRV006:1795081230.000100", ["mention", "group", "channel:C0AAPRV006"], "channel", undefined],
+      ["C0AAPRV007:1795081232.000100", ["mention", "group", "channel:C0AAPRV007"], "channel", undefined],
+      ["G0AAPRV008:1795081234.000100", ["mention", "group", "channel:G0AAPRV008"], "channel", undefined],
       ["C0AAGRP003:1795081240.000100", ["self", "group-dm", "channel:C0AAGRP003"], "group", true],
       ["C0AAGRP003:1795081250.000100", ["self-reply", "group-dm", "channel:C0AAGRP003", "thread-reply"], "group", true],
     ],
   )
 })
 
-test("probe accepts source direct and thread_read marks self and binds source direct on a DM thread", async () => {
+test("probe accepts source direct, thread_read stays workspace for unscoped grants, and direct_thread_read binds direct", async () => {
   const probed = (await run("probe", { source: "direct" })) as { source: string; account: string; owner: { id: string } }
   assert.equal(probed.source, "direct")
   assert.equal(probed.account, "work")
   assert.equal(probed.owner.id, "slack:U0AAANA001")
 
-  const dmThread = "slack-thread:D0AAKAI001:1795065000.000400"
-  const dmProvider = withProvider({
-    readThread: async (_alias, input) => {
-      assert.equal(input.channel_id, "D0AAKAI001")
-      assert.equal(input.message_ts, "1795065000.000400")
-      return {
-        messages: [
-          { ts: "1795065000.000400", user: "U0AAKAI001", name: "Kai Mensah", text: "No open incidents. Ping me if the queue backs up.", replies: 1 },
-          { ts: "1795065120.000500", user: "U0AAANA001", name: "Ana Silva", text: "Thanks Kai, all clear on my side.", threadTs: "1795065000.000400" },
-        ],
-      }
-    },
-  })
-  const dmTable = handlersWith(dmProvider)
-
-  // `readDetail` calls `thread_read` with `scope: {}` for unscoped `slack.direct.thread`.
-  const directViaReadDetail = (await dmTable["thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work"))) as DirectPage
-  assert.deepEqual(resultProblems(directViaReadDetail), [])
-  assert.equal(directViaReadDetail.source, "direct")
-  assert.equal(directViaReadDetail.scope, undefined)
-  assert.equal(decodeBoundCursor(bindingOf("direct.thread", "work", undefined), directViaReadDetail.cursor).ok, true)
+  // An unscoped `slack.workspace` grant passes `scope: {}` to `thread_read` via `readDetail`:
+  // it must stay `source: "workspace"` with a `workspace.thread` cursor and mark own messages `self: true`.
+  const unscopedWorkspaceThread = (await run("thread_read", {
+    scope: {},
+    fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
+  })) as DirectPage
+  assert.deepEqual(resultProblems(unscopedWorkspaceThread), [])
+  assert.equal(unscopedWorkspaceThread.source, "workspace")
+  assert.deepEqual(unscopedWorkspaceThread.scope, { channels: ["C0AAWORK01"] })
+  assert.equal(decodeBoundCursor(bindingOf("workspace.thread", "work", { channels: ["C0AAWORK01"] }), unscopedWorkspaceThread.cursor).ok, true)
   assert.deepEqual(
-    directViaReadDetail.events.map((event) => [event.source, event.external_id, event.actors[0]!.id, event.actors[0]!.self]),
+    unscopedWorkspaceThread.events.map((event) => [event.source, event.external_id, event.actors[0]!.self]),
     [
-      ["direct", "D0AAKAI001:1795065000.000400", "slack:U0AAKAI001", undefined],
-      ["direct", "D0AAKAI001:1795065120.000500", "slack:U0AAANA001", true],
+      ["workspace", "C0AAWORK01:1794996900.000100", true],
+      ["workspace", "C0AAWORK01:1794997860.000200", undefined],
     ],
   )
-
-  // Explicit `source: "direct"` behaves identically.
-  const directExplicit = (await dmTable["thread_read"]!.run({ source: "direct", fields: { thread: dmThread } }, callFor("work"))) as DirectPage
-  assert.equal(directExplicit.source, "direct")
-  assert.equal(directExplicit.events[1]!.actors[0]!.self, true)
 
   // Scoped `slack.workspace.thread` keeps `source: "workspace"` and still marks own messages with `self: true`.
   const workspaceThread = (await run("thread_read", {
@@ -653,8 +668,45 @@ test("probe accepts source direct and thread_read marks self and binds source di
     ],
   )
 
-  // Unknown source is refused, and oversized direct threads name `slack.direct` in TOO_LARGE.
-  await assert.rejects(() => dmTable["thread_read"]!.run({ source: "mentions", fields: { thread: dmThread } }, callFor("work")), /SOURCE_UNKNOWN:/)
+  const dmThread = "slack-thread:D0AAKAI001:1795065000.000400"
+  const baseFake = createFakeProvider()
+  const dmProvider = withProvider({
+    readThread: async (alias, input, call) => {
+      if (input.channel_id !== "D0AAKAI001") return baseFake.readThread(alias, input, call)
+      assert.equal(input.message_ts, "1795065000.000400")
+      return {
+        messages: [
+          { ts: "1795065000.000400", user: "U0AAKAI001", name: "Kai Mensah", text: "No open incidents. Ping me if the queue backs up.", replies: 1 },
+          { ts: "1795065120.000500", user: "U0AAANA001", name: "Ana Silva", text: "Thanks Kai, all clear on my side.", threadTs: "1795065000.000400" },
+        ],
+      }
+    },
+  })
+  const dmTable = handlersWith(dmProvider)
+
+  // `readDetail` calls `direct_thread_read` with `scope: {}` for unscoped `slack.direct.thread`.
+  const directViaReadDetail = (await dmTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(resultProblems(directViaReadDetail), [])
+  assert.equal(directViaReadDetail.source, "direct")
+  assert.equal(directViaReadDetail.scope, undefined)
+  assert.equal(decodeBoundCursor(bindingOf("direct.thread", "work", undefined), directViaReadDetail.cursor).ok, true)
+  assert.deepEqual(
+    directViaReadDetail.events.map((event) => [event.source, event.external_id, event.actors[0]!.id, event.actors[0]!.self]),
+    [
+      ["direct", "D0AAKAI001:1795065000.000400", "slack:U0AAKAI001", undefined],
+      ["direct", "D0AAKAI001:1795065120.000500", "slack:U0AAANA001", true],
+    ],
+  )
+
+  // Omitting `scope` on `direct_thread_read` behaves identically.
+  const directWithoutScope = (await dmTable["direct_thread_read"]!.run({ fields: { thread: dmThread } }, callFor("work"))) as DirectPage
+  assert.equal(directWithoutScope.source, "direct")
+  assert.equal(directWithoutScope.scope, undefined)
+  assert.equal(directWithoutScope.events[1]!.actors[0]!.self, true)
+
+  // `direct_thread_read` refuses a non-empty scope and malformed keys, and names `slack.direct` in TOO_LARGE.
+  await assert.rejects(() => dmTable["direct_thread_read"]!.run({ scope: { channels: ["D0AAKAI001"] }, fields: { thread: dmThread } }, callFor("work")), /INPUT_INVALID:/)
+  await assert.rejects(() => dmTable["direct_thread_read"]!.run({ fields: { thread: "not-a-thread" } }, callFor("work")), /INPUT_INVALID:/)
   const hugeProvider = withProvider({
     readThread: async () => ({
       messages: Array.from({ length: 24 }, (_, index) => ({
@@ -665,7 +717,36 @@ test("probe accepts source direct and thread_read marks self and binds source di
     }),
   })
   await assert.rejects(
-    () => handlersWith(hugeProvider)["thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work")),
+    () => handlersWith(hugeProvider)["direct_thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work")),
     /TOO_LARGE:.*slack\.direct/,
   )
+
+  // Through the real register (with JSON Schema checks and account resolution), `scope: {}` keeps `thread_read` on
+  // `workspace` and `direct_thread_read` on `direct`, while a non-empty scope is rejected by `direct_thread_read`'s schema.
+  const plugin = await registered(dmProvider)
+  try {
+    const workspaceViaRegister = (await plugin.call("thread_read", {
+      account: "work",
+      scope: {},
+      fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
+    })) as DirectPage
+    assert.equal(workspaceViaRegister.source, "workspace")
+    assert.deepEqual(workspaceViaRegister.scope, { channels: ["C0AAWORK01"] })
+
+    const directViaRegister = (await plugin.call("direct_thread_read", {
+      account: "work",
+      scope: {},
+      fields: { thread: dmThread },
+    })) as DirectPage
+    assert.equal(directViaRegister.source, "direct")
+    assert.equal(directViaRegister.scope, undefined)
+    assert.equal(directViaRegister.events[1]!.actors[0]!.self, true)
+
+    await assert.rejects(
+      () => plugin.call("direct_thread_read", { account: "work", scope: { channels: ["D0AAKAI001"] }, fields: { thread: dmThread } }),
+      /INPUT_INVALID:/,
+    )
+  } finally {
+    await plugin.dispose()
+  }
 })

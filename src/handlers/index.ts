@@ -21,7 +21,7 @@ import { probeHandler } from "./probe.ts"
 import { planReplyHandler, replyHandler } from "./reply.ts"
 import { planSendHandler, sendHandler } from "./send.ts"
 import { statusHandler } from "./status.ts"
-import { threadReadHandler } from "./thread-read.ts"
+import { directThreadReadHandler, threadReadHandler } from "./thread-read.ts"
 
 /** What every handler knows: the manifest, the aliases, the options, the provider and what setup could not do. */
 export interface HandlerContext {
@@ -50,6 +50,7 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     channels_list: channelsListHandler(context),
     mentions_list: mentionsListHandler(context),
     direct_list: directListHandler(context),
+    direct_thread_read: directThreadReadHandler(context),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),

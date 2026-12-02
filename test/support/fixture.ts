@@ -179,7 +179,7 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         ],
         probe: { input: { source: "direct", account: "work" }, answer: await run("probe", { source: "direct" }) },
         details: [
-          { id: "slack.direct.thread", event: { thread: WORK_THREAD }, answer: await run("thread_read", { scope: {}, fields: { thread: WORK_THREAD } }) },
+          { id: "slack.direct.thread", event: { thread: WORK_THREAD }, answer: await run("direct_thread_read", { scope: {}, fields: { thread: WORK_THREAD } }) },
         ],
       },
     },

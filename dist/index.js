@@ -21557,7 +21557,7 @@ function directEvent(account, self, entry, host2) {
   const { hit, reasons, conv } = entry;
   const isSelf = hit.user === self;
   const reply = hit.threadTs !== void 0 && hit.threadTs !== hit.ts;
-  const audience = conv === "dm" ? "dm" : conv === "group-dm" || conv === "group" ? "group" : "channel";
+  const audience = conv === "dm" ? "dm" : conv === "group-dm" ? "group" : "channel";
   const first = hit.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
   const labels = [];
   if (isSelf) {
@@ -22077,79 +22077,103 @@ function sendHandler(context) {
 // src/handlers/thread-read.ts
 var THREAD_PAGES = 3;
 var THREAD_PAGE_SIZE = 100;
-var INPUT8 = {
+var THREAD_FIELD = {
+  type: "object",
+  properties: { thread: { type: "string", description: "The listed event's own thread field" } },
+  required: ["thread"],
+  additionalProperties: false
+};
+var WORKSPACE_INPUT = {
   type: "object",
   properties: {
-    source: { type: "string", description: "The source the detail is read for: workspace or direct" },
     scope: {
       type: "object",
       properties: { channels: { type: "array", items: { type: "string" } } },
       additionalProperties: false
     },
-    fields: {
-      type: "object",
-      properties: { thread: { type: "string", description: "The listed event's own thread field" } },
-      required: ["thread"],
-      additionalProperties: false
-    }
+    fields: THREAD_FIELD
   },
   required: ["fields"],
   additionalProperties: false
 };
+var DIRECT_INPUT = {
+  type: "object",
+  properties: {
+    scope: {
+      type: "object",
+      properties: {},
+      additionalProperties: false
+    },
+    fields: THREAD_FIELD
+  },
+  required: ["fields"],
+  additionalProperties: false
+};
+async function readThreadDetail(context, methodName2, sourceName, input, call) {
+  const fields = typeof input["fields"] === "object" && input["fields"] !== null ? input["fields"] : {};
+  const thread2 = threadOf(fields["thread"]);
+  if (thread2 === void 0) {
+    throw failure3("INPUT_INVALID", `${methodName2}'s fields.thread is not a thread key this source wrote`, "Pass the listed event's own thread field, such as slack-thread:C0123ABCD45:1700000000.000100.");
+  }
+  if (sourceName === WORKSPACE_SOURCE) {
+    const scope2 = typeof input["scope"] === "object" && input["scope"] !== null ? canonicalScopeOf(input["scope"]) : void 0;
+    const confirmed = scopeChannels(scope2);
+    if (confirmed !== void 0 && confirmed.length > 0 && !confirmed.includes(thread2.channel)) {
+      throw failure3("PERMISSION_DENIED", `the thread is in ${thread2.channel}, which the grant's scope does not confirm`, "Confirm that channel for this source, or read only threads of the confirmed channels.");
+    }
+  } else if (input["scope"] !== void 0) {
+    const rawScope = input["scope"];
+    if (typeof rawScope !== "object" || rawScope === null || Array.isArray(rawScope) || Object.keys(rawScope).length > 0) {
+      throw failure3("INPUT_INVALID", "direct_thread_read takes no scope", "Omit scope or pass an empty object.");
+    }
+  }
+  const identity = await context.provider.identity(call.account, call.signal);
+  const found = /* @__PURE__ */ new Map();
+  let next;
+  let more = false;
+  for (let page2 = 0; page2 < THREAD_PAGES; page2++) {
+    const answer = await context.provider.readThread(call.account, { channel_id: thread2.channel, message_ts: thread2.ts, limit: THREAD_PAGE_SIZE, ...next === void 0 ? {} : { cursor: next } }, call);
+    for (const message2 of answer.messages) found.set(message2.ts, { ...message2, threadTs: message2.threadTs ?? thread2.ts });
+    next = answer.next;
+    more = next !== void 0;
+    if (!more) break;
+  }
+  const events2 = [...found.values()].sort((a, b) => micros(a.ts) < micros(b.ts) ? -1 : 1).map((message2) => messageEvent(sourceName, call.account, thread2.channel, message2, identity.host, identity.userId));
+  const screened = screenEvents(events2);
+  const refused = screened.refused;
+  const threadScope = sourceName === WORKSPACE_SOURCE ? { channels: [thread2.channel] } : void 0;
+  const cursor = encodeBoundCursor(bindingOf(`${sourceName}.thread`, call.account, threadScope), { t: thread2.ts });
+  const extras = {
+    plugin: PLUGIN_PACKAGE,
+    asOf: context.provider.asOf(),
+    ...threadScope === void 0 ? {} : { scope: threadScope },
+    ...refused.length === 0 ? {} : { refused }
+  };
+  const page = eventsListResult({ source: sourceName, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, screened.events, cursor, more, extras);
+  const sourceId = `slack.${sourceName}`;
+  const source2 = findSource(context.manifest, sourceId);
+  const maxBytes = source2 === void 0 ? 65536 : maxBytesOf(source2);
+  const bytes = Buffer.byteLength(JSON.stringify(page), "utf8");
+  if (bytes > maxBytes) {
+    const listMethod = sourceName === DIRECT_SOURCE ? "direct_list" : "events_list";
+    throw failure3("TOO_LARGE", `the thread's detail page is ${bytes} bytes, over the ${maxBytes}-byte limit of ${sourceId}`, `Read the messages with ${listMethod}, or read the thread in a client that takes a larger thread.`);
+  }
+  return page;
+}
 function threadReadHandler(context) {
   return {
-    description: "Read the Slack thread a listed event belongs to, from the event's own thread field, as a page of messages oldest first.",
-    input: INPUT8,
+    description: "Read the Slack thread a listed workspace event belongs to, from the event's own thread field, as a page of messages oldest first.",
+    input: WORKSPACE_INPUT,
     output: PAGE_SCHEMA,
-    async run(input, call) {
-      const fields = typeof input["fields"] === "object" && input["fields"] !== null ? input["fields"] : {};
-      const thread2 = threadOf(fields["thread"]);
-      if (thread2 === void 0) {
-        throw failure3("INPUT_INVALID", "thread_read's fields.thread is not a thread key this source wrote", "Pass the listed event's own thread field, such as slack-thread:C0123ABCD45:1700000000.000100.");
-      }
-      const requestedSource = input["source"];
-      if (requestedSource !== void 0 && requestedSource !== WORKSPACE_SOURCE && requestedSource !== DIRECT_SOURCE) {
-        throw failure3("SOURCE_UNKNOWN", `thread_read reads threads only for "${WORKSPACE_SOURCE}" or "${DIRECT_SOURCE}"`, `Leave source out, or pass "${WORKSPACE_SOURCE}" or "${DIRECT_SOURCE}".`);
-      }
-      const scope2 = typeof input["scope"] === "object" && input["scope"] !== null ? canonicalScopeOf(input["scope"]) : void 0;
-      const confirmed = scopeChannels(scope2);
-      if (confirmed !== void 0 && confirmed.length > 0 && !confirmed.includes(thread2.channel)) {
-        throw failure3("PERMISSION_DENIED", `the thread is in ${thread2.channel}, which the grant's scope does not confirm`, "Confirm that channel for this source, or read only threads of the confirmed channels.");
-      }
-      const sourceName = requestedSource !== void 0 ? requestedSource : confirmed !== void 0 && confirmed.length > 0 ? WORKSPACE_SOURCE : scope2 !== void 0 && Object.keys(scope2).length === 0 ? DIRECT_SOURCE : context.options.channels.includes(thread2.channel) ? WORKSPACE_SOURCE : DIRECT_SOURCE;
-      const identity = await context.provider.identity(call.account, call.signal);
-      const found = /* @__PURE__ */ new Map();
-      let next;
-      let more = false;
-      for (let page2 = 0; page2 < THREAD_PAGES; page2++) {
-        const answer = await context.provider.readThread(call.account, { channel_id: thread2.channel, message_ts: thread2.ts, limit: THREAD_PAGE_SIZE, ...next === void 0 ? {} : { cursor: next } }, call);
-        for (const message2 of answer.messages) found.set(message2.ts, { ...message2, threadTs: message2.threadTs ?? thread2.ts });
-        next = answer.next;
-        more = next !== void 0;
-        if (!more) break;
-      }
-      const events2 = [...found.values()].sort((a, b) => micros(a.ts) < micros(b.ts) ? -1 : 1).map((message2) => messageEvent(sourceName, call.account, thread2.channel, message2, identity.host, identity.userId));
-      const screened = screenEvents(events2);
-      const refused = screened.refused;
-      const threadScope = sourceName === WORKSPACE_SOURCE ? { channels: [thread2.channel] } : void 0;
-      const cursor = encodeBoundCursor(bindingOf(`${sourceName}.thread`, call.account, threadScope), { t: thread2.ts });
-      const extras = {
-        plugin: PLUGIN_PACKAGE,
-        asOf: context.provider.asOf(),
-        ...threadScope === void 0 ? {} : { scope: threadScope },
-        ...refused.length === 0 ? {} : { refused }
-      };
-      const page = eventsListResult({ source: sourceName, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, screened.events, cursor, more, extras);
-      const sourceId = `slack.${sourceName}`;
-      const source2 = findSource(context.manifest, sourceId);
-      const maxBytes = source2 === void 0 ? 65536 : maxBytesOf(source2);
-      const bytes = Buffer.byteLength(JSON.stringify(page), "utf8");
-      if (bytes > maxBytes) {
-        const listMethod = sourceName === DIRECT_SOURCE ? "direct_list" : "events_list";
-        throw failure3("TOO_LARGE", `the thread's detail page is ${bytes} bytes, over the ${maxBytes}-byte limit of ${sourceId}`, `Read the messages with ${listMethod}, or read the thread in a client that takes a larger thread.`);
-      }
-      return page;
-    }
+    run: (input, call) => readThreadDetail(context, "thread_read", WORKSPACE_SOURCE, input, call)
+  };
+}
+function directThreadReadHandler(context) {
+  return {
+    description: "Read the Slack thread a listed direct event belongs to, from the event's own thread field, as a page of messages oldest first, marking own replies with self: true.",
+    input: DIRECT_INPUT,
+    output: PAGE_SCHEMA,
+    run: (input, call) => readThreadDetail(context, "direct_thread_read", DIRECT_SOURCE, input, call)
   };
 }
 
@@ -22164,6 +22188,7 @@ function createHandlers(context) {
     channels_list: channelsListHandler(context),
     mentions_list: mentionsListHandler(context),
     direct_list: directListHandler(context),
+    direct_thread_read: directThreadReadHandler(context),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),

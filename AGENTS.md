@@ -93,8 +93,8 @@ skills/slack-search/    the search and read workflow
   `ctx.rpc.register` or build a second bus.
 - **Reuse the output schemas.** `STATUS_SCHEMA` from `accounts`; `PAGE_SCHEMA`, `PROBE_SCHEMA`,
   `LIST_OPTIONS_SCHEMA` and `EVENTS_LIST_INPUT_SCHEMA` from `events`. Copying those shapes into the plugin is drift.
-- **A detail page is whole or refused.** `thread_read` answers `TOO_LARGE` over the source's `maxBytes`; it never cuts
-  the thread and says `more: false`.
+- **A detail page is whole or refused.** `thread_read` and `direct_thread_read` answer `TOO_LARGE` over the source's
+  `maxBytes`; they never cut the thread and say `more: false`.
 
 ## Adding a capability
 

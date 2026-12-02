@@ -13,8 +13,8 @@ await tools.slack_slack_read_channel({ channel_id: "C0123ABCD45", limit: 20 })
 
 The alias is in the server name: `slack_slack_read_channel` for `default`, and
 `slack-work_slack_read_channel` for `work`. A listed event names its thread as `slack-thread:<channel>:<ts>`;
-`tools.slack.thread_read` reads that thread as a page of events, and a thread over the source's limit is `TOO_LARGE`
-rather than cut.
+`tools.slack.thread_read` reads a `slack.workspace` thread as a page of events, `tools.slack.direct_thread_read` reads a
+`slack.direct` thread (carrying `effect: deny`), and a thread over the source's limit is `TOO_LARGE` rather than cut.
 
 ## Read the workspace feed
 
@@ -52,9 +52,9 @@ Use Slack's own search tools: `slack_slack_search_public`, `slack_slack_search_c
 
 ## Where the account goes
 
-`events_list`, `thread_read`, `mentions_list`, `direct_list`, `channels_list`, `probe`, `mark_read` and `channel_invite`
-take `account` when more than one alias is configured. `status` takes none. The pass-through MCP tools take none either:
-the alias is in the server name.
+`events_list`, `thread_read`, `mentions_list`, `direct_list`, `direct_thread_read`, `channels_list`, `probe`,
+`mark_read` and `channel_invite` take `account` when more than one alias is configured. `status` takes none. The
+pass-through MCP tools take none either: the alias is in the server name.
 
 ## Next
 

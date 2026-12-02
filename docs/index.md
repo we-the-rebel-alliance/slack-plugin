@@ -22,7 +22,7 @@ these need.
 flowchart LR
   Agent["OpenCode agent"] --> Plugin["Slack plugin"]
   Plugin -->|"27 MCP tools"| MCP["Slack's MCP server"]
-  Plugin -->|"events_list, thread_read, mentions_list, direct_list, probe, the actions, channel_invite, mark_read"| API["Slack Web API"]
+  Plugin -->|"events_list, thread_read, mentions_list, direct_list, direct_thread_read, probe, the actions, channel_invite, mark_read"| API["Slack Web API"]
   MCP --> Slack["Your workspaces"]
   API --> Slack
 ```

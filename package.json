@@ -231,6 +231,15 @@
           "assistant.search.context"
         ]
       },
+      "direct_thread_read": {
+        "class": "read",
+        "accounts": "optional",
+        "effect": "deny",
+        "operations": [
+          "auth.test",
+          "slack_read_thread"
+        ]
+      },
       "plan_reply": {
         "class": "read",
         "accounts": "optional",
@@ -530,7 +539,7 @@
         "details": [
           {
             "id": "slack.direct.thread",
-            "method": "thread_read",
+            "method": "direct_thread_read",
             "from": [
               "thread"
             ]
