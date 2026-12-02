@@ -23,6 +23,13 @@
         "other": "personal",
         "code": "CURSOR_INVALID",
         "refuses": "CURSOR_INVALID: the cursor was not issued by events_list for this Slack account, source and scope. Next step: Read again without a cursor, with since, to start again."
+      },
+      {
+        "method": "direct_list",
+        "account": "work",
+        "other": "personal",
+        "code": "CURSOR_INVALID",
+        "refuses": "CURSOR_INVALID: the cursor was not issued by direct_list for this Slack account. Next step: Read again without a cursor, with since, to start again."
       }
     ]
   },
@@ -337,7 +344,8 @@
                   {
                     "role": "from",
                     "id": "slack:U0AAANA001",
-                    "name": "<redacted:personal>"
+                    "name": "<redacted:personal>",
+                    "self": true
                   }
                 ],
                 "title": "The queue migration is on for Thursday. The runbook is in the shared space.",
@@ -348,7 +356,7 @@
                   "channel:C0AAWORK01",
                   "thread-parent"
                 ],
-                "hash": "sha256:e0761c12ec37508df566fa03bad190fe33eb67bf2deb81595eddb3ebc4ab95b2"
+                "hash": "sha256:e49c1d679deef5ac5bffb8733a02dfd39fd337597885a3860de2e52e0407d021"
               },
               {
                 "source": "workspace",
@@ -563,6 +571,396 @@
           "trust": "untrusted"
         }
       }
+    },
+    "slack.direct": {
+      "cases": [
+        {
+          "name": "<redacted:personal>",
+          "input": {
+            "source": "direct",
+            "since": "2026-11-17T00:00:00Z"
+          },
+          "expect": "page",
+          "answer": {
+            "source": "direct",
+            "account": "work",
+            "owner": {
+              "id": "slack:U0AAANA001",
+              "label": "<redacted:personal>"
+            },
+            "events": [
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "D0AAKAI001:1795065000.000400",
+                "kind": "message",
+                "occurred_at": "2026-11-19T05:10:00.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AAKAI001",
+                    "name": "<redacted:personal>"
+                  }
+                ],
+                "title": "No open incidents. Ping me if the queue backs up.",
+                "text": "No open incidents. Ping me if the queue backs up.",
+                "url": "https://acme.slack.com/archives/D0AAKAI001/p1795065000000400",
+                "labels": [
+                  "direct",
+                  "dm",
+                  "channel:D0AAKAI001"
+                ],
+                "audience": "dm",
+                "hash": "sha256:956cc73f2e43c2b1cd412d67ec6f2a9c3ce9c0eb5e45d612b42e729b0d228a4c"
+              },
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "C0AAWORK01:1795081200.000500",
+                "kind": "message",
+                "occurred_at": "2026-11-19T09:40:00.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AAKAI001",
+                    "name": "<redacted:personal>"
+                  }
+                ],
+                "title": "Ana, the migration notes need your sign-off before Thursday.",
+                "text": "Ana, the migration notes need your sign-off before Thursday.",
+                "url": "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500",
+                "labels": [
+                  "mention",
+                  "channel",
+                  "channel:C0AAWORK01"
+                ],
+                "audience": "channel",
+                "hash": "sha256:1588ca625455968555e5df5a214e64af88f9dda1b790561a69e5e956725cad5c"
+              },
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "G0AAGRP001:1795081280.000100",
+                "kind": "message",
+                "occurred_at": "2026-11-19T09:41:20.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AALEE001",
+                    "name": "<redacted:personal>"
+                  }
+                ],
+                "title": "Can we confirm the rollout window for Thursday?",
+                "text": "Can we confirm the rollout window for Thursday?",
+                "url": "https://acme.slack.com/archives/G0AAGRP001/p1795081280000100",
+                "labels": [
+                  "direct",
+                  "group-dm",
+                  "channel:G0AAGRP001"
+                ],
+                "audience": "group",
+                "hash": "sha256:2c702c03582d32db6b5e97faecd71ad6cb75083c0b4b208c63dbb4be5ae09c9c"
+              },
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "C0AAWORK01:1795081300.000600",
+                "kind": "message",
+                "occurred_at": "2026-11-19T09:41:40.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AAANA001",
+                    "name": "<redacted:personal>",
+                    "self": true
+                  }
+                ],
+                "title": "Signed off. Thanks for the rehearsal.",
+                "text": "Signed off. Thanks for the rehearsal.",
+                "url": "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600",
+                "labels": [
+                  "self",
+                  "channel",
+                  "channel:C0AAWORK01"
+                ],
+                "audience": "channel",
+                "hash": "sha256:dd21f84baff30b6000843bf5d5358e762e74e7f661a361954c46d307b9b92393"
+              }
+            ],
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJ0IjoiMTc5NTA4MTI1NS4wMDA2MDAiLCJoaSI6IjE3OTUwODEzMDAuMDAwNjAwIn0",
+            "more": false,
+            "trust": "untrusted",
+            "plugin": "@we-the-rebel-alliance/slack-plugin",
+            "asOf": "2026-11-20T09:00:00.000Z"
+          }
+        },
+        {
+          "name": "<redacted:personal>",
+          "input": {
+            "source": "direct",
+            "since": "2026-11-17T00:00:00Z",
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJ0IjoiMTc5NTA4MTI1NS4wMDA2MDAiLCJoaSI6IjE3OTUwODEzMDAuMDAwNjAwIn0"
+          },
+          "expect": "page",
+          "answer": {
+            "source": "direct",
+            "account": "work",
+            "owner": {
+              "id": "slack:U0AAANA001",
+              "label": "<redacted:personal>"
+            },
+            "events": [
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "G0AAGRP001:1795081280.000100",
+                "kind": "message",
+                "occurred_at": "2026-11-19T09:41:20.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AALEE001",
+                    "name": "<redacted:personal>"
+                  }
+                ],
+                "title": "Can we confirm the rollout window for Thursday?",
+                "text": "Can we confirm the rollout window for Thursday?",
+                "url": "https://acme.slack.com/archives/G0AAGRP001/p1795081280000100",
+                "labels": [
+                  "direct",
+                  "group-dm",
+                  "channel:G0AAGRP001"
+                ],
+                "audience": "group",
+                "hash": "sha256:2c702c03582d32db6b5e97faecd71ad6cb75083c0b4b208c63dbb4be5ae09c9c"
+              },
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "C0AAWORK01:1795081300.000600",
+                "kind": "message",
+                "occurred_at": "2026-11-19T09:41:40.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AAANA001",
+                    "name": "<redacted:personal>",
+                    "self": true
+                  }
+                ],
+                "title": "Signed off. Thanks for the rehearsal.",
+                "text": "Signed off. Thanks for the rehearsal.",
+                "url": "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600",
+                "labels": [
+                  "self",
+                  "channel",
+                  "channel:C0AAWORK01"
+                ],
+                "audience": "channel",
+                "hash": "sha256:dd21f84baff30b6000843bf5d5358e762e74e7f661a361954c46d307b9b92393"
+              }
+            ],
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJ0IjoiMTc5NTA4MTI1NS4wMDA2MDAiLCJoaSI6IjE3OTUwODEzMDAuMDAwNjAwIn0",
+            "more": false,
+            "trust": "untrusted",
+            "plugin": "@we-the-rebel-alliance/slack-plugin",
+            "asOf": "2026-11-20T09:00:00.000Z"
+          }
+        },
+        {
+          "name": "<redacted:personal>",
+          "input": {
+            "source": "direct",
+            "since": "2026-11-17T00:00:00Z"
+          },
+          "expect": "page",
+          "answer": {
+            "source": "direct",
+            "account": "personal",
+            "owner": {
+              "id": "slack:U0BBANA002",
+              "label": "<redacted:personal>"
+            },
+            "events": [
+              {
+                "source": "direct",
+                "account": "personal",
+                "external_id": "D0BBROWAN1:1794942300.000100",
+                "kind": "message",
+                "occurred_at": "2026-11-17T19:05:00.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0BBROWAN1",
+                    "name": "<redacted:personal>"
+                  }
+                ],
+                "title": "Ana, are we still walking on Saturday?",
+                "text": "Ana, are we still walking on Saturday?",
+                "url": "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942300000100",
+                "labels": [
+                  "direct",
+                  "mention",
+                  "dm",
+                  "channel:D0BBROWAN1"
+                ],
+                "audience": "dm",
+                "hash": "sha256:a3eabb2a383755f3bfae4cd30b370e6aec11a867d90153153e799ec7717015ea"
+              },
+              {
+                "source": "direct",
+                "account": "personal",
+                "external_id": "D0BBROWAN1:1794942600.000200",
+                "kind": "message",
+                "occurred_at": "2026-11-17T19:10:00.000Z",
+                "thread": null,
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0BBANA002",
+                    "name": "<redacted:personal>",
+                    "self": true
+                  }
+                ],
+                "title": "Yes, let us meet at ten by the park gate.",
+                "text": "Yes, let us meet at ten by the park gate.",
+                "url": "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942600000200",
+                "labels": [
+                  "self",
+                  "dm",
+                  "channel:D0BBROWAN1"
+                ],
+                "audience": "dm",
+                "hash": "sha256:2ca98401b41024ef70635e0dc4d9c111a54e67b8d39f8b7b9d2918492829c093"
+              }
+            ],
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjEzMGRlOTA5NGI2NmJiNWEiLCJ0IjoiMTc5NDk0MjU1NS4wMDAyMDAiLCJoaSI6IjE3OTQ5NDI2MDAuMDAwMjAwIn0",
+            "more": false,
+            "trust": "untrusted",
+            "plugin": "@we-the-rebel-alliance/slack-plugin",
+            "asOf": "2026-11-20T09:00:00.000Z"
+          }
+        }
+      ],
+      "probe": {
+        "input": {
+          "source": "direct",
+          "account": "work"
+        },
+        "answer": {
+          "source": "direct",
+          "account": "work",
+          "owner": {
+            "id": "slack:U0AAANA001",
+            "label": "<redacted:personal>",
+            "orgs": [
+              {
+                "id": "slack-team:T0AAWORK01",
+                "label": "<redacted:personal>"
+              }
+            ]
+          },
+          "scopes": [
+            "channels:history",
+            "channels:read",
+            "channels:write",
+            "chat:write",
+            "files:write",
+            "groups:read",
+            "groups:write",
+            "im:history",
+            "im:read",
+            "im:write",
+            "mpim:history",
+            "mpim:read",
+            "search:read.public",
+            "search:read.private",
+            "search:read.im",
+            "search:read.mpim",
+            "users:read"
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "details": [
+        {
+          "id": "slack.direct.thread",
+          "event": {
+            "thread": "slack-thread:C0AAWORK01:1794996900.000100"
+          },
+          "answer": {
+            "source": "direct",
+            "account": "work",
+            "owner": {
+              "id": "slack:U0AAANA001",
+              "label": "<redacted:personal>"
+            },
+            "events": [
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "C0AAWORK01:1794996900.000100",
+                "kind": "message",
+                "occurred_at": "2026-11-18T10:15:00.000Z",
+                "thread": "slack-thread:C0AAWORK01:1794996900.000100",
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AAANA001",
+                    "name": "<redacted:personal>",
+                    "self": true
+                  }
+                ],
+                "title": "The queue migration is on for Thursday. The runbook is in the shared space.",
+                "text": "The queue migration is on for Thursday. The runbook is in the shared space.",
+                "url": "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100",
+                "labels": [
+                  "channel",
+                  "channel:C0AAWORK01",
+                  "thread-parent"
+                ],
+                "hash": "sha256:64f9404516a4f9609c81a3eff328b17d5182f425fcd906b58a9b0f7755fbfe30"
+              },
+              {
+                "source": "direct",
+                "account": "work",
+                "external_id": "C0AAWORK01:1794997860.000200",
+                "kind": "message",
+                "occurred_at": "2026-11-18T10:31:00.000Z",
+                "thread": "slack-thread:C0AAWORK01:1794996900.000100",
+                "actors": [
+                  {
+                    "role": "from",
+                    "id": "slack:U0AAKAI001",
+                    "name": "<redacted:personal>"
+                  }
+                ],
+                "title": "Rehearsal passed. I will watch the lag after the switch.",
+                "text": "Rehearsal passed. I will watch the lag after the switch.",
+                "url": "https://acme.slack.com/archives/C0AAWORK01/p1794997860000200?thread_ts=1794996900.000100&cid=C0AAWORK01",
+                "labels": [
+                  "channel",
+                  "channel:C0AAWORK01",
+                  "thread-reply"
+                ],
+                "hash": "sha256:150ce58f86a1509897e826bbfab7b524c2ce272995571e6143593cc2e4eb47e1"
+              }
+            ],
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0LnRocmVhZCIsImIiOiIxMWNjZmY0NDcyMzFmNjA2IiwidCI6IjE3OTQ5OTY5MDAuMDAwMTAwIn0",
+            "more": false,
+            "trust": "untrusted",
+            "plugin": "@we-the-rebel-alliance/slack-plugin",
+            "asOf": "2026-11-20T09:00:00.000Z"
+          }
+        }
+      ]
     }
   },
   "events": {

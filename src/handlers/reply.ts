@@ -13,7 +13,7 @@ import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
-import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 
 /** The most characters Slack keeps in one message; a longer text is refused rather than truncated. */
@@ -214,6 +214,7 @@ export function replyHandler(context: HandlerContext): MethodHandler {
       }
       const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" })
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" })
       return {
         account: call.account,
         channel_id: posted.channel,

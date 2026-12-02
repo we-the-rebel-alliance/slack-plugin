@@ -33,8 +33,12 @@ export interface FakeWorkspace {
   readonly identity: SlackIdentity
   readonly channels: readonly ChannelOption[]
   readonly messages: Readonly<Record<string, readonly SlackMessage[]>>
-  /** `assistant.search.context` items, newest first. */
+  /** `assistant.search.context` items for `<@self>` mentions, newest first. */
   readonly mentions: readonly Readonly<Record<string, unknown>>[]
+  /** `assistant.search.context` items for `to:me` direct and group messages, newest first. */
+  readonly directMessages?: readonly Readonly<Record<string, unknown>>[]
+  /** `assistant.search.context` items for `from:me` own messages, newest first. */
+  readonly ownReplies?: readonly Readonly<Record<string, unknown>>[]
   /** The people in each conversation, by id: who an invite finds there already. */
   readonly members: Readonly<Record<string, readonly string[]>>
   /** Every person `users.info` knows, by user id. */
@@ -93,6 +97,36 @@ export const WORK: FakeWorkspace = {
     G0AAWORK02: ["U0AAANA001"],
     D0AAKAI001: ["U0AAANA001", "U0AAKAI001"],
   },
+  directMessages: [
+    {
+      channel_id: "G0AAGRP001",
+      channel_name: "mpdm-ana--kai--lee-1",
+      is_mpim: true,
+      message_ts: "1795081280.000100",
+      author_user_id: "U0AALEE001",
+      author_name: "Lee Park",
+      content: "Can we confirm the rollout window for Thursday?",
+      permalink: "https://acme.slack.com/archives/G0AAGRP001/p1795081280000100",
+    },
+    {
+      channel_id: "D0AAKAI001",
+      message_ts: "1795065000.000400",
+      author_user_id: "U0AAKAI001",
+      author_name: "Kai Mensah",
+      content: "No open incidents. Ping me if the queue backs up.",
+      permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795065000000400",
+    },
+  ],
+  ownReplies: [
+    {
+      channel_id: "C0AAWORK01",
+      message_ts: "1795081300.000600",
+      author_user_id: "U0AAANA001",
+      author_name: "Ana Silva",
+      content: "Signed off. Thanks for the rehearsal.",
+      permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600",
+    },
+  ],
   people: {
     U0AAANA001: { id: "U0AAANA001", name: "Ana Silva", deleted: false },
     U0AAKAI001: { id: "U0AAKAI001", name: "Kai Mensah", deleted: false },
@@ -130,6 +164,26 @@ export const PERSONAL: FakeWorkspace = {
     },
   ],
   members: { D0BBROWAN1: ["U0BBANA002", "U0BBROWAN1"] },
+  directMessages: [
+    {
+      channel_id: "D0BBROWAN1",
+      message_ts: "1794942300.000100",
+      author_user_id: "U0BBROWAN1",
+      author_name: "Rowan Vale",
+      content: "Ana, are we still walking on Saturday?",
+      permalink: "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942300000100",
+    },
+  ],
+  ownReplies: [
+    {
+      channel_id: "D0BBROWAN1",
+      message_ts: "1794942600.000200",
+      author_user_id: "U0BBANA002",
+      author_name: "Ana Silva (personal)",
+      content: "Yes, let us meet at ten by the park gate.",
+      permalink: "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942600000200",
+    },
+  ],
   people: {
     U0BBANA002: { id: "U0BBANA002", name: "Ana Silva (personal)", deleted: false },
     U0BBROWAN1: { id: "U0BBROWAN1", name: "Rowan Vale", deleted: false },
@@ -263,9 +317,27 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
       return workspace(alias).channels
     },
 
-    async search(alias, _input: Readonly<Record<string, string>>): Promise<SearchPage> {
+    async search(alias, input: Readonly<Record<string, string>>): Promise<SearchPage> {
       const found = workspace(alias)
-      return { messages: found.mentions }
+      const query = input["query"] ?? ""
+      const items = query === "to:me" ? (found.directMessages ?? []) : query === "from:me" ? (found.ownReplies ?? []) : found.mentions
+      const after = input["after"] === undefined ? undefined : Number(input["after"])
+      const before = input["before"] === undefined ? undefined : Number(input["before"])
+      const filtered = items.filter((item) => {
+        const ts = typeof item["message_ts"] === "string" ? Number(item["message_ts"]) : NaN
+        if (after !== undefined && Number.isFinite(after) && (!Number.isFinite(ts) || ts < after)) return false
+        if (before !== undefined && Number.isFinite(before) && (!Number.isFinite(ts) || ts > before)) return false
+        return true
+      })
+      const asc = input["sort_dir"] === "asc"
+      const sorted = [...filtered].sort((a, b) => {
+        const left = String(a["message_ts"] ?? "")
+        const right = String(b["message_ts"] ?? "")
+        return left === right ? 0 : asc ? (left < right ? -1 : 1) : left < right ? 1 : -1
+      })
+      const limit = Number(input["limit"] ?? 20)
+      const result = page(sorted, input["cursor"], Number.isInteger(limit) && limit > 0 ? limit : 20)
+      return { messages: result.items, ...(result.next === undefined ? {} : { next: result.next }) }
     },
 
     async mark(alias, input: { readonly channel: string; readonly ts: string }) {

@@ -56,10 +56,12 @@ export interface ChannelOption {
   readonly label?: string
 }
 
-/** One page of `assistant.search.context`: Slack's own result items, and the next page's cursor. */
+/** One page of `assistant.search.context`: Slack's own result items, the next page's cursor, and whether Slack stopped paging early. */
 export interface SearchPage {
   readonly messages: readonly unknown[]
   readonly next?: string
+  /** True when Slack reports `page_limit_reached: true` and stops paging early even with an empty `next_cursor`. */
+  readonly pageLimitReached?: boolean
 }
 
 /** One person, as `users.info` names them. */

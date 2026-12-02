@@ -10,13 +10,13 @@ import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 import { ownerOf } from "./status.ts"
 
-/** The sources a probe answers for: the workspace and the mentions feed. */
-export const PROBE_SOURCES = ["workspace", "mentions"] as const
+/** The sources a probe answers for: the workspace, the mentions feed and the direct feed. */
+export const PROBE_SOURCES = ["workspace", "mentions", "direct"] as const
 
 const INPUT = {
   type: "object",
   properties: {
-    source: { type: "string", description: "The source to probe: workspace (the default) or mentions" },
+    source: { type: "string", description: "The source to probe: workspace (the default), mentions or direct" },
   },
   additionalProperties: false,
 } as const
@@ -30,7 +30,7 @@ export function probeHandler(context: HandlerContext): MethodHandler {
     async run(input, call) {
       const source = typeof input["source"] === "string" ? input["source"] : "workspace"
       if (!(PROBE_SOURCES as readonly string[]).includes(source)) {
-        throw failure("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source)}`, "Pass workspace or mentions, or leave source out.")
+        throw failure("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source)}`, "Pass workspace, mentions or direct, or leave source out.")
       }
       const identity = await context.provider.identity(call.account, call.signal)
       return probeResult({ source, account: call.account, owner: ownerOf(identity) }, identity.scopes === undefined ? {} : { scopes: identity.scopes })

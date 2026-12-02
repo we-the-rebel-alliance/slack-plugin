@@ -187,7 +187,12 @@ export function createSlackProvider(
       const messages = Array.isArray(results["messages"]) ? results["messages"] : []
       const metadata = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
       const next = text(metadata["next_cursor"])
-      return next === undefined ? { messages } : { messages, next }
+      const pageLimitReached = body["page_limit_reached"] === true
+      return {
+        messages,
+        ...(next === undefined ? {} : { next }),
+        ...(pageLimitReached ? { pageLimitReached: true } : {}),
+      }
     },
 
     async mark(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void> {

@@ -39,9 +39,9 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 ## A private read is denied
 
-`mentions_list`, `slack_slack_search_public_and_private` and `slack_slack_read_file` carry `effect: deny`. They are
-denied at every access level, `all` included. A later allow rule for one agent or tool is the only way to run one;
-raising `access` does not.
+`mentions_list`, `direct_list`, `direct_thread_read`, `slack_slack_search_public_and_private` and
+`slack_slack_read_file` carry `effect: deny`. They are denied at every access level, `all` included. A later allow rule
+for one agent or tool is the only way to run one; raising `access` does not.
 
 ## A raw send is denied
 

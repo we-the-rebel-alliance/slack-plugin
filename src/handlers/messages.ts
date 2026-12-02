@@ -217,13 +217,15 @@ function permalinkOf(channel: string, message: SlackMessage, host: string | unde
 
 /**
  * One event for one message of `channel`: `external_id` is the channel and the message ts, the thread is a stable
- * `slack-thread:<channel>:<ts>` key, and the labels name the conversation kind and the thread position.
+ * `slack-thread:<channel>:<ts>` key, and the labels name the conversation kind and the thread position. When `self` is
+ * given, a message authored by that user carries `actors[0].self: true`.
  */
-export function messageEvent(source: string, account: string, channel: string, message: SlackMessage, host?: string): SourceEvent {
+export function messageEvent(source: string, account: string, channel: string, message: SlackMessage, host?: string, self?: string): SourceEvent {
   const parent = (message.replies ?? 0) > 0 ? message.ts : undefined
   const thread = message.threadTs ?? parent
   const reply = message.threadTs !== undefined && message.threadTs !== message.ts
   const first = message.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
+  const isSelf = self !== undefined && message.user === self
   return makeEvent({
     source,
     account,
@@ -231,7 +233,17 @@ export function messageEvent(source: string, account: string, channel: string, m
     kind: "message",
     occurred_at: Number(micros(message.ts) / 1000n),
     thread: thread === undefined ? null : `slack-thread:${channel}:${thread}`,
-    actors: message.user === undefined ? [] : [{ role: "from", id: `slack:${message.user}`, ...(message.name === undefined ? {} : { name: cut(message.name, EVENT_LIMITS.actorName) }) }],
+    actors:
+      message.user === undefined
+        ? []
+        : [
+            {
+              role: "from",
+              id: `slack:${message.user}`,
+              ...(message.name === undefined ? {} : { name: cut(message.name, EVENT_LIMITS.actorName) }),
+              ...(isSelf ? { self: true } : {}),
+            },
+          ],
     title: first === "" ? `Message in ${channel}` : cut(first, 120),
     text: message.text,
     url: permalinkOf(channel, message, host),

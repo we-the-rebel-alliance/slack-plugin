@@ -115,7 +115,10 @@ test("reply posts the previewed words in the previewed conversation and thread, 
     permalink: `https://acme.slack.com/archives/C0AAWORK01/p${REPLY_TS.replace(".", "")}?thread_ts=1795081200.000500&cid=C0AAWORK01`,
     trust: "untrusted",
   })
-  assert.deepEqual(emitted, [{ event: "changed", data: { capability: "slack.workspace", account: "work", reason: "reply" } }])
+  assert.deepEqual(emitted, [
+    { event: "changed", data: { capability: "slack.workspace", account: "work", reason: "reply" } },
+    { event: "changed", data: { capability: "slack.direct", account: "work", reason: "reply" } },
+  ])
 })
 
 test("reply refuses a permalink from another workspace before it posts", async () => {

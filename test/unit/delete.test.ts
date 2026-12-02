@@ -98,7 +98,10 @@ test("delete removes the planned message and nothing else", async () => {
   const receipt = await commit(table, preview, { bus })
   assert.deepEqual(fake.deletes, [{ alias: "work", channel: "C0AAWORK01", ts: "1794996900.000100" }])
   assert.deepEqual(receipt, { account: "work", channel_id: "C0AAWORK01", ts: "1794996900.000100", text: OWN_TEXT, deleted: true, trust: "untrusted" })
-  assert.deepEqual(emitted, [{ event: "changed", data: { capability: "slack.workspace", account: "work", reason: "delete" } }])
+  assert.deepEqual(emitted, [
+    { event: "changed", data: { capability: "slack.workspace", account: "work", reason: "delete" } },
+    { event: "changed", data: { capability: "slack.direct", account: "work", reason: "delete" } },
+  ])
   await assert.rejects(() => commit(table, preview), /INPUT_INVALID: Slack has no message/, "a deleted message is gone")
 })
 

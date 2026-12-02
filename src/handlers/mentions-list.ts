@@ -32,7 +32,7 @@ const record = (value: unknown): Readonly<Record<string, unknown>> => (isRecord(
 const str = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
 
 /** The thread a permalink names in its `thread_ts` query, as Slack writes it for a message in a thread. */
-function threadOfLink(permalink: string): string | undefined {
+export function threadOfLink(permalink: string): string | undefined {
   try {
     return new URL(permalink).searchParams.get("thread_ts") ?? undefined
   } catch {
@@ -44,7 +44,7 @@ function threadOfLink(permalink: string): string | undefined {
  * A mention's Slack permalink: Slack's own, or one built from the workspace's address when the search answer gives
  * none, so every mention in the feed carries the address the attention feed opens and the reply action targets.
  */
-function linkOf(channel: string, ts: string, threadTs: string | undefined, permalink: string | undefined, host: string | undefined): string | null {
+export function linkOf(channel: string, ts: string, threadTs: string | undefined, permalink: string | undefined, host: string | undefined): string | null {
   if (permalink !== undefined && permalink.startsWith("https://")) return permalink
   if (host === undefined) return null
   const reply = threadTs !== undefined && threadTs !== ts

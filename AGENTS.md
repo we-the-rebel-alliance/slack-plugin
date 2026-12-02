@@ -8,8 +8,9 @@ silent, they decide.
 ## What this plugin is
 
 Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server
-has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, and
-a probe of the signed-in owner. Every mention carries its sender, its conversation and thread and its Slack permalink.
+has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, the
+user's direct feed (direct messages, group messages, mentions and own replies), and a probe of the signed-in owner. Every
+mention and direct item carries its sender, its conversation and thread and its Slack permalink.
 Its own writes are `mark_read`, `channel_invite` and the commits of its three actions: `slack.send` (`send`), which
 resolves the conversation from a person's user id or a channel id and names who it reaches, `slack.reply` (`reply`) and
 `slack.delete` (`delete`). Slack's raw send, draft, schedule and file-share tools are `effect: deny`, so the send action
@@ -25,7 +26,7 @@ allow it.
 | Thing | Value |
 |---|---|
 | Plugin id, tool namespace, RPC id | `slack` |
-| Capability ids | `slack.workspace`, `slack.mentions` |
+| Capability ids | `slack.workspace`, `slack.mentions`, `slack.direct` |
 | Accounts | `mcp`: `slack` for `default`, `slack-<alias>` for others |
 | Permission actions | `slack.<method>`, on resources `<alias>:<operation>` and `<server>_<tool>` |
 
@@ -95,8 +96,8 @@ skills/slack-search/    the search and read workflow
   `ctx.rpc.register` or build a second bus.
 - **Reuse the output schemas.** `STATUS_SCHEMA` from `accounts`; `PAGE_SCHEMA`, `PROBE_SCHEMA`,
   `LIST_OPTIONS_SCHEMA` and `EVENTS_LIST_INPUT_SCHEMA` from `events`. Copying those shapes into the plugin is drift.
-- **A detail page is whole or refused.** `thread_read` answers `TOO_LARGE` over the source's `maxBytes`; it never cuts
-  the thread and says `more: false`.
+- **A detail page is whole or refused.** `thread_read` and `direct_thread_read` answer `TOO_LARGE` over the source's
+  `maxBytes`; they never cut the thread and say `more: false`.
 
 ## Adding a capability
 

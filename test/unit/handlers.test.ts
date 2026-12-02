@@ -240,14 +240,17 @@ test("mentions_list builds the permalink and thread when Slack's search gives no
   )
 })
 
-test("mark_read writes, then nudges the workspace capability", async () => {
+test("mark_read writes, then nudges the workspace and direct capabilities", async () => {
   const provider = createFakeProvider()
   const { bus, emitted } = recordingBus()
   const table = handlersWith(provider)
   const answer = await table["mark_read"]!.run({ channel_id: "C0AAWORK01", ts: "1794996900.000100" }, callFor("work", { bus }))
   assert.deepEqual(answer, { channel_id: "C0AAWORK01", ts: "1794996900.000100", marked_read: true })
   assert.deepEqual(provider.marks, [{ alias: "work", channel: "C0AAWORK01", ts: "1794996900.000100" }])
-  assert.deepEqual(emitted, [{ event: "changed", data: { capability: "slack.workspace", account: "work", reason: "write" } }])
+  assert.deepEqual(emitted, [
+    { event: "changed", data: { capability: "slack.workspace", account: "work", reason: "write" } },
+    { event: "changed", data: { capability: "slack.direct", account: "work", reason: "write" } },
+  ])
 })
 
 test("mark_read does not nudge when the write fails", async () => {

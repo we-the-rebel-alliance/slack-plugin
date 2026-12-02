@@ -150,7 +150,10 @@ test("send posts exactly the planned text in the planned conversation, and nowhe
     permalink: `https://acme.slack.com/archives/D0AALEE001/p${REPLY_TS.replace(".", "")}`,
     trust: "untrusted",
   })
-  assert.deepEqual(emitted, [{ event: "changed", data: { capability: "slack.workspace", account: "work", reason: "send" } }])
+  assert.deepEqual(emitted, [
+    { event: "changed", data: { capability: "slack.workspace", account: "work", reason: "send" } },
+    { event: "changed", data: { capability: "slack.direct", account: "work", reason: "send" } },
+  ])
 })
 
 test("send shares the planned files with the planned text, in the planned conversation", async () => {

@@ -16,7 +16,7 @@ import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-co
 import { failure } from "../errors.ts"
 import type { PendingFile } from "../provider/types.ts"
 import type { HandlerContext } from "./index.ts"
-import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, cut, isTs } from "./messages.ts"
 import { partiesOf, personParty, type Parties } from "./parties.ts"
 import { TEXT_LIMIT } from "./reply.ts"
@@ -276,6 +276,7 @@ export function sendHandler(context: HandlerContext): MethodHandler {
         throw failure("UNAVAILABLE", `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`, "Read the conversation in Slack, and delete the message there if it is wrong.")
       }
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "send" })
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "send" })
       const ts = posted.ts !== undefined && isTs(posted.ts) ? posted.ts : undefined
       return {
         account: call.account,
