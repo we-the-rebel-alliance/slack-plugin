@@ -37,9 +37,10 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `oauth.client_secret` | string | — | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
 | `oauth.redirect_uri` | string | `http://localhost:8765/callback` | A redirect URL registered on the app. |
 | `oauth.callback_port` | integer | — | The local port a proxy forwards an `https:` redirect to; set only with an `https:` redirect. |
-| `oauth.scopes` | list of scopes | the plugin's default list | The user scopes every alias's sign-in asks for. |
+| `oauth.scopes` | list of scopes | the plugin's default list | The most Slack user scopes any sign-in may ask for. |
 | `oauth.auth_server_metadata_url` | string | — | An OAuth metadata document to read instead of Slack's. |
-| `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The user scopes that alias's sign-in asks for. |
+| `accounts.<alias>.access` | `read` \| `write` | `"write"` | What that alias's sign-in asks Slack for: Read-only or Read and write. |
+| `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The most user scopes that alias's sign-in may ask for. |
 
 ## The Slack app
 
@@ -47,10 +48,10 @@ Every option is set in the plugin's entry in `opencode.json`:
 ID in `/connect` under **Slack app client ID**. `oauth.client_secret` is only for a Slack app without PKCE, and should be
 `{env:SLACK_CLIENT_SECRET}` so the value stays out of the file. `oauth.redirect_uri` must be one of the app's redirect
 URLs: the loopback default `http://localhost:8765/callback`, or an `https:` address your proxy forwards to OpenCode,
-with `oauth.callback_port` naming the local port. `oauth.scopes` is the sign-in's user scopes; a profile's own `scopes`
-list wins for that alias.
+with `oauth.callback_port` naming the local port. `oauth.scopes` is the most a sign-in may ask for; a profile's own
+`scopes` list is that alias's ceiling.
 
-The app's scopes must include every scope the sign-in asks for. The default list reads public and private messages,
+The app's scopes must include every scope a sign-in asks for. The default list reads public and private messages,
 direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
 private channel write scopes (`channels:write`, `groups:write`) that create a channel, invite people to it and mark it
 read. It holds `chat:write`, which the actions use to post and delete, `im:write`, which `slack.send` uses to open a
@@ -68,11 +69,15 @@ not default.
 
 ## Access
 
-`access` is `all` (the default), `ask-changes` or `read-only`. It is the ceiling; no option widens it. A method's `effect: deny`
-is denied at every level, `all` included, until a later allow rule names it for one agent or tool. `allowUntestedHost`
-lets the plugin start outside `>=2.4.1 <2.5.0`; leave it off.
+The plugin's `access` is `all` (the default), `ask-changes` or `read-only`. It is the ceiling; no option widens it. A
+method's `effect: deny` is denied at every level, `all` included, until a later allow rule names it for one agent or
+tool. `allowUntestedHost` lets the plugin start outside `>=2.4.1 <2.5.0`; leave it off.
+
+An account's `access` is the person's sign-in choice, separate from the plugin's access: `read` asks Slack for the read
+scopes only, and `write` (the default) asks for the read and write scopes. A host shows the choice and may preselect it;
+a `sign_in` shortfall's `signIn` answer carries the choice that would allow a missing scope.
 
 ## Accounts
 
-`accounts` maps an alias to a profile. An empty object is a valid profile; the only field is `scopes`, the Slack user
-scopes that alias's sign-in asks for instead of `oauth.scopes`.
+`accounts` maps an alias to a profile. An empty object is a valid profile; `access` is `read` or `write`, and `scopes`
+is the most that alias's sign-in may ask for instead of `oauth.scopes`.

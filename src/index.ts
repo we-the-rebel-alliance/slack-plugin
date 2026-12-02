@@ -17,6 +17,7 @@ import { statusOf, statusText } from "./handlers/status.ts"
 import { manifest, version } from "./manifest.ts"
 import { readOptions } from "./options.ts"
 import { createSlackProvider } from "./provider/slack.ts"
+import { policyOf, type ScopePolicy } from "./scopes.ts"
 import { registerSkills } from "./skills.ts"
 
 export default Plugin.define({
@@ -36,11 +37,15 @@ export default Plugin.define({
     if (!level.ok) {
       throw new Error(`OPTIONS_INVALID: ${level.problems.join("; ")}. Next step: set access to all, ask-changes or read-only.`)
     }
+    const policyFor = (alias: string): ScopePolicy | undefined => {
+      const account = plan.value.accounts.find((entry) => entry.alias === alias)
+      return account === undefined ? undefined : policyOf(account.profile, options.oauth.scopes)
+    }
     const context: HandlerContext = {
       manifest,
       profiles: plan.value.accounts,
       options,
-      provider: createSlackProvider(ctx),
+      provider: createSlackProvider(ctx, policyFor),
       version,
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],

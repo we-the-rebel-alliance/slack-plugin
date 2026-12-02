@@ -12,19 +12,22 @@ List each workspace as an alias in the plugin's entry in `opencode.json`:
   "plugins": [
     {
       "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.4",
-      "options": { "accounts": { "work": {}, "personal": {} } }
+      "options": { "accounts": { "work": { "access": "write" }, "personal": { "access": "read" } } }
     }
   ]
 }
 ```
 
 Restart OpenCode. The plugin registers one Slack MCP server per alias: `slack` for `default`, `slack-work` for `work`
-and `slack-personal` for `personal`. Each server carries the same Slack app's client ID and its own OAuth grant.
+and `slack-personal` for `personal`. Each server carries the same Slack app's client ID, its own `access` choice and
+its own OAuth grant.
 
 ## Sign in to each workspace
 
 Run `/connect`, choose `slack-work`, and sign in to the work workspace. Repeat for `slack-personal`. A sign-in for one
-server never reaches another server's tools or token.
+server never reaches another server's tools or token. The alias's `access` decides what its sign-in asks for: `read`
+asks the read scopes, and `write` asks the read and write scopes. A host shows that choice at sign-in and may preselect
+it.
 
 ## Choose an alias in a call
 
@@ -49,5 +52,6 @@ A cursor belongs to the plugin, the source, the account and the scope. A cursor 
 
 ## Check the aliases
 
-`tools.slack.status` lists each alias with `ready`, `needs_sign_in` or `error`, and the owner once the alias has
-answered. [Troubleshooting](troubleshooting.md) answers a state that is not `ready`.
+`tools.slack.status` lists each alias with `ready`, `needs_sign_in` or `error`, the owner once the alias has answered,
+and what a ready account cannot do yet as a shortfall with its fix. [Troubleshooting](troubleshooting.md) answers a
+state that is not `ready` and each shortfall.

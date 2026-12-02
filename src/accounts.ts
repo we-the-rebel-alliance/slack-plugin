@@ -11,8 +11,9 @@
 import type { Plugin } from "@opencode/plugin"
 import { accountName, registerAccounts, type AccountProfile, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { scopeListProblem, type SlackOptions } from "./options.ts"
+import type { SlackOptions } from "./options.ts"
 import { MCP_SERVER_URL } from "./provider/endpoints.ts"
+import { policyOf, requestedScopes } from "./scopes.ts"
 
 /** The one global integration that stores the Slack app's client ID. */
 export const APP_INTEGRATION_ID = "slack-app"
@@ -83,18 +84,9 @@ export async function resolveClient(integration: Pick<Plugin.Context["integratio
   return { client: { id, ...(secret === "" ? {} : { secret }) } }
 }
 
-/** The scopes one alias's sign-in asks for: its profile's list, or the plugin's. */
-export function scopesOf(profile: Readonly<Record<string, unknown>> | undefined, fallback: readonly string[]): readonly string[] {
-  const listed = profile?.["scopes"]
-  if (listed === undefined) return fallback
-  const problem = scopeListProblem(listed)
-  if (problem !== undefined) throw new Error(`options.accounts.scopes ${problem}`)
-  return listed as readonly string[]
-}
-
 /**
- * One alias's server: Slack's MCP endpoint with that alias's OAuth, the plugin's redirect and the alias's scopes. It is
- * named once, here, and an alias's server keeps its own sign-in.
+ * One alias's server: Slack's MCP endpoint with that alias's OAuth, the plugin's redirect and the scopes the person's
+ * choice asks for. It is named once, here, and an alias's server keeps its own sign-in.
  */
 export function serverConfig(options: SlackOptions, profile: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> {
   const oauth: Record<string, unknown> = {
@@ -102,7 +94,7 @@ export function serverConfig(options: SlackOptions, profile: Readonly<Record<str
     ...(options.oauth.clientSecret === undefined ? {} : { client_secret: options.oauth.clientSecret }),
     redirect_uri: options.oauth.redirectUri,
     ...(options.oauth.callbackPort === undefined ? {} : { callback_port: options.oauth.callbackPort }),
-    scope: scopesOf(profile, options.oauth.scopes).join(" "),
+    scope: requestedScopes(policyOf(profile, options.oauth.scopes)).join(" "),
     ...(options.oauth.authServerMetadataUrl === undefined ? {} : { auth_server_metadata_url: options.oauth.authServerMetadataUrl }),
   }
   return { type: "remote", url: MCP_SERVER_URL, oauth }

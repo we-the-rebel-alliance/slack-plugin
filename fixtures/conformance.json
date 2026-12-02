@@ -607,13 +607,61 @@
                 "label": "<redacted:personal>"
               }
             ]
-          }
+          },
+          "shortfalls": [
+            {
+              "what": "Slack: create a public channel and invite people",
+              "fix": "sign_in",
+              "signIn": {
+                "access": "write"
+              }
+            },
+            {
+              "what": "Slack: post, reply and delete messages",
+              "fix": "sign_in",
+              "signIn": {
+                "access": "write"
+              }
+            },
+            {
+              "what": "Slack: share files",
+              "fix": "sign_in",
+              "signIn": {
+                "access": "write"
+              }
+            },
+            {
+              "what": "Slack: create a private channel and invite people",
+              "fix": "sign_in",
+              "signIn": {
+                "access": "write"
+              }
+            },
+            {
+              "what": "Slack: open direct messages and mark them read",
+              "fix": "sign_in",
+              "signIn": {
+                "access": "write"
+              }
+            }
+          ]
         }
       ],
       "unguardedAgents": [],
       "nextStep": null
     }
   },
+  "refusals": [
+    {
+      "method": "reply",
+      "account": "work",
+      "code": "SCOPE_MISSING",
+      "shortfall": {
+        "what": "Slack: post, reply and delete messages",
+        "fix": "provider_admin"
+      }
+    }
+  ],
   "methods": {
     "channel_invite": {
       "input": {

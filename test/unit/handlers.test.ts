@@ -6,10 +6,11 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { DEFAULT_SCOPES } from "../../src/defaults.ts"
+import { DEFAULT_SCOPES, READ_SCOPES } from "../../src/defaults.ts"
 import { statusText } from "../../src/handlers/status.ts"
+import { readOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
-import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
+import { callFor, fakeTable, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
 import { createFakeProvider, WORK } from "../support/fake.ts"
 
 const SINCE = "2026-11-17T00:00:00Z"
@@ -256,10 +257,16 @@ test("mark_read does not nudge when the write fails", async () => {
   assert.deepEqual(emitted, [])
 })
 
-test("status lists both aliases with their owners, and nothing missing when every default scope is held", async () => {
+interface StatusShortfall {
+  readonly what: string
+  readonly fix: string
+  readonly signIn?: Readonly<Record<string, unknown>>
+}
+
+test("status lists both aliases with their owners, and no shortfall when every default scope is held", async () => {
   const answer = (await fakeTable()["status"]!.run({}, callFor("default"))) as {
     state: string
-    accounts: { alias: string; state: string; owner?: { id: string; orgs: { id: string }[] }; reason?: string }[]
+    accounts: { alias: string; state: string; owner?: { id: string; orgs: { id: string }[] }; reason?: string; shortfalls?: StatusShortfall[] }[]
     unguardedAgents: string[]
     nextStep: string | null
   }
@@ -267,49 +274,83 @@ test("status lists both aliases with their owners, and nothing missing when ever
   assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
   assert.deepEqual(answer.accounts[0]!.owner?.orgs.map((org) => org.id), ["slack-team:T0AAWORK01"])
   assert.deepEqual(answer.accounts.filter((entry) => entry.reason !== undefined), [])
+  assert.deepEqual(answer.accounts.filter((entry) => entry.shortfalls !== undefined), [])
   assert.equal(answer.nextStep, null)
 })
 
-test("status names the default scopes a sign-in lacks and the sign-in-again step", async () => {
+test("status reports a missing write scope as a sign-in shortfall and keeps the account ready", async () => {
   const granted = DEFAULT_SCOPES.filter((scope) => scope !== "channels:write" && scope !== "groups:write")
   const table = handlersWith(withProvider({ identity: async () => ({ ...WORK.identity, scopes: granted }) }))
   const answer = (await table["status"]!.run({}, callFor("default"))) as {
     state: string
-    accounts: { alias: string; state: string; reason?: string }[]
-    nextStep: string
+    accounts: { alias: string; state: string; reason?: string; shortfalls?: StatusShortfall[] }[]
+    nextStep: string | null
   }
-  assert.equal(answer.state, "error")
-  assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "error"], ["personal", "error"]])
-  assert.match(answer.accounts[0]!.reason ?? "", /channels:write/)
-  assert.match(answer.accounts[0]!.reason ?? "", /groups:write/)
-  assert.match(answer.nextStep, /^Sign in again to let the agent create channels and invite people\./)
-  assert.match(answer.nextStep, /docs\/slack-app-manifest\.json/)
-  assert.match(statusText(answer as unknown as Parameters<typeof statusText>[0]), /Next step: Sign in again to let the agent create channels and invite people\./)
+  assert.equal(answer.state, "ready")
+  assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
+  const shortfalls = answer.accounts[0]!.shortfalls ?? []
+  assert.deepEqual(shortfalls.map((shortfall) => shortfall.fix), ["sign_in", "sign_in"])
+  assert.deepEqual(shortfalls.map((shortfall) => shortfall.signIn), [{ access: "write" }, { access: "write" }])
+  assert.match(shortfalls[0]?.what ?? "", /create a public channel and invite people/)
+  assert.match(shortfalls[1]?.what ?? "", /create a private channel and invite people/)
+  assert.equal(answer.accounts[0]!.reason, undefined)
+  assert.equal(answer.nextStep, null)
+  assert.match(statusText(answer as unknown as Parameters<typeof statusText>[0]), /create a public channel and invite people: sign in again with Read and write\./)
 })
 
 test("status reports nothing missing when Slack sends no scope header, and does not fail", async () => {
   const table = handlersWith(withProvider({ identity: async () => ({ ...WORK.identity }) }))
   const answer = (await table["status"]!.run({}, callFor("default"))) as {
     state: string
-    accounts: { alias: string; state: string; reason?: string }[]
+    accounts: { alias: string; state: string; reason?: string; shortfalls?: StatusShortfall[] }[]
     nextStep: string | null
   }
   assert.equal(answer.state, "ready")
   assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
   assert.deepEqual(answer.accounts.filter((entry) => entry.reason !== undefined), [])
+  assert.deepEqual(answer.accounts.filter((entry) => entry.shortfalls !== undefined), [])
   assert.equal(answer.nextStep, null)
 })
 
-test("status says to sign in again for a default scope other than the channel write scopes", async () => {
+test("status reports a missing read scope as a sign-in shortfall", async () => {
   const granted = DEFAULT_SCOPES.filter((scope) => scope !== "users:read")
   const table = handlersWith(withProvider({ identity: async () => ({ ...WORK.identity, scopes: granted }) }))
   const answer = (await table["status"]!.run({}, callFor("default"))) as {
-    accounts: { reason?: string }[]
-    nextStep: string
+    accounts: { shortfalls?: StatusShortfall[] }[]
+    nextStep: string | null
   }
-  assert.match(answer.accounts[0]!.reason ?? "", /users:read/)
-  assert.match(answer.nextStep, /^Sign in again so the agent has every scope this plugin asks for\./)
-  assert.match(answer.nextStep, /docs\/slack-app-manifest\.json/)
+  assert.deepEqual(answer.accounts[0]!.shortfalls, [{ what: "Slack: look up people", fix: "sign_in", signIn: { access: "write" } }])
+  assert.equal(answer.nextStep, null)
+})
+
+test("status reports a Read-only account's write scopes as sign-in shortfalls", async () => {
+  const profiles = [
+    { alias: "work", profile: { access: "read" } },
+    { alias: "personal", profile: { access: "read" } },
+  ]
+  const table = handlersWith(createFakeProvider({ scopes: { work: READ_SCOPES, personal: READ_SCOPES } }), [], testAccountEvents(), profiles)
+  const answer = (await table["status"]!.run({}, callFor("default"))) as {
+    accounts: { state: string; shortfalls?: StatusShortfall[] }[]
+  }
+  const shortfalls = answer.accounts[0]!.shortfalls ?? []
+  assert.ok(shortfalls.length > 0)
+  assert.equal(answer.accounts[0]!.state, "ready")
+  assert.ok(shortfalls.every((shortfall) => shortfall.fix === "sign_in" && shortfall.signIn?.["access"] === "write"))
+  assert.ok(shortfalls.every((shortfall) => !/list public channels|read public channel messages|look up people/.test(shortfall.what)), "the read scopes are held")
+})
+
+test("status reports a write scope the app does not offer as a provider-admin shortfall", async () => {
+  const offered = DEFAULT_SCOPES.filter((scope) => scope !== "chat:write")
+  const profiles = [
+    { alias: "work", profile: { access: "write" } },
+    { alias: "personal", profile: { access: "write" } },
+  ]
+  const options = readOptions({ accounts: { work: { access: "write" }, personal: { access: "write" } }, oauth: { scopes: offered } })
+  const table = handlersWith(createFakeProvider({ scopes: { work: offered, personal: offered } }), [], testAccountEvents(), profiles, options)
+  const answer = (await table["status"]!.run({}, callFor("default"))) as {
+    accounts: { shortfalls?: StatusShortfall[] }[]
+  }
+  assert.deepEqual(answer.accounts[0]!.shortfalls, [{ what: "Slack: post, reply and delete messages", fix: "provider_admin" }])
 })
 
 test("status text names each account's Slack user and workspace", async () => {

@@ -27,11 +27,12 @@ The plugin signs in through one Slack app, and every workspace uses it. The mani
 3. Keep PKCE on if you do not paste a client secret. A secret is only for an app that cannot use PKCE.
 
 The plugin requests a subset of the manifest's scopes. [Configuration](../configuration.md) lists every default scope.
-The public and private channel write scopes (`channels:write`, `groups:write`) are default, so Slack's create-conversation
-tool can create a channel and invite named people. `chat:write`, `im:write` and `files:write` are default, so the
-actions can post, open a person's direct message, share files and delete the account's own message. One power is
-deliberately not default: `groups:history` for a private channel's history. A group message marked read needs
-`mpim:write`, which is not default either.
+The alias's `access` is the person's choice: Read-only asks the read scopes, and Read and write (the default) asks the
+read and write scopes. The public and private channel write scopes (`channels:write`, `groups:write`) are in the write
+set, so Slack's create-conversation tool can create a channel and invite named people. `chat:write`, `im:write` and
+`files:write` are in it too, so the actions can post, open a person's direct message, share files and delete the
+account's own message. One power is deliberately not default: `groups:history` for a private channel's history. A group
+message marked read needs `mpim:write`, which is not default either.
 
 Scopes are fixed when a sign-in is granted. After an upgrade that adds a scope, run `/connect` and sign in again.
 
