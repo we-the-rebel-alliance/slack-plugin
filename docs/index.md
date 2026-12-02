@@ -12,8 +12,9 @@ person, by their user id, or one channel, and names who it reaches; `slack.reply
 thread; and `slack.delete` removes the account's own message. Its own writes are those commits, `channel_invite` and
 `mark_read`. Slack's raw send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send`
 resolved it. Slack's create-conversation tool creates a channel and invites the people named in the same `share` call,
-and `channel_invite` invites people to a channel that already exists; the default sign-in scopes include the write scopes
-these need.
+and `channel_invite` invites people to a channel that already exists; a Read and write sign-in asks for the write scopes
+these need, and a Read-only one does not. `status` lists what a ready account cannot do yet and whether a new sign-in,
+this deployment's settings, or the Slack app's administrator would allow it.
 
 ## How it fits together
 

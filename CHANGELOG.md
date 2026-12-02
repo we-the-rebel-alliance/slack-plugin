@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A Slack sign-in asks Read-only or Read and write from the alias's `access`, and `status` reports what an account cannot do yet as the contract's shortfall, including a write scope the app does not offer (`provider_admin`).
+
 ## 0.0.4 (2026-12-01)
 
 - `channel_invite` invites up to 100 named people to a channel that already exists, with `conversations.invite`.

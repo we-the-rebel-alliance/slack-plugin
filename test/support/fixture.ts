@@ -10,7 +10,10 @@ import { readFileSync } from "node:fs"
 import { eventHash } from "@we-the-rebel-alliance/plugin-contract/events"
 import { redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
+import { DEFAULT_SCOPES, READ_SCOPES } from "../../src/defaults.ts"
+import { scopeMissing } from "../../src/errors.ts"
 import { packageName, manifest } from "../../src/manifest.ts"
+import { policyOf, shortfallFor } from "../../src/scopes.ts"
 import { callFor, handlersWith } from "./context.ts"
 import { AS_OF, createFakeProvider, PERSONAL, WORK } from "./fake.ts"
 
@@ -107,6 +110,12 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const sendCommit = await run("send", { planId: "plan_fixture_send_1" }, "work", sendPreview)
   const deletePreview = await run("plan_delete", { permalink: DELETE_PERMALINK })
   const deleteCommit = await run("delete", { planId: "plan_fixture_delete_1" }, "work", deletePreview)
+  // The personal sign-in holds only the read scopes, so its status shows what a Read and write sign-in would add.
+  const statusTable = handlersWith(createFakeProvider({ asOf: AS_OF, scopes: { personal: READ_SCOPES } }))
+  const status = await statusTable["status"]!.run({}, callFor("default"))
+  // A write scope the Slack app does not offer: the refusal's shortfall tells a host the app's administrator adds it.
+  const offered = DEFAULT_SCOPES.filter((scope) => scope !== "chat:write")
+  const refusal = scopeMissing("work", "chat:write", shortfallFor("chat:write", policyOf({ access: "write" }, offered)))
 
   const fixture = {
     $comment:
@@ -163,8 +172,9 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
     },
     events: {
       emitted: ["changed"],
-      status: await run("status", {}, "default"),
+      status,
     },
+    refusals: [{ method: "reply", account: refusal.account, code: refusal.code, shortfall: refusal.shortfall }],
     methods: {
       channel_invite: { input: INVITE, answer: await run("channel_invite", INVITE) },
     },

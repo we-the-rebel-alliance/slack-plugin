@@ -183,8 +183,8 @@ export interface Deleted {
 /** The ts every fake reply answers: after every synthetic message, so a receipt is distinguishable. */
 export const REPLY_TS = "1795085000.000700"
 
-/** A fresh fake provider, with the calls it saw and the aliases whose sign-in it refuses. */
-export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[] } = {}): SlackProvider & {
+/** A fresh fake provider, with the calls it saw, the aliases whose sign-in it refuses, and any scopes a workspace holds. */
+export function createFakeProvider(options: { readonly asOf?: string; readonly signedOut?: readonly string[]; readonly scopes?: Readonly<Record<string, readonly string[]>> } = {}): SlackProvider & {
   readonly marks: MarkedRead[]
   readonly posts: Posted[]
   readonly invites: Invite[]
@@ -222,6 +222,11 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     if (found === undefined) throw failure("INPUT_INVALID", `Slack's conversations.info refused the input (channel_not_found)`, "Check the ids and the timestamp, then try again.")
     return found
   }
+  const identity = (alias: string): SlackIdentity => {
+    const found = workspace(alias).identity
+    const scopes = options.scopes?.[alias]
+    return scopes === undefined ? found : { ...found, scopes }
+  }
 
   return {
     marks,
@@ -233,11 +238,11 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     asOf: () => options.asOf ?? AS_OF,
 
     async identity(alias) {
-      return workspace(alias).identity
+      return identity(alias)
     },
 
     async accounts(alias): Promise<readonly SignedInAccount[]> {
-      return [{ credentialID: `cred-${alias}`, active: true, identity: workspace(alias).identity }]
+      return [{ credentialID: `cred-${alias}`, active: true, identity: identity(alias) }]
     },
 
     async readChannel(alias, input: ChannelRead, _call: ToolCall): Promise<ChannelPage> {

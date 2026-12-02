@@ -8,6 +8,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 
 | Field | Type | Required |
 |---|---|---|
+| `access` | `read` \| `write` | no |
 | `scopes` | array | no |
 <!-- /generated:accounts -->
 
@@ -18,12 +19,16 @@ The plugin registers one server per alias, named `slack` for `default` and `slac
 `work` can never reach `personal`'s tools or token.
 
 1. Set the Slack app's client ID once: `/connect` → **Slack app client ID**, or `oauth.client_id`.
-2. Restart OpenCode so each alias's server is registered with the app's client ID.
-3. `/connect` → `slack` (or `slack-work`) → sign in to that workspace.
+2. Choose what that alias's sign-in may do in its profile: `"access": "read"` for Read-only, or `"access": "write"` for
+   Read and write (the default). A host shows this choice at sign-in and may preselect it.
+3. Restart OpenCode so each alias's server is registered with the app's client ID and that choice's scopes.
+4. `/connect` → `slack` (or `slack-work`) → sign in to that workspace.
 
 The client ID is global because one Slack app signs in every workspace; the OAuth grant is per server because Slack's MCP
-server keeps one workspace per grant. Without a client ID no server is registered: status says so, and its next step is
-the one above.
+server keeps one workspace per grant. `oauth.scopes` and the alias's own `scopes` are the most a sign-in may ask for, not
+what it grants: a Read-only sign-in asks only the read scopes, and a Read and write sign-in asks the read and write
+scopes that both ceilings allow. Without a client ID no server is registered: status says so, and its next step is the
+one above.
 
 ## Picking an account
 
@@ -48,6 +53,13 @@ and alias.
 `status` lists each alias with `ready`, `needs_sign_in` or `error`, and the owner once the alias has answered: the Slack
 user, with `orgs` naming the workspace (`slack-team:T…`) and, on an Enterprise Grid, the organization
 (`slack-enterprise:E…`). The `/slack` text names the user and the workspace on each line.
+
+A ready account may also list `shortfalls`: what the sign-in cannot do yet, and what would allow it. A scope the choice
+asks for but the sign-in does not hold is `sign_in`, with `signIn: { "access": "write" }` when Read and write is what
+would allow it. A scope the alias's own `scopes` list leaves out is `settings`: this deployment's options do not ask for
+it. A scope `oauth.scopes` leaves out is `provider_admin`: the Slack app does not offer it, and its administrator adds
+it from [`slack-app-manifest.json`](slack-app-manifest.json). A Read-only account therefore lists the writes a Read and
+write sign-in would add; that is how a host offers the choice.
 
 `accounts_list` answers every signed-in account, keyed by its OpenCode credential id: `credentialID`, `teamId`, `team`,
 `userId`, `user`, `enterpriseId` when the workspace is on a grid, and `active` for the credential its server uses. It

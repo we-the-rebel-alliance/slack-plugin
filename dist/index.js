@@ -18202,7 +18202,7 @@ function createEventLog(options) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XQXN2DMO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FRX5LEEA.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -18418,6 +18418,7 @@ function resolveAccount(accounts, input = {}) {
   };
 }
 var ACCOUNT_STATES = ["ready", "needs_sign_in", "error"];
+var SHORTFALL_FIXES = ["sign_in", "settings", "provider_admin", "none"];
 var IDENTITY_MAX = 320;
 var REASON_MAX = 160;
 function redactReason(reason) {
@@ -18431,6 +18432,13 @@ function redactReason(reason) {
     text5 = `${text5.slice(0, end)}\u2026`;
   }
   return text5;
+}
+function statusShortfall(shortfall) {
+  return {
+    what: redactReason(shortfall.what),
+    fix: shortfall.fix,
+    ...shortfall.signIn === void 0 ? {} : { signIn: { ...shortfall.signIn } }
+  };
 }
 function accountStatus(alias, signal) {
   if (signal === void 0) return { alias, state: "needs_sign_in", reason: "Not signed in yet." };
@@ -18449,7 +18457,8 @@ function accountStatus(alias, signal) {
       }))
     },
     ...signal.owner === void 0 ? {} : { owner: signal.owner },
-    ...signal.state === "ready" || signal.reason === void 0 ? {} : { reason: redactReason(signal.reason) }
+    ...signal.state === "ready" || signal.reason === void 0 ? {} : { reason: redactReason(signal.reason) },
+    ...signal.shortfalls === void 0 || signal.shortfalls.length === 0 ? {} : { shortfalls: signal.shortfalls.map(statusShortfall) }
   };
 }
 function accountStatuses(accounts, signals = {}) {
@@ -18514,7 +18523,21 @@ var STATUS_SCHEMA = {
             }
           },
           owner: { type: "object", additionalProperties: true },
-          reason: { type: "string", maxLength: REASON_MAX }
+          reason: { type: "string", maxLength: REASON_MAX },
+          shortfalls: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              properties: {
+                what: { type: "string", minLength: 1, maxLength: REASON_MAX },
+                fix: { type: "string", enum: [...SHORTFALL_FIXES] },
+                signIn: { type: "object", additionalProperties: true }
+              },
+              required: ["what", "fix"],
+              additionalProperties: false
+            }
+          }
         },
         required: ["alias", "state"],
         additionalProperties: false
@@ -18600,7 +18623,7 @@ function createAccountTelemetry(manifest2, wiring) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UW3DX6DL.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GI42IWYJ.js
 var ACCESS_LEVELS = ["all", "ask-changes", "read-only"];
 var DEFAULT_ACCESS = "all";
 function accessLevel(options = {}) {
@@ -18685,10 +18708,10 @@ var rank = (effect) => effect === "allow" ? 2 : effect === "ask" ? 1 : 0;
 var concrete = (action2) => action2.replaceAll("*", "x").replaceAll("?", "x");
 function overridden(agent, rule) {
   const index = agent.permissions.findIndex((held) => sameRule(held, rule));
-  if (index === -1) return true;
   const action2 = concrete(rule.action);
   if (rank(evaluate(agent.permissions, action2, rule.resource)) > rank(rule.effect)) return true;
-  for (const later of agent.permissions.slice(index + 1)) {
+  const own2 = index === -1 ? agent.permissions : agent.permissions.slice(index + 1);
+  for (const later of own2) {
     if (rank(later.effect) <= rank(rule.effect)) continue;
     if (later.resource === "*") continue;
     if (matches(later.action, action2) || matches(rule.action, concrete(later.action))) return true;
@@ -18739,7 +18762,7 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VFC5EDVC.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Q6OCFYTE.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -19430,6 +19453,18 @@ async function verifyGrant(request) {
   return { ok: true, kid, claims: verified };
 }
 
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-66CRAKPW.js
+var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function shortfallOf(value) {
+  if (!plain2(value)) return void 0;
+  const what = value["what"];
+  const fix = value["fix"];
+  if (typeof what !== "string" || what.trim() === "" || !SHORTFALL_FIXES.includes(fix)) return void 0;
+  const signIn = value["signIn"];
+  if (signIn !== void 0 && !plain2(signIn)) return void 0;
+  return { what: redactReason(what), fix, ...signIn === void 0 ? {} : { signIn } };
+}
+
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/register.js
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { randomBytes, randomUUID as randomUUID3 } from "node:crypto";
@@ -19441,19 +19476,25 @@ var RegisterError = class extends Error {
     this.refusal = refusal2;
   }
 };
-function refusal(code, what, next) {
+function carried(code, details) {
+  if (code !== "SCOPE_MISSING") return {};
+  const account = typeof details.account === "string" && details.account !== "" ? details.account : void 0;
+  const shortfall = shortfallOf(details.shortfall);
+  return { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } };
+}
+function refusal(code, what, next, details = {}) {
   const clean2 = what.replace(/[.\s]+$/, "");
-  return { code, what: clean2, next, message: `${code}: ${clean2}. Next step: ${next}` };
+  return { code, what: clean2, next, message: `${code}: ${clean2}. Next step: ${next}`, ...carried(code, details) };
 }
-function refuse(code, what, next) {
-  throw new RegisterError(refusal(code, what, next));
+function refuse(code, what, next, details = {}) {
+  throw new RegisterError(refusal(code, what, next, details));
 }
-var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var plain3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function refusalOf(error2) {
   if (error2 instanceof RegisterError) return error2.refusal;
-  if (!plain2(error2) && !(error2 instanceof Error)) return void 0;
+  if (!plain3(error2) && !(error2 instanceof Error)) return void 0;
   const record5 = error2;
-  const data = plain2(record5["data"]) ? record5["data"] : {};
+  const data = plain3(record5["data"]) ? record5["data"] : {};
   const message2 = typeof record5["message"] === "string" ? record5["message"] : String(error2);
   const raw = [record5["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code2) => typeof code2 === "string");
   if (raw === void 0) return void 0;
@@ -19464,7 +19505,9 @@ function refusalOf(error2) {
   const what = typeof record5["what"] === "string" ? record5["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
   const step = next ?? fromMessage?.[2];
   if (step === void 0 || step.trim() === "") return void 0;
-  return refusal(code, redactReason(what), redactReason(step));
+  const account = typeof data["account"] === "string" ? data["account"] : typeof record5["account"] === "string" ? record5["account"] : void 0;
+  const shortfall = shortfallOf(data["shortfall"] ?? record5["shortfall"]);
+  return refusal(code, redactReason(what), redactReason(step), { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } });
 }
 function permissionRefusal(error2, what) {
   const own2 = refusalOf(error2);
@@ -19738,12 +19781,12 @@ function shapes(name, method, item2, handler) {
     refuse("OPTIONS_INVALID", `${name}.${method}: ${error2 instanceof Error ? error2.message : String(error2)}`, "Fix the handler's schema.");
   }
 }
-var plain3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var plain32 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function prepare(manifest2, handlers, accounts, access, agents, telemetry) {
   return { name: manifest2.plugin.name, manifest: manifest2, hash: manifestHash(manifest2), entries: methodEntries(manifest2, handlers), accounts, plans: planStore(), access, agents, telemetry };
 }
 function checkedInput(entry, raw) {
-  if (!plain3(raw)) refuse("INPUT_INVALID", `${entry.name} takes an object as its input`, "Pass the input its schema describes.");
+  if (!plain32(raw)) refuse("INPUT_INVALID", `${entry.name} takes an object as its input`, "Pass the input its schema describes.");
   const input = { ...raw };
   const account = input["account"];
   if (entry.item.commits !== void 0) {
@@ -19851,7 +19894,21 @@ function toolCall(context, door) {
 }
 var FAILED = {
   type: "object",
-  properties: { code: { type: "string" }, next: { type: "string" } },
+  properties: {
+    code: { type: "string" },
+    next: { type: "string" },
+    account: { type: "string", minLength: 1 },
+    shortfall: {
+      type: "object",
+      properties: {
+        what: { type: "string", minLength: 1 },
+        fix: { type: "string", enum: [...SHORTFALL_FIXES] },
+        signIn: { type: "object", additionalProperties: true }
+      },
+      required: ["what", "fix"],
+      additionalProperties: false
+    }
+  },
   required: ["code", "next"],
   additionalProperties: false
 };
@@ -20016,7 +20073,12 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
     const own2 = refusalOf(error2);
     const failure4 = own2 ?? refusal("UNAVAILABLE", "the RPC call failed", "Try again; if it keeps failing, check the plugin's status.");
     environment.telemetry.record({ entry, door: "rpc", trace, outcome: failure4.code, durationMs: performance.now() - started });
-    return rpc.error("failed", failure4.message, { code: failure4.code, next: failure4.next });
+    return rpc.error("failed", failure4.message, {
+      code: failure4.code,
+      next: failure4.next,
+      ...failure4.account === void 0 ? {} : { account: failure4.account },
+      ...failure4.shortfall === void 0 ? {} : { shortfall: failure4.shortfall }
+    });
   }
 }
 async function installRpc(context, environment, level, wiring, bus) {
@@ -20251,8 +20313,34 @@ function assertHost(context, manifest2) {
   );
 }
 
+// src/provider/endpoints.ts
+var MCP_SERVER_URL = "https://mcp.slack.com/mcp";
+var SLACK_API_URL = "https://slack.com/api/";
+
 // src/defaults.ts
 var DEFAULT_REDIRECT_URI = "http://localhost:8765/callback";
+var SIGN_IN_ACCESS = ["read", "write"];
+var READ_SCOPES = [
+  "channels:history",
+  "channels:read",
+  "groups:read",
+  "im:history",
+  "im:read",
+  "mpim:history",
+  "mpim:read",
+  "search:read.public",
+  "search:read.private",
+  "search:read.im",
+  "search:read.mpim",
+  "users:read"
+];
+var WRITE_SCOPES = [
+  "channels:write",
+  "chat:write",
+  "files:write",
+  "groups:write",
+  "im:write"
+];
 var DEFAULT_SCOPES = [
   "channels:history",
   "channels:read",
@@ -20272,6 +20360,10 @@ var DEFAULT_SCOPES = [
   "search:read.mpim",
   "users:read"
 ];
+var ACCESS_SCOPES = {
+  read: READ_SCOPES,
+  write: DEFAULT_SCOPES
+};
 var MAX_CHANNELS = 16;
 var CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/;
 
@@ -20379,9 +20471,58 @@ function readOptions(raw) {
   };
 }
 
-// src/provider/endpoints.ts
-var MCP_SERVER_URL = "https://mcp.slack.com/mcp";
-var SLACK_API_URL = "https://slack.com/api/";
+// src/scopes.ts
+var SCOPE_NEEDS = {
+  "channels:history": "read public channel messages",
+  "channels:read": "list public channels",
+  "channels:write": "create a public channel and invite people",
+  "chat:write": "post, reply and delete messages",
+  "files:write": "share files",
+  "groups:read": "list private channels",
+  "groups:write": "create a private channel and invite people",
+  "im:history": "read direct messages",
+  "im:read": "list direct messages",
+  "im:write": "open direct messages and mark them read",
+  "mpim:history": "read group messages",
+  "mpim:read": "list group messages",
+  "search:read.public": "search public channels",
+  "search:read.private": "search private channels",
+  "search:read.im": "search direct messages",
+  "search:read.mpim": "search group messages",
+  "users:read": "look up people"
+};
+function accessOf(profile) {
+  const value = profile?.["access"];
+  if (value === void 0) return "write";
+  if (typeof value === "string" && SIGN_IN_ACCESS.includes(value)) return value;
+  throw new Error(`options.accounts.access must be one of ${SIGN_IN_ACCESS.join(", ")}`);
+}
+function ceilingOf(profile, offered) {
+  const listed = profile?.["scopes"];
+  if (listed === void 0) return offered;
+  const problem = scopeListProblem(listed);
+  if (problem !== void 0) throw new Error(`options.accounts.scopes ${problem}`);
+  return listed;
+}
+function policyOf(profile, offered) {
+  return { access: accessOf(profile), offered, ceiling: ceilingOf(profile, offered) };
+}
+function requestedScopes(policy) {
+  const scopes = ACCESS_SCOPES[policy.access].filter((scope2) => policy.offered.includes(scope2) && policy.ceiling.includes(scope2));
+  if (scopes.length === 0) throw new Error(`options.accounts.scopes leaves no ${policy.access} scope this sign-in can ask for`);
+  return scopes;
+}
+function shortfallFor(scope2, policy) {
+  const what = `Slack: ${SCOPE_NEEDS[scope2] ?? "use a capability this sign-in does not allow"}`;
+  if (!policy.offered.includes(scope2)) return { what, fix: "provider_admin" };
+  if (!policy.ceiling.includes(scope2)) return { what, fix: "settings" };
+  const access = WRITE_SCOPES.includes(scope2) ? "write" : policy.access;
+  return { what, fix: "sign_in", signIn: { access } };
+}
+function shortfallsFor(policy, granted) {
+  const held = new Set(granted);
+  return DEFAULT_SCOPES.filter((scope2) => !held.has(scope2)).map((scope2) => shortfallFor(scope2, policy));
+}
 
 // src/accounts.ts
 var APP_INTEGRATION_ID = "slack-app";
@@ -20431,20 +20572,13 @@ async function resolveClient(integration, options) {
   const secret = typeof metadata["client_secret"] === "string" ? metadata["client_secret"].trim() : "";
   return { client: { id, ...secret === "" ? {} : { secret } } };
 }
-function scopesOf(profile, fallback) {
-  const listed = profile?.["scopes"];
-  if (listed === void 0) return fallback;
-  const problem = scopeListProblem(listed);
-  if (problem !== void 0) throw new Error(`options.accounts.scopes ${problem}`);
-  return listed;
-}
 function serverConfig(options, profile) {
   const oauth = {
     ...options.oauth.clientId === void 0 ? {} : { client_id: options.oauth.clientId },
     ...options.oauth.clientSecret === void 0 ? {} : { client_secret: options.oauth.clientSecret },
     redirect_uri: options.oauth.redirectUri,
     ...options.oauth.callbackPort === void 0 ? {} : { callback_port: options.oauth.callbackPort },
-    scope: scopesOf(profile, options.oauth.scopes).join(" "),
+    scope: requestedScopes(policyOf(profile, options.oauth.scopes)).join(" "),
     ...options.oauth.authServerMetadataUrl === void 0 ? {} : { auth_server_metadata_url: options.oauth.authServerMetadataUrl }
   };
   return { type: "remote", url: MCP_SERVER_URL, oauth };
@@ -20528,8 +20662,17 @@ function accountsHandler(context) {
 }
 
 // src/errors.ts
+var RefusalError = class extends SourceError {
+  account;
+  shortfall;
+  constructor(code, what, next, details = {}) {
+    super({ code, what, next, ...details.retryAfterSec === void 0 ? {} : { retryAfterSec: details.retryAfterSec } });
+    if (details.account !== void 0) this.account = details.account;
+    if (details.shortfall !== void 0) this.shortfall = details.shortfall;
+  }
+};
 function failure3(code, what, next, extra = {}) {
-  return new SourceError({ code, what, next, ...extra.retryAfterSec === void 0 ? {} : { retryAfterSec: extra.retryAfterSec } });
+  return new RefusalError(code, what, next, extra);
 }
 function signInNext(alias, server) {
   return `Run /connect, choose ${server}, and sign in to the Slack workspace for the account "${alias}".`;
@@ -20540,8 +20683,20 @@ function needsSignIn(alias, server, action2) {
 function rateLimited(action2, retryAfterSec) {
   return failure3("RATE_LIMITED", `Slack asked ${action2} to slow down`, "Wait, then call it again.", retryAfterSec === void 0 ? {} : { retryAfterSec });
 }
-function scopeMissing(scope2) {
-  return failure3("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope2}`, `Add ${scope2} to the Slack app's user scopes and to the plugin's oauth.scopes, then sign in again.`);
+function scopeNext(alias, scope2, shortfall) {
+  switch (shortfall.fix) {
+    case "sign_in":
+      return `Sign in again${shortfall.signIn?.["access"] === "write" ? " with Read and write" : ""} and allow ${scope2}.`;
+    case "settings":
+      return `The plugin's options for the account "${alias}" do not ask for ${scope2}: add it to accounts.${alias}.scopes and oauth.scopes, then sign in again.`;
+    case "provider_admin":
+      return `The Slack app's administrator adds ${scope2} from docs/slack-app-manifest.json, then sign in again.`;
+    case "none":
+      return `Nothing allows ${scope2} for the account "${alias}".`;
+  }
+}
+function scopeMissing(alias, scope2, shortfall) {
+  return new RefusalError("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope2}`, scopeNext(alias, scope2, shortfall), { account: alias, shortfall });
 }
 
 // src/handlers/mark-read.ts
@@ -21495,18 +21650,15 @@ function ownerOf(identity) {
 }
 async function statusOf(context, unguardedAgents2, signal) {
   const signals = {};
-  const missingAnywhere = [];
   for (const profile of context.profiles) {
     try {
       const identity = await context.provider.identity(profile.alias, signal);
-      const missing = missingScopes(scopesOf(profile.profile, context.options.oauth.scopes), identity.scopes);
-      if (missing.length === 0) {
-        signals[profile.alias] = { state: "ready", owner: ownerOf(identity) };
-      } else {
-        missingAnywhere.push(...missing);
-        const what = missing.length === 1 ? `the default scope ${missing[0]}` : `the default scopes ${missing.join(", ")}`;
-        signals[profile.alias] = { state: "error", owner: ownerOf(identity), reason: `The sign-in lacks ${what}.` };
-      }
+      const shortfalls = identity.scopes === void 0 ? [] : shortfallsFor(policyOf(profile.profile, context.options.oauth.scopes), identity.scopes);
+      signals[profile.alias] = {
+        state: "ready",
+        owner: ownerOf(identity),
+        ...shortfalls.length === 0 ? {} : { shortfalls }
+      };
     } catch (error2) {
       if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in" };
       else signals[profile.alias] = { state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
@@ -21519,26 +21671,30 @@ async function statusOf(context, unguardedAgents2, signal) {
     version: context.version,
     hostVersion: context.hostVersion,
     accounts,
-    problems: [...context.problems, ...missingAnywhere.length === 0 ? [] : [scopeStep(missingAnywhere)]],
+    problems: [...context.problems],
     unguardedAgents: unguardedAgents2
   });
 }
-function missingScopes(requested, granted) {
-  if (granted === void 0) return [];
-  const held = new Set(granted);
-  return DEFAULT_SCOPES.filter((scope2) => requested.includes(scope2) && !held.has(scope2));
-}
-function scopeStep(missing) {
-  const creates = missing.includes("channels:write") || missing.includes("groups:write");
-  return creates ? "Sign in again to let the agent create channels and invite people. If they stay missing, the app's administrator adds them from docs/slack-app-manifest.json." : "Sign in again so the agent has every scope this plugin asks for. If one stays missing, the app's administrator adds it from docs/slack-app-manifest.json.";
+function fixText(shortfall) {
+  switch (shortfall.fix) {
+    case "sign_in":
+      return shortfall.signIn?.["access"] === "write" ? "sign in again with Read and write" : "sign in again";
+    case "settings":
+      return "this deployment's settings do not allow it";
+    case "provider_admin":
+      return "the Slack app's administrator can add it";
+    case "none":
+      return "nothing allows it for this account";
+  }
 }
 function statusText(answer) {
   const lines = [`Slack ${answer.version} on OpenCode ${answer.host.version}: ${answer.state}.`];
   for (const account of answer.accounts) {
     const names = account.owner === void 0 ? [] : [account.owner.label, ...(account.owner.orgs ?? []).map((org) => org.label)];
     const owner = names.length === 0 ? "" : ` (${[...new Set(names)].join(", ")})`;
-    const reason = account.reason === void 0 ? "" : ` \u2014 ${account.reason}`;
+    const reason = account.reason === void 0 ? "" : `: ${account.reason}`;
     lines.push(`- ${account.alias}: ${account.state}${owner}${reason}`);
+    for (const shortfall of account.shortfalls ?? []) lines.push(`  - ${shortfall.what}: ${fixText(shortfall)}.`);
   }
   if (answer.unguardedAgents.length > 0) lines.push(`Agents without the generated rules: ${answer.unguardedAgents.join(", ")}.`);
   if (answer.nextStep !== null) lines.push(`Next step: ${answer.nextStep}`);
@@ -21547,7 +21703,7 @@ function statusText(answer) {
 var EMPTY_INPUT2 = { type: "object", properties: {}, additionalProperties: false };
 function statusHandler(context) {
   return {
-    description: "Read the Slack plugin's state: its host range, every account alias with its owner and any default scopes its sign-in lacks, and the next step when one is not ready.",
+    description: "Read the Slack plugin's state: its host range, every account alias with its owner and what it cannot do yet, and the next step when one is not ready.",
     input: EMPTY_INPUT2,
     output: STATUS_SCHEMA,
     async run(_input, call) {
@@ -21951,6 +22107,12 @@ var TIMEOUT_MS = 1e4;
 var SLACK_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 var NEEDED = /^[a-z][a-z0-9:._-]{0,63}(?:,[a-z][a-z0-9:._-]{0,63}){0,9}$/;
 var SCOPE2 = /^[a-z][a-z0-9:._-]{0,63}$/;
+var DEFAULT_POLICY = { access: "write", offered: DEFAULT_SCOPES, ceiling: DEFAULT_SCOPES };
+function missingScope(needed, policy) {
+  const named = needed.split(",")[0]?.trim();
+  if (named !== void 0 && SCOPE2.test(named)) return shortfallFor(named, policy);
+  return { what: "Slack: use a capability this sign-in does not allow", fix: "sign_in", signIn: { access: "write" } };
+}
 var RETRY_AFTER = /^\d{1,5}$/;
 var AUTH_ERRORS = /* @__PURE__ */ new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive", "invalid_token"]);
 var INPUT_ERRORS = /* @__PURE__ */ new Set([
@@ -22037,12 +22199,12 @@ async function credentials(ctx, alias) {
   const value = resolved(await ctx.integration.connection.resolve(active).catch(() => void 0));
   return value === void 0 ? [] : [{ id: active["id"], active: true, ...value }];
 }
-async function webCall(ctx, alias, method, params, signal, options = {}) {
+async function webCall(ctx, alias, method, params, signal, options = {}, policy = DEFAULT_POLICY) {
   const found = await credential(ctx, alias);
   if (found === void 0) throw needsSignIn(alias, accountName("slack", alias), method);
-  return webCallWithToken(alias, method, params, found.token, signal, options);
+  return webCallWithToken(alias, method, params, found.token, signal, options, policy);
 }
-async function webCallWithToken(alias, method, params, token, signal, options = {}) {
+async function webCallWithToken(alias, method, params, token, signal, options = {}, policy = DEFAULT_POLICY) {
   const server = accountName("slack", alias);
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
@@ -22078,7 +22240,7 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
   if (AUTH_ERRORS.has(error2)) throw needsSignIn(alias, server, method);
   if (error2 === "missing_scope") {
     const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope";
-    throw scopeMissing(needed);
+    throw scopeMissing(alias, needed, missingScope(needed, policy));
   }
   if (error2 === "ratelimited") throw rateLimited(method);
   if (DENIED_ERRORS.has(error2)) throw failure3("PERMISSION_DENIED", `Slack refused ${method} for this user (${error2})`, "Do it in Slack itself, or ask a workspace admin.");
@@ -22171,18 +22333,19 @@ function sharedTs(body, channel) {
   }
   return void 0;
 }
-function createSlackProvider(ctx) {
+function createSlackProvider(ctx, policyFor) {
   const server = (alias) => serverName(alias);
+  const web = (alias, method, params, signal, options) => webCall(ctx, alias, method, params, signal, options, policyFor?.(alias));
   return {
     asOf: () => (/* @__PURE__ */ new Date()).toISOString(),
     async identity(alias, signal) {
-      const answer = await webCall(ctx, alias, "auth.test", {}, signal);
+      const answer = await web(alias, "auth.test", {}, signal);
       return identityOf(answer.body, alias, answer.scopes);
     },
     async accounts(alias, signal) {
       const found = [];
       for (const stored of await credentials(ctx, alias)) {
-        const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal);
+        const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal, {}, policyFor?.(alias));
         found.push({ credentialID: stored.id, active: stored.active, identity: identityOf(answer.body, alias, answer.scopes) });
       }
       return found;
@@ -22209,7 +22372,7 @@ function createSlackProvider(ctx) {
       return [...seen.values()];
     },
     async search(alias, input, signal) {
-      const { body } = await webCall(ctx, alias, "assistant.search.context", input, signal);
+      const { body } = await web(alias, "assistant.search.context", input, signal);
       const results = isRecord8(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
       const metadata = isRecord8(body["response_metadata"]) ? body["response_metadata"] : {};
@@ -22217,15 +22380,15 @@ function createSlackProvider(ctx) {
       return next === void 0 ? { messages } : { messages, next };
     },
     async mark(alias, input, signal) {
-      await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal);
+      await web(alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal);
     },
     async invite(alias, input, signal) {
       const accept = input.users.length === 1 ? { accept: ["already_in_channel"] } : {};
-      await webCall(ctx, alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept);
+      await web(alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept);
     },
     async postMessage(alias, input, signal) {
       const params = { channel: input.channel, text: input.text, ...input.threadTs === void 0 ? {} : { thread_ts: input.threadTs } };
-      const { body } = await webCall(ctx, alias, "chat.postMessage", params, signal);
+      const { body } = await web(alias, "chat.postMessage", params, signal);
       const channel = text4(body["channel"]);
       const ts = text4(body["ts"]);
       if (channel === void 0 || !CHANNEL2.test(channel) || ts === void 0 || !TS4.test(ts)) {
@@ -22234,13 +22397,13 @@ function createSlackProvider(ctx) {
       return { channel, ts };
     },
     async user(alias, id, signal) {
-      return userOf((await webCall(ctx, alias, "users.info", { user: id }, signal)).body, id);
+      return userOf((await web(alias, "users.info", { user: id }, signal)).body, id);
     },
     async conversation(alias, id, signal) {
-      return conversationOf((await webCall(ctx, alias, "conversations.info", { channel: id, include_num_members: "true" }, signal)).body, id);
+      return conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal)).body, id);
     },
     async openDirect(alias, user, signal) {
-      const { body } = await webCall(ctx, alias, "conversations.open", { users: user, return_im: "true" }, signal);
+      const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal);
       const channel = isRecord8(body["channel"]) ? body["channel"] : {};
       const id = channel["id"];
       if (typeof id !== "string" || !CHANNEL2.test(id)) {
@@ -22251,16 +22414,16 @@ function createSlackProvider(ctx) {
     },
     async message(alias, input, signal) {
       const params = { channel: input.channel, ts: input.threadTs, oldest: input.ts, latest: input.ts, inclusive: "true", limit: String(REPLIES_LIMIT) };
-      return messageOf((await webCall(ctx, alias, "conversations.replies", params, signal)).body, input.ts);
+      return messageOf((await web(alias, "conversations.replies", params, signal)).body, input.ts);
     },
     async shareFiles(alias, input, signal) {
       const files = JSON.stringify(input.files.map((file2) => file2.title === void 0 ? { id: file2.id } : { id: file2.id, title: file2.title }));
-      const { body } = await webCall(ctx, alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal);
+      const { body } = await web(alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal);
       const ts = sharedTs(body, input.channel);
       return ts === void 0 ? { channel: input.channel } : { channel: input.channel, ts };
     },
     async deleteMessage(alias, input, signal) {
-      await webCall(ctx, alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal);
+      await web(alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal);
     }
   };
 }
@@ -22355,11 +22518,15 @@ var src_default = Plugin.define({
     if (!level.ok) {
       throw new Error(`OPTIONS_INVALID: ${level.problems.join("; ")}. Next step: set access to all, ask-changes or read-only.`);
     }
+    const policyFor = (alias) => {
+      const account = plan.value.accounts.find((entry) => entry.alias === alias);
+      return account === void 0 ? void 0 : policyOf(account.profile, options.oauth.scopes);
+    };
     const context = {
       manifest,
       profiles: plan.value.accounts,
       options,
-      provider: createSlackProvider(ctx),
+      provider: createSlackProvider(ctx, policyFor),
       version: version2,
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],

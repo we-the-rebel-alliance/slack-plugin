@@ -25,17 +25,18 @@ can carry it.
 
 | File | What it proves |
 |---|---|
-| `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the alias's scopes and no server without a client ID |
+| `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the sign-in choice's scopes and no server without a client ID |
 | `test/unit/channel-invite.test.ts` | the `channel_invite` declaration, public and private invites, the single already-there case and the refused mixed list, the other refusals and the read-only denial |
 | `test/unit/dependencies.test.ts` | the lockfile resolves every cross-spawn at 7.1.0 or later, and the manifest's override holds it there |
 | `test/unit/dist.test.ts` | the committed bundle is the server entry, and a fresh bundle leaves it unchanged |
-| `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces |
+| `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices and a scope the app does not offer |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
 | `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
 | `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all and keeps the act door's checks, and the commit's one post |
 | `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
 | `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, and the one delete |
 | `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
+| `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
 | `test/unit/release.test.ts` | the release publishes the package, the conformance report and the checksums |
 | `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
@@ -44,8 +45,9 @@ can carry it.
 
 ## The conformance fixture
 
-`fixtures/conformance.json` is recorded from the plugin's own handlers over the two synthetic workspaces. After a
-handler change, record it again and commit the result:
+`fixtures/conformance.json` is recorded from the plugin's own handlers over the two synthetic workspaces. It carries the
+personal account's Read-only shortfalls and a recorded `SCOPE_MISSING` refusal with its provider-admin shortfall. After
+a handler change, record it again and commit the result:
 
 ```sh
 SLACK_RECORD=1 node --test test/unit/fixture.test.ts

@@ -8,7 +8,9 @@ import { createSlackProvider, identityOf } from "../../src/provider/slack.ts"
 import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
 import { callTool } from "../../src/provider/mcp.ts"
 import { credential, credentials, webCall, type WebContext } from "../../src/provider/web.ts"
+import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { failure } from "../../src/errors.ts"
+import { policyOf } from "../../src/scopes.ts"
 import { callFor } from "../support/context.ts"
 
 /** A JWT-shaped fake, assembled at runtime so no file in the repository carries a credential-shaped literal. */
@@ -157,6 +159,29 @@ test("webCall maps Slack's refusals to contract codes, never echoing the token",
       assert.match(message, new RegExp(`^${item.code}: `), item.code)
       assert.equal(message.includes(ACCESS), false, "the token never appears in a refusal")
     }
+  }
+})
+
+test("a SCOPE_MISSING refusal carries the account and its shortfall", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "missing_scope", needed: "chat:write" }) })) as unknown as typeof globalThis.fetch
+  try {
+    await withFetch(stub, () => webCall(webContext(), "work", "chat.postMessage", { channel: "C0AAWORK01", text: "hello" }, undefined, {}, policyOf({ access: "write" }, DEFAULT_SCOPES)))
+    assert.fail("expected SCOPE_MISSING")
+  } catch (error) {
+    assert.equal((error as { account?: string }).account, "work")
+    assert.deepEqual((error as { shortfall?: unknown }).shortfall, { what: "Slack: post, reply and delete messages", fix: "sign_in", signIn: { access: "write" } })
+  }
+})
+
+test("a scope the app does not offer is a provider-admin shortfall, never a sign-in one", async () => {
+  const offered = DEFAULT_SCOPES.filter((scope) => scope !== "groups:write")
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "missing_scope", needed: "groups:write" }) })) as unknown as typeof globalThis.fetch
+  try {
+    await withFetch(stub, () => webCall(webContext(), "work", "conversations.invite", { channel: "C0AAWORK01", users: "U0AAKAI001" }, undefined, {}, policyOf({ access: "write" }, offered)))
+    assert.fail("expected SCOPE_MISSING")
+  } catch (error) {
+    assert.deepEqual((error as { shortfall?: unknown }).shortfall, { what: "Slack: create a private channel and invite people", fix: "provider_admin" })
+    assert.match((error as Error).message, /The Slack app's administrator adds groups:write/)
   }
 })
 
