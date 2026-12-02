@@ -100,12 +100,21 @@
           "additionalProperties": {
             "type": "object",
             "properties": {
+              "access": {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "write"
+                ],
+                "default": "write",
+                "description": "What this alias's sign-in asks Slack for: read only, or read and write. The app and the scopes below are the ceiling."
+              },
               "scopes": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "The Slack user scopes this alias's sign-in asks for; the oauth.scopes list when absent."
+                "description": "The most user scopes this alias's sign-in may ask for; oauth.scopes when absent."
               }
             },
             "additionalProperties": false
@@ -136,7 +145,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "The Slack user scopes every alias asks for unless its profile lists its own."
+              "description": "The most Slack user scopes any sign-in may ask for; the plugin's default list when absent."
             },
             "auth_server_metadata_url": {
               "type": "string",
@@ -806,7 +815,7 @@
     "@opencode/plugin": "2.4.1",
     "@opencode/sdk": "2.4.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "github:we-the-rebel-alliance/plugin-contract#v0.1.1",
+    "@we-the-rebel-alliance/plugin-contract": "github:we-the-rebel-alliance/plugin-contract#842214c5b3753bd12f8a9366da1065f3cd42f17e",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

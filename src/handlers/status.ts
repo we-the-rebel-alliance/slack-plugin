@@ -4,17 +4,17 @@
  *
  * `statusAnswer` builds the whole answer from what the handler already knows, so no state is kept between `register`
  * and this call. The same builder serves the `status` method and the `/slack` command, so the two cannot disagree.
- * An account whose sign-in lacks a default scope is an error with the scopes it lacks, because the write those scopes
- * carry is a capability the agent looks for and finds absent. Every answer's account list also goes to the contract's
- * account recorder, which writes one event for each alias whose state changed since the last read (contract §19).
+ * A ready account carries a shortfall for each default scope its sign-in does not hold: the person's sign-in choice may
+ * allow it (sign in again), this deployment's settings may not, or the Slack app's administrator must add it. Every
+ * answer's account list also goes to the contract's account recorder, which writes one event for each alias whose
+ * state changed since the last read (contract §19).
  */
-import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountSignal, type StatusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountSignal, type Shortfall, type StatusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
-import { scopesOf } from "../accounts.ts"
-import { DEFAULT_SCOPES } from "../defaults.ts"
 import type { SlackIdentity } from "../provider/types.ts"
+import { policyOf, shortfallsFor } from "../scopes.ts"
 import type { HandlerContext } from "./index.ts"
 
 /** The contract's owner for a Slack sign-in: the user, with the workspace and grid as organizations. */
@@ -36,17 +36,14 @@ export function ownerOf(identity: SlackIdentity): {
 /** The status answer from the context and the unguarded-agent result, for the method and the command. */
 export async function statusOf(context: HandlerContext, unguardedAgents: UnguardedAgentsResult, signal?: AbortSignal): Promise<StatusAnswer> {
   const signals: Record<string, AccountSignal> = {}
-  const missingAnywhere: string[] = []
   for (const profile of context.profiles) {
     try {
       const identity = await context.provider.identity(profile.alias, signal)
-      const missing = missingScopes(scopesOf(profile.profile, context.options.oauth.scopes), identity.scopes)
-      if (missing.length === 0) {
-        signals[profile.alias] = { state: "ready", owner: ownerOf(identity) }
-      } else {
-        missingAnywhere.push(...missing)
-        const what = missing.length === 1 ? `the default scope ${missing[0]}` : `the default scopes ${missing.join(", ")}`
-        signals[profile.alias] = { state: "error", owner: ownerOf(identity), reason: `The sign-in lacks ${what}.` }
+      const shortfalls = identity.scopes === undefined ? [] : shortfallsFor(policyOf(profile.profile, context.options.oauth.scopes), identity.scopes)
+      signals[profile.alias] = {
+        state: "ready",
+        owner: ownerOf(identity),
+        ...(shortfalls.length === 0 ? {} : { shortfalls }),
       }
     } catch (error) {
       if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in" }
@@ -60,24 +57,23 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     version: context.version,
     hostVersion: context.hostVersion,
     accounts,
-    problems: [...context.problems, ...(missingAnywhere.length === 0 ? [] : [scopeStep(missingAnywhere)])],
+    problems: [...context.problems],
     unguardedAgents,
   })
 }
 
-/** The default scopes a sign-in was asked for and does not hold; none when Slack named no scopes in its answer. */
-export function missingScopes(requested: readonly string[], granted: readonly string[] | undefined): readonly string[] {
-  if (granted === undefined) return []
-  const held = new Set(granted)
-  return DEFAULT_SCOPES.filter((scope) => requested.includes(scope) && !held.has(scope))
-}
-
-/** The one step for the default scopes a sign-in lacks: they were asked for, so signing in again grants them. */
-function scopeStep(missing: readonly string[]): string {
-  const creates = missing.includes("channels:write") || missing.includes("groups:write")
-  return creates
-    ? "Sign in again to let the agent create channels and invite people. If they stay missing, the app's administrator adds them from docs/slack-app-manifest.json."
-    : "Sign in again so the agent has every scope this plugin asks for. If one stays missing, the app's administrator adds it from docs/slack-app-manifest.json."
+/** What a shortfall's fix means for the `/slack` text. */
+function fixText(shortfall: Shortfall): string {
+  switch (shortfall.fix) {
+    case "sign_in":
+      return shortfall.signIn?.["access"] === "write" ? "sign in again with Read and write" : "sign in again"
+    case "settings":
+      return "this deployment's settings do not allow it"
+    case "provider_admin":
+      return "the Slack app's administrator can add it"
+    case "none":
+      return "nothing allows it for this account"
+  }
 }
 
 /** The status answer as one message for `/slack`: the state, every alias and owner, and the next step. */
@@ -86,8 +82,9 @@ export function statusText(answer: StatusAnswer): string {
   for (const account of answer.accounts) {
     const names = account.owner === undefined ? [] : [account.owner.label, ...(account.owner.orgs ?? []).map((org) => org.label)]
     const owner = names.length === 0 ? "" : ` (${[...new Set(names)].join(", ")})`
-    const reason = account.reason === undefined ? "" : ` — ${account.reason}`
+    const reason = account.reason === undefined ? "" : `: ${account.reason}`
     lines.push(`- ${account.alias}: ${account.state}${owner}${reason}`)
+    for (const shortfall of account.shortfalls ?? []) lines.push(`  - ${shortfall.what}: ${fixText(shortfall)}.`)
   }
   if (answer.unguardedAgents.length > 0) lines.push(`Agents without the generated rules: ${answer.unguardedAgents.join(", ")}.`)
   if (answer.nextStep !== null) lines.push(`Next step: ${answer.nextStep}`)
@@ -99,7 +96,7 @@ const EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: fals
 /** The status handler: one probe-like `auth.test` per alias, then the contract's answer. */
 export function statusHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Read the Slack plugin's state: its host range, every account alias with its owner and any default scopes its sign-in lacks, and the next step when one is not ready.",
+    description: "Read the Slack plugin's state: its host range, every account alias with its owner and what it cannot do yet, and the next step when one is not ready.",
     input: EMPTY_INPUT,
     output: STATUS_SCHEMA,
     async run(_input, call) {

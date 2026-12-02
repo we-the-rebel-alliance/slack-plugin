@@ -14,7 +14,7 @@ import { createAccountTelemetry, type AccountProfile, type AccountTelemetry } fr
 import type { MethodCall, HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
-import { readOptions } from "../../src/options.ts"
+import { readOptions, type SlackOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { createFakeProvider } from "./fake.ts"
 
@@ -72,8 +72,8 @@ export function callFor(account: string, options: { readonly bus?: Bus; readonly
 }
 
 /** The handler table over a fake provider, with its own account log unless the test names one. */
-export function handlersWith(provider: SlackProvider, problems: readonly string[] = [], accountEvents: AccountTelemetry = testAccountEvents()): HandlerTable {
-  return createHandlers({ manifest, profiles: PROFILES, options: OPTIONS, provider, version, hostVersion: "2.4.1", problems, accountEvents })
+export function handlersWith(provider: SlackProvider, problems: readonly string[] = [], accountEvents: AccountTelemetry = testAccountEvents(), profiles: readonly AccountProfile[] = PROFILES, options: SlackOptions = OPTIONS): HandlerTable {
+  return createHandlers({ manifest, profiles, options, provider, version, hostVersion: "2.4.1", problems, accountEvents })
 }
 
 /** The table over the default fake. */

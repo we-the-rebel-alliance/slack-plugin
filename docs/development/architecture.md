@@ -7,6 +7,7 @@
 | Entry | `src/index.ts` | One `register` call: gate the host, read the options, register the accounts, hand over the handler table. |
 | Manifest | `package.json` `capabilities` | Every method, source and event. `src/manifest.ts` reads it from the installed package. |
 | Accounts | `src/accounts.ts` | The global Slack-app sign-in, one MCP server per alias, the alias's scopes and redirect. |
+| Scopes | `src/scopes.ts` | The person's sign-in choice, the scopes it asks for, and the shortfall of a scope it does not hold. |
 | Provider | `src/provider/` | The two endpoints, the MCP tool call and the Web API call. |
 | Handlers | `src/handlers/` | One file per method or planned write, every provider call behind `SlackProvider`, and Slack's two answer shapes parsed into contract events. |
 | Skills | `skills/slack/`, `skills/slack-search/` | The main skill (accounts, access, errors) and the search/read workflow. |

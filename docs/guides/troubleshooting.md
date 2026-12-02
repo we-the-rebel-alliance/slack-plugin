@@ -17,16 +17,18 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 - **No server at all**: the plugin registers a server only when it resolves the app's client ID. Paste it in `/connect`
   under **Slack app client ID**, or set `oauth.client_id`, then restart.
 - **`error`**: status gives the reason and the next step. A reason is redacted and cut, and never carries a token.
-- **A write tool is absent**: `status` names the default scopes the sign-in lacks, such as `channels:write` and
-  `groups:write` for creating a channel and inviting people. Sign in again to grant them. If a scope stays missing after
-  that, the Slack app does not offer it: its administrator adds it to the app's user scopes from
-  [`docs/slack-app-manifest.json`](../slack-app-manifest.json), then people sign in again.
+- **A write tool is absent, or the account cannot do something yet**: `status` lists a shortfall for each default scope
+  the sign-in does not hold, with what it cannot do and its `fix`. `sign_in`: sign in again, choosing Read and write for
+  a write scope. `settings`: this deployment's options do not ask for it; add it to `oauth.scopes` and the alias's
+  `scopes`. `provider_admin`: the Slack app does not offer it, so its administrator adds it to the app's user scopes
+  from [`docs/slack-app-manifest.json`](../slack-app-manifest.json), then people sign in again. `none`: nothing allows
+  it for that account.
 
 ## A call is refused
 
 | Code | Next step |
 |---|---|
-| `SCOPE_MISSING` | Slack named a scope the sign-in lacks. Add it to the Slack app and to `oauth.scopes`, then sign in again. A private channel's history needs `groups:history`; a group message marked read needs `mpim:write`; a send or a reply needs `chat:write`, a send to a person `im:write` and a send with files `files:write`, which are defaults; deleting a message in a private channel needs `groups:history`. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
+| `SCOPE_MISSING` | Slack named a scope the sign-in lacks, and the refusal carries the account and a shortfall. Follow the shortfall's `fix`: sign in again with Read and write for `sign_in`; add the scope to `oauth.scopes` and the alias's `scopes` for `settings`; ask the Slack app's administrator for `provider_admin`; for `none`, nothing allows it. A private channel's history needs `groups:history`; a group message marked read needs `mpim:write`; a send or a reply needs `chat:write`, a send to a person `im:write` and a send with files `files:write`, which are defaults; deleting a message in a private channel needs `groups:history`. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Pass one of the aliases the failure lists. [Several workspaces](several-workspaces.md) has the steps. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope. Read again without it. |
 | `CURSOR_EXPIRED` | Slack no longer keeps that history. Read again without the cursor. |

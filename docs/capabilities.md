@@ -103,7 +103,7 @@ moves past it.
 
 | Method | Reads | Notes |
 |---|---|---|
-| `status` | nothing | The versions, each alias's state and owner, the agents the access rules miss. |
+| `status` | nothing | The versions, each alias's state and owner, what a ready account cannot do yet as a shortfall with its fix, and the agents the access rules miss. |
 | `accounts_list` | `auth.test`, once per credential | Every signed-in account by OpenCode credential id, with Slack's workspace and user names and which credential is active. |
 | `probe` | `auth.test` (the profile read is declared for the inventory, not called) | The account and owner, with `orgs` naming the workspace and, on a grid, the organization. No content. |
 | `events_list` | the workspace source | Oldest first; the cursor is bound to the account and scope. |
@@ -199,8 +199,9 @@ to list the tool. For a channel that already exists, the plugin's own `channel_i
 to a `C…` or `G…` conversation with `conversations.invite`. It is a `share` too: it asks at `ask-changes` and is off at
 `read-only`. It answers the channel id and the ids it invited. Slack refuses the whole list when any named person cannot
 join, and the plugin reports that refusal; a call that names one person already in the channel is its answer, because
-that person is already there. If a tool is missing, call `status`: it names the default scopes the sign-in lacks and the
-next step. A scope that stays missing after signing in again is one the Slack app's administrator adds from
+that person is already there. If a tool is missing, call `status`: it lists a shortfall for each default scope the
+sign-in lacks, with what the account cannot do and its fix. A `sign_in` shortfall asks for Read and write; a
+`provider_admin` one is a scope the Slack app does not offer, which its administrator adds from
 [`docs/slack-app-manifest.json`](slack-app-manifest.json).
 
 ## The five narrow reads

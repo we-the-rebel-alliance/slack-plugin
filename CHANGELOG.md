@@ -1,8 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- A Slack sign-in asks Read-only or Read and write from the alias's `access`, and `status` reports what an account cannot do yet as the contract's shortfall, including a write scope the app does not offer (`provider_admin`).
+
 ## 0.0.4 (2026-12-01)
 
 - `channel_invite` invites up to 100 named people to a channel that already exists, with `conversations.invite`.
+- The `slack` skill says how to behave around a send: send only what was asked, to whom it was asked; say who it reaches
+  and the exact text before `send`; send once and never retry blindly; attach only the named files; give the permalink;
+  and keep the person's access choice (#80).
 
 ## 0.0.3 (2026-12-01)
 

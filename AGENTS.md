@@ -1,8 +1,8 @@
 # AGENTS.md: Slack plugin (`slack`)
 
 For agents working in this repository. Read it fully before changing anything. The plugin follows
-[the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md) and
-[the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md); where this file is
+[the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md) and
+[the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md); where this file is
 silent, they decide.
 
 ## What this plugin is
@@ -17,7 +17,9 @@ resolves the conversation from a person's user id or a channel id and names who 
 is the way to post. Slack's create-conversation tool creates a channel and invites the people named in the same approved
 call, and `channel_invite` adds people to a channel that already exists. Each account alias is one Slack workspace, held
 by Slack's MCP server with its own OAuth sign-in; one global Slack-app integration carries the client ID every alias signs
-in with.
+in with. The alias's `access` is the person's choice: Read-only asks the read scopes, and Read and write asks the read and
+write scopes. `status` reports what a ready account cannot do yet as the contract's shortfall, with the fix that would
+allow it.
 
 ## Names
 
@@ -54,6 +56,7 @@ docs/                   index, getting started, guides, reference and developmen
 src/index.ts            one register call: assertHost, options, accounts, handlers
 src/manifest.ts         the installed package's capabilities and version
 src/options.ts          oauth, events.channels, the profile scopes
+src/scopes.ts           the sign-in choice, its scopes and its shortfalls
 src/accounts.ts         slack-app client ID, one MCP server per alias
 src/provider/           endpoints, MCP tool calls, Web API calls
 src/handlers/           one file per method, plus Slack's message and channel parsing

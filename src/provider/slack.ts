@@ -7,7 +7,8 @@ import { serverName } from "../accounts.ts"
 import { failure } from "../errors.ts"
 import { channelOptions, channelPage } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
-import { credentials, webCall, webCallWithToken } from "./web.ts"
+import { credentials, webCall, webCallWithToken, type WebCallOptions } from "./web.ts"
+import type { ScopePolicy } from "../scopes.ts"
 import type {
   ChannelOption,
   ChannelPage,
@@ -130,21 +131,26 @@ function sharedTs(body: Readonly<Record<string, unknown>>, channel: string): str
   return undefined
 }
 
-/** A fresh provider over one plugin context. */
-export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "integration">): SlackProvider {
+/** A fresh provider over one plugin context, with each alias's scope policy for a refusal's shortfall. */
+export function createSlackProvider(
+  ctx: Pick<Plugin.Context, "tool" | "mcp" | "integration">,
+  policyFor?: (alias: string) => ScopePolicy | undefined,
+): SlackProvider {
   const server = (alias: string) => serverName(alias)
+  const web = (alias: string, method: Parameters<typeof webCall>[2], params: Readonly<Record<string, string>>, signal?: AbortSignal, options?: WebCallOptions) =>
+    webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
   return {
     asOf: () => new Date().toISOString(),
 
     async identity(alias, signal) {
-      const answer = await webCall(ctx, alias, "auth.test", {}, signal)
+      const answer = await web(alias, "auth.test", {}, signal)
       return identityOf(answer.body, alias, answer.scopes)
     },
 
     async accounts(alias, signal): Promise<readonly SignedInAccount[]> {
       const found: SignedInAccount[] = []
       for (const stored of await credentials(ctx, alias)) {
-        const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal)
+        const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal, {}, policyFor?.(alias))
         found.push({ credentialID: stored.id, active: stored.active, identity: identityOf(answer.body, alias, answer.scopes) })
       }
       return found
@@ -176,7 +182,7 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
     },
 
     async search(alias, input: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<SearchPage> {
-      const { body } = await webCall(ctx, alias, "assistant.search.context", input, signal)
+      const { body } = await web(alias, "assistant.search.context", input, signal)
       const results = isRecord(body["results"]) ? body["results"] : {}
       const messages = Array.isArray(results["messages"]) ? results["messages"] : []
       const metadata = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
@@ -190,7 +196,7 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
     },
 
     async mark(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void> {
-      await webCall(ctx, alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal)
+      await web(alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal)
     },
 
     async invite(alias, input: { readonly channel: string; readonly users: readonly string[] }, signal?: AbortSignal): Promise<void> {
@@ -198,12 +204,12 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
       // already a member, that refusal is the answer its intent asked for; a longer list stays all or nothing, so its
       // refusal reaches the caller and nobody is reported as invited.
       const accept = input.users.length === 1 ? { accept: ["already_in_channel"] } : {}
-      await webCall(ctx, alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept)
+      await web(alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept)
     },
 
     async postMessage(alias, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }> {
       const params = { channel: input.channel, text: input.text, ...(input.threadTs === undefined ? {} : { thread_ts: input.threadTs }) }
-      const { body } = await webCall(ctx, alias, "chat.postMessage", params, signal)
+      const { body } = await web(alias, "chat.postMessage", params, signal)
       const channel = text(body["channel"])
       const ts = text(body["ts"])
       if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) {
@@ -213,15 +219,15 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
     },
 
     async user(alias, id: string, signal?: AbortSignal): Promise<SlackUser> {
-      return userOf((await webCall(ctx, alias, "users.info", { user: id }, signal)).body, id)
+      return userOf((await web(alias, "users.info", { user: id }, signal)).body, id)
     },
 
     async conversation(alias, id: string, signal?: AbortSignal): Promise<SlackConversation> {
-      return conversationOf((await webCall(ctx, alias, "conversations.info", { channel: id, include_num_members: "true" }, signal)).body, id)
+      return conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal)).body, id)
     },
 
     async openDirect(alias, user: string, signal?: AbortSignal): Promise<{ readonly channel: string; readonly user?: string }> {
-      const { body } = await webCall(ctx, alias, "conversations.open", { users: user, return_im: "true" }, signal)
+      const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal)
       const channel = isRecord(body["channel"]) ? body["channel"] : {}
       const id = channel["id"]
       if (typeof id !== "string" || !CHANNEL.test(id)) {
@@ -233,18 +239,18 @@ export function createSlackProvider(ctx: Pick<Plugin.Context, "tool" | "mcp" | "
 
     async message(alias, input: { readonly channel: string; readonly ts: string; readonly threadTs: string }, signal?: AbortSignal): Promise<SlackMessage | undefined> {
       const params = { channel: input.channel, ts: input.threadTs, oldest: input.ts, latest: input.ts, inclusive: "true", limit: String(REPLIES_LIMIT) }
-      return messageOf((await webCall(ctx, alias, "conversations.replies", params, signal)).body, input.ts)
+      return messageOf((await web(alias, "conversations.replies", params, signal)).body, input.ts)
     },
 
     async shareFiles(alias, input: { readonly channel: string; readonly text: string; readonly files: readonly PendingFile[] }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts?: string }> {
       const files = JSON.stringify(input.files.map((file) => (file.title === undefined ? { id: file.id } : { id: file.id, title: file.title })))
-      const { body } = await webCall(ctx, alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal)
+      const { body } = await web(alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal)
       const ts = sharedTs(body, input.channel)
       return ts === undefined ? { channel: input.channel } : { channel: input.channel, ts }
     },
 
     async deleteMessage(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void> {
-      await webCall(ctx, alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal)
+      await web(alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal)
     },
   }
 }

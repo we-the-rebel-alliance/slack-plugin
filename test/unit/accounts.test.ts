@@ -5,10 +5,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import { APP_INTEGRATION_ID, registerAppIntegration, registerSlackAccounts, resolveClient, scopesOf, serverConfig, serverName } from "../../src/accounts.ts"
-import { DEFAULT_SCOPES } from "../../src/defaults.ts"
+import { APP_INTEGRATION_ID, registerAppIntegration, registerSlackAccounts, resolveClient, serverConfig, serverName } from "../../src/accounts.ts"
+import { DEFAULT_SCOPES, READ_SCOPES, WRITE_SCOPES } from "../../src/defaults.ts"
 import { manifest } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
+import { policyOf, requestedScopes } from "../../src/scopes.ts"
 
 const OPTIONS = readOptions({ accounts: { work: {}, personal: { scopes: ["channels:read"] } }, oauth: { client_id: "1234.5678", scopes: ["channels:read", "users:read"] } })
 
@@ -18,15 +19,34 @@ test("one server per alias, named from the plugin's name", () => {
   assert.equal(accountName("slack", "personal"), "slack-personal")
 })
 
-test("a server carries the app's client ID, the alias's scopes and the plugin's redirect", () => {
+test("a server carries the app's client ID, the alias's requested scopes and the plugin's redirect", () => {
   const server = serverConfig(OPTIONS, undefined) as { type: string; url: string; oauth: Record<string, unknown> }
   assert.equal(server.type, "remote")
   assert.equal(server.url, "https://mcp.slack.com/mcp")
   assert.equal(server.oauth["client_id"], "1234.5678")
   assert.equal(server.oauth["redirect_uri"], "http://localhost:8765/callback")
   assert.equal(server.oauth["scope"], "channels:read users:read")
-  assert.deepEqual(scopesOf({ scopes: ["channels:read"] }, DEFAULT_SCOPES), ["channels:read"])
-  assert.deepEqual(scopesOf(undefined, DEFAULT_SCOPES), DEFAULT_SCOPES)
+  assert.deepEqual(requestedScopes(policyOf({ scopes: ["channels:read"] }, DEFAULT_SCOPES)), ["channels:read"])
+  assert.deepEqual(requestedScopes(policyOf(undefined, DEFAULT_SCOPES)), DEFAULT_SCOPES)
+})
+
+test("a Read-only sign-in asks only the read scopes, and a Read and write sign-in asks both", () => {
+  assert.deepEqual(requestedScopes(policyOf({ access: "read" }, DEFAULT_SCOPES)), READ_SCOPES)
+  assert.deepEqual(requestedScopes(policyOf({ access: "write" }, DEFAULT_SCOPES)), DEFAULT_SCOPES)
+  assert.deepEqual(requestedScopes(policyOf(undefined, DEFAULT_SCOPES)), DEFAULT_SCOPES, "no choice means Read and write")
+  for (const scope of WRITE_SCOPES) assert.ok(requestedScopes(policyOf({ access: "write" }, DEFAULT_SCOPES)).includes(scope), scope)
+  for (const scope of WRITE_SCOPES) assert.ok(!requestedScopes(policyOf({ access: "read" }, DEFAULT_SCOPES)).includes(scope), scope)
+})
+
+test("a sign-in asks only for scopes the app offers and the alias allows", () => {
+  const offered = DEFAULT_SCOPES.filter((scope) => scope !== "chat:write")
+  assert.ok(!requestedScopes(policyOf({ access: "write" }, offered)).includes("chat:write"), "the app does not offer it")
+  assert.ok(!requestedScopes(policyOf({ access: "write", scopes: ["channels:read"] }, DEFAULT_SCOPES)).includes("chat:write"), "the alias's own list narrows it")
+  assert.deepEqual(requestedScopes(policyOf({ access: "write", scopes: ["channels:read"] }, DEFAULT_SCOPES)), ["channels:read"])
+})
+
+test("a profile that leaves no scope for the chosen access is refused, never an empty sign-in", () => {
+  assert.throws(() => requestedScopes(policyOf({ access: "read", scopes: ["chat:write"] }, DEFAULT_SCOPES)), /leaves no read scope/)
 })
 
 test("the Slack app integration is registered with a client-ID key method", async () => {

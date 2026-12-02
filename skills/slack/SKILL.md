@@ -21,9 +21,11 @@ guess an alias: if the person has not said which workspace, ask.
 ## Access levels
 
 `all` runs everything the table allows. `ask-changes` runs reads and asks before a change. `read-only` runs reads only.
-A method's `effect` narrows this at every level: `mentions_list`, `direct_list`, `direct_thread_read`, Slack's
-private-search tool, Slack's file-read tool and Slack's raw write tools (send, draft, schedule and file share) are
-`deny`, so they are denied even at `all`; only a later allow rule for one agent or tool runs one. A write needs an
+The plugin's access is the ceiling on what an agent may do. The account's own `access` is the person's sign-in choice:
+Read-only asks Slack for the read scopes, and Read and write asks the read and write scopes. A method's `effect` narrows
+this at every level: `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private-search tool, Slack's file-read
+tool and Slack's raw write tools (send, draft, schedule and file share) are `deny`, so they are denied even at `all`; only
+a later allow rule for one agent or tool runs one. A write needs an
 OpenCode ask or, over RPC, a host-signed action grant; an allow rule alone is not a confirmation. Never work around a
 refusal: say what was refused and why.
 
@@ -63,6 +65,21 @@ To remove a message the account posted, `slack.delete` takes its permalink, as `
 refuses a message someone else wrote. If a message went to the wrong place, tell the person, and delete it only when they
 ask.
 
+### Before and after a send
+
+A send speaks for the person, so be mindful and precise:
+
+1. Send only what the person asked for, to the person or channel they named. If the name could match more than one,
+   ask which one before `plan_send`.
+2. Before `send`, tell the person who the message reaches and where (a direct message with whom, or which channel),
+   with the exact text and any files, as `plan_send` answered.
+3. Send once per request. Never send again because a send seemed to fail: read the conversation or ask the person
+   first, because a retry posts twice.
+4. Attach only the files the person named for this message, and put nothing from another conversation or person into
+   it unless they asked.
+5. Give the person the permalink `send` answered.
+6. Keep the person's access choice: at `ask-changes` every write asks. Never look for a way round an Ask or a refusal.
+
 ## Reply to a message
 
 To reply to a message, `slack.reply` takes the message's permalink and the text: `plan_reply` shows the conversation, the
@@ -75,10 +92,11 @@ To create a channel and invite named people, call Slack's create-conversation to
 `read-only`. For a channel that already exists, call `tools.slack.channel_invite` with `channel` and `users` (one to 100
 user ids); it is a `share` too. Slack refuses the whole list if anyone cannot join, and a call that names one person
 already in the channel is the one accepted case, so invite only the people who are not there yet. The default sign-in
-scopes include `channels:write` for a public channel and `groups:write` for a private one. If a tool is missing, call
-`tools.slack.status` rather than reporting that the plugin cannot create channels: it names the default scopes the
-sign-in lacks and the next step. A scope that stays missing after signing in again is one the Slack app's administrator
-adds from `docs/slack-app-manifest.json`.
+scopes include `channels:write` for a public channel and `groups:write` for a private one when the account's choice is
+Read and write. If a tool is missing, call `tools.slack.status` rather than reporting that the plugin cannot create
+channels: it lists a shortfall with what the account cannot do and its fix. A `sign_in` shortfall needs the person to
+sign in again with Read and write; a `provider_admin` one is a scope the Slack app's administrator adds from
+`docs/slack-app-manifest.json`; a `settings` one means this deployment's options do not ask for it.
 
 ## Refusals are reported, never worked around
 
@@ -91,7 +109,7 @@ another conversation id or another account, and do not ask for a wider access le
 |---|---|
 | `NEEDS_SIGN_IN` | Run `/connect`, choose that alias's server (`slack` or `slack-work`), and sign in. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Ask which alias; the failure lists the ones the plugin serves. |
-| `SCOPE_MISSING` | Add the scope Slack names to the app and to the plugin's `oauth.scopes`, then sign in again. |
+| `SCOPE_MISSING` | Follow the refusal's shortfall `fix`: sign in again with Read and write for `sign_in`, add the scope to the plugin's options for `settings`, or ask the Slack app's administrator for `provider_admin`. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope: read again without it. |
 | `TOO_LARGE` | Read a narrower window or a smaller thread. |
 | `RATE_LIMITED` | Wait the time the failure names, then retry once. |

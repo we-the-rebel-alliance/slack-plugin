@@ -16,7 +16,7 @@ export interface OAuthOptions {
   readonly redirectUri: string
   /** The local port a proxy forwards an `https:` redirect to. */
   readonly callbackPort?: number
-  /** The user scopes a sign-in asks for unless the alias's profile lists its own. */
+  /** The most user scopes a sign-in may ask for unless the alias's profile names its own ceiling. */
   readonly scopes: readonly string[]
   /** An authorization-server metadata document to read instead of Slack's. */
   readonly authServerMetadataUrl?: string

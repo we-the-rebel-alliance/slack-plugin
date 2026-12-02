@@ -10,8 +10,11 @@
  * error code, never the answer.
  */
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import type { Shortfall } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { secretKinds } from "@we-the-rebel-alliance/plugin-contract/events"
+import { DEFAULT_SCOPES } from "../defaults.ts"
 import { failure, needsSignIn, rateLimited, scopeMissing } from "../errors.ts"
+import { shortfallFor, type ScopePolicy } from "../scopes.ts"
 import { SLACK_API_URL } from "./endpoints.ts"
 
 /** The part of the plugin context a Web API call needs: the server list, the integrations and the connection store. */
@@ -68,6 +71,15 @@ const SLACK_CODE = /^[a-z][a-z0-9_]{0,63}$/
 const NEEDED = /^[a-z][a-z0-9:._-]{0,63}(?:,[a-z][a-z0-9:._-]{0,63}){0,9}$/
 /** One Slack user scope, such as `channels:read` or `search:read.public`. */
 const SCOPE = /^[a-z][a-z0-9:._-]{0,63}$/
+/** The policy a standalone Web call falls back to: the plugin's own defaults at Read and write. */
+const DEFAULT_POLICY: ScopePolicy = { access: "write", offered: DEFAULT_SCOPES, ceiling: DEFAULT_SCOPES }
+
+/** The shortfall for a `missing_scope` answer: the named scope's, or a generic one when Slack named none the plugin knows. */
+function missingScope(needed: string, policy: ScopePolicy): Shortfall {
+  const named = needed.split(",")[0]?.trim()
+  if (named !== undefined && SCOPE.test(named)) return shortfallFor(named, policy)
+  return { what: "Slack: use a capability this sign-in does not allow", fix: "sign_in", signIn: { access: "write" } }
+}
 /** Slack's `Retry-After` header on a 429: whole seconds. */
 const RETRY_AFTER = /^\d{1,5}$/
 
@@ -195,14 +207,14 @@ export async function credentials(ctx: WebContext, alias: string): Promise<reado
  * One request to Slack's Web API as the alias's own sign-in. The answer is Slack's JSON, scrubbed of token-shaped
  * strings, with the scopes its `x-oauth-scopes` header lists; a refusal is a contract code with one next step.
  */
-export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal, options: WebCallOptions = {}): Promise<WebAnswer> {
+export async function webCall(ctx: WebContext, alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal, options: WebCallOptions = {}, policy: ScopePolicy = DEFAULT_POLICY): Promise<WebAnswer> {
   const found = await credential(ctx, alias)
   if (found === undefined) throw needsSignIn(alias, accountName("slack", alias), method)
-  return webCallWithToken(alias, method, params, found.token, signal, options)
+  return webCallWithToken(alias, method, params, found.token, signal, options, policy)
 }
 
 /** One Web API request with a credential already resolved: used for an account that is not the active one. */
-export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal, options: WebCallOptions = {}): Promise<WebAnswer> {
+export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal, options: WebCallOptions = {}, policy: ScopePolicy = DEFAULT_POLICY): Promise<WebAnswer> {
   const server = accountName("slack", alias)
   const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
@@ -240,7 +252,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)
   if (error === "missing_scope") {
     const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope"
-    throw scopeMissing(needed)
+    throw scopeMissing(alias, needed, missingScope(needed, policy))
   }
   if (error === "ratelimited") throw rateLimited(method)
   if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.")
