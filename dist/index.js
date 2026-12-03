@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FFNTFMPE.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BCIR6GMS.js
 import { createHash } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -7417,7 +7417,7 @@ function decodeBoundCursor(binding, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-277ZEV32.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MTDRMRCR.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7534,7 +7534,7 @@ function secretKinds(text5) {
   return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-44LATTWD.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YOJMX7DP.js
 import { createHash as createHash2 } from "node:crypto";
 var MANIFEST_VERSION = 1;
 var OPENCODE_RANGE = ">=2.4.1 <2.5.0";
@@ -7554,6 +7554,7 @@ var SOURCE_SIGNALS = ["bus", "mcp-events", "webhook"];
 var COST_CLASSES = ["free", "metered", "billed"];
 var ACTION_EFFECTS = ["local", "notify", "spend", "irreversible"];
 var ERROR_SURFACES = ["status"];
+var TOOL_LIST_EVENTS = ["sign_in", "sign_out", "account_change", "credential_refresh"];
 var MAX_BYTES_LIMIT = 1048576;
 var MAX_BYTES_DEFAULT = 65536;
 var SERVICE_ID_MAX = 128;
@@ -7943,14 +7944,14 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-R7H6FIK6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JFLYOFNF.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3AAQSBQM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZT5TO7LK.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -17329,7 +17330,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LZMWZMTJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JLH55LBI.js
 function pathText(path) {
   if (path.length === 0) return "the value";
   return path.map((part, index) => typeof part === "number" ? `[${part}]` : index === 0 ? String(part) : `.${String(part)}`).join("");
@@ -17359,7 +17360,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZYFH5Y74.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FJKRACFR.js
 var text = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -17501,7 +17502,7 @@ function isExtensionOutput(name) {
   return typeof name === "string" && EXTENSION_NAME.test(name);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AWBKLLW6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-V6VCGCQB.js
 import { createHash as createHash3 } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17745,12 +17746,27 @@ var methodsField = record(methodName, methodItem).superRefine((methods, context)
 var sourcesField = array(source);
 var actionsField = array(action);
 var eventsField = events;
+var toolListField = strictObject({
+  stable: literal(true).optional().describe("The tool list never changes after the plugin starts."),
+  changesOn: array(_enum(TOOL_LIST_EVENTS)).min(1).optional().describe("The closed list of events that change the tool list.")
+}).superRefine((value, context) => {
+  if (value.stable !== true && value.changesOn === void 0) {
+    context.addIssue({ code: "custom", path: [], message: "must declare stable: true, or changesOn with at least one event" });
+  }
+  if (value.stable === true && value.changesOn !== void 0) {
+    context.addIssue({ code: "custom", path: ["changesOn"], message: "a stable tool list names no event" });
+  }
+  if (value.changesOn !== void 0 && new Set(value.changesOn).size !== value.changesOn.length) {
+    context.addIssue({ code: "custom", path: ["changesOn"], message: "must not repeat an event" });
+  }
+}).describe("Whether the plugin's tool list is stable, or the closed list of events that change it. Absent: a host may list again on any event.");
 var top = looseObject({
   version: versionField,
   plugin,
   accounts: accountsInfo.optional(),
   options: optionsField,
   methods: methodsField,
+  toolList: toolListField.optional(),
   guestTools: guestToolsField.optional(),
   sources: sourcesField,
   actions: actionsField,
@@ -17764,7 +17780,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KCJCSVUC.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ERA7FBZT.js
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, fchmodSync, fstatSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, readSync, writeSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -18202,7 +18218,7 @@ function createEventLog(options) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FRX5LEEA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MKILQYKO.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -18623,7 +18639,7 @@ function createAccountTelemetry(manifest2, wiring) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GI42IWYJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OFFPX7SW.js
 var ACCESS_LEVELS = ["all", "ask-changes", "read-only"];
 var DEFAULT_ACCESS = "all";
 function accessLevel(options = {}) {
@@ -18762,7 +18778,7 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Q6OCFYTE.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2EEEKOGI.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -18839,7 +18855,7 @@ function checkBusData(name, event, value) {
   return checked.ok ? { ok: true, value: checked.value } : checked;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7RMNBDBG.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KXOTXD63.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -19030,7 +19046,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZC7YQTK7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AIGPBTAN.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -19453,7 +19469,7 @@ async function verifyGrant(request) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-66CRAKPW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DCYRHX4E.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain2(value)) return void 0;
