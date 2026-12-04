@@ -18,8 +18,10 @@ for the teams whose agents read and change their Slack content.
   sender, its conversation, its thread and its Slack permalink, so it can open the thread and be answered.
 - Sends a message to one person, by their user id, or to one channel, with files if it has any. The send action
   resolves the conversation, shows who the message reaches and the exact text, and posts only after the person confirms.
+  Every posted message ends with a line saying an agent sent it, which an alias turns off for itself alone with
+  `attribution: false`.
 - Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
-  and the exact text, and posts them only after the person confirms.
+  and the exact text, and posts them only after the person confirms. It carries the same line saying an agent sent it.
 - Deletes a message the account itself posted, behind one confirmation.
 - Reacts to a message and uploads a file.
 - Creates a channel and invites named people to it, invites people to a channel that already exists, and creates and

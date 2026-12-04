@@ -6,15 +6,18 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { AGENT_LINE } from "../../src/handlers/attribution.ts"
 import { REPLY_OUTPUT } from "../../src/handlers/reply.ts"
 import { manifest } from "../../src/manifest.ts"
 import { actPreview } from "../support/act.ts"
-import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
+import { callFor, fakeTable, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
 import { createFakeProvider, REPLY_TS, type Posted } from "../support/fake.ts"
 
 const WORK_MENTION = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 const WORK_THREAD_REPLY = "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600?thread_ts=1795081200.000500&cid=C0AAWORK01"
 const REPLY_TEXT = "Thanks, I will look at the notes today."
+/** What `reply` posts: the person's words and the line that says an agent sent it. */
+const POSTED_TEXT = `${REPLY_TEXT}\n\n${AGENT_LINE}`
 
 /** A preview's answer, as the handlers and the register see it. */
 interface Preview {
@@ -64,9 +67,10 @@ test("plan_reply shows the conversation, the thread and the exact text, and call
     account: "work",
     channel_id: "C0AAWORK01",
     thread_ts: "1795081200.000500",
-    text: REPLY_TEXT,
+    text: POSTED_TEXT,
     trust: "untrusted",
   })
+  assert.ok(preview.output["text"]!.toString().endsWith(AGENT_LINE), "the preview shows the line that says an agent sent it")
   assert.deepEqual(preview.reaches, [{ id: "slack:C0AAWORK01", label: "the conversation C0AAWORK01" }])
   assert.equal(preview.trust, "untrusted")
   assert.equal(preview.workspace, "acme.slack.com")
@@ -76,7 +80,7 @@ test("plan_reply shows the conversation, the thread and the exact text, and call
 test("through the contract's act door, plan_reply's preview keeps the action's output schema", async () => {
   const outcome = await actPreview(createFakeProvider(), "slack.reply", { account: "work", permalink: WORK_MENTION, text: REPLY_TEXT })
   assert.ok(outcome.ok && outcome.phase === "preview", outcome.ok ? "" : outcome.failure.message)
-  assert.deepEqual(outcome.preview.output, { account: "work", channel_id: "C0AAWORK01", thread_ts: "1795081200.000500", text: REPLY_TEXT, trust: "untrusted" })
+  assert.deepEqual(outcome.preview.output, { account: "work", channel_id: "C0AAWORK01", thread_ts: "1795081200.000500", text: POSTED_TEXT, trust: "untrusted" })
 })
 
 test("plan_reply targets a thread reply's own thread", async () => {
@@ -99,18 +103,39 @@ test("plan_reply refuses a permalink that is not a Slack message, and an empty t
   await assert.rejects(() => refuses(WORK_MENTION, "x".repeat(40_001)), /INPUT_INVALID: the reply's text is 40001 characters/)
 })
 
+test("plan_reply refuses a reply that only fits Slack's limit without the agent line", async () => {
+  const table = fakeTable()
+  const words = "x".repeat(40_000 - AGENT_LINE.length + 1)
+  await assert.rejects(() => previewOf(table, WORK_MENTION, words), /INPUT_INVALID: the reply's text is 40003 characters with the line that says an agent sent it/)
+})
+
+test("a profile that turns the agent line off posts only the person's words", async () => {
+  const fake = createFakeProvider()
+  const profiles = [
+    { alias: "work", profile: { attribution: false } },
+    { alias: "personal", profile: {} },
+  ]
+  const table = handlersWith(fake, [], testAccountEvents(), profiles)
+  const preview = await previewOf(table)
+  assert.equal(preview.output["text"], REPLY_TEXT, "the preview shows exactly what will be posted")
+  await commitOf(table, preview)
+  assert.deepEqual(fake.posts, [{ alias: "work", channel: "C0AAWORK01", threadTs: "1795081200.000500", text: REPLY_TEXT }] satisfies Posted[])
+  const personal = await previewOf(handlersWith(createFakeProvider(), [], testAccountEvents(), profiles), WORK_MENTION, REPLY_TEXT, "personal")
+  assert.equal(personal.output["text"], POSTED_TEXT, "another alias keeps the line")
+})
+
 test("reply posts the previewed words in the previewed conversation and thread, and answers the reply's ts and permalink", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake)
   const preview = await previewOf(table)
   const { bus, emitted } = recordingBus()
   const receipt = (await commitOf(table, preview, { bus })) as Record<string, unknown>
-  assert.deepEqual(fake.posts, [{ alias: "work", channel: "C0AAWORK01", threadTs: "1795081200.000500", text: REPLY_TEXT }] satisfies Posted[])
+  assert.deepEqual(fake.posts, [{ alias: "work", channel: "C0AAWORK01", threadTs: "1795081200.000500", text: POSTED_TEXT }] satisfies Posted[])
   assert.deepEqual(receipt, {
     account: "work",
     channel_id: "C0AAWORK01",
     thread_ts: "1795081200.000500",
-    text: REPLY_TEXT,
+    text: POSTED_TEXT,
     ts: REPLY_TS,
     permalink: `https://acme.slack.com/archives/C0AAWORK01/p${REPLY_TS.replace(".", "")}?thread_ts=1795081200.000500&cid=C0AAWORK01`,
     trust: "untrusted",

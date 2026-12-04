@@ -41,6 +41,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `oauth.auth_server_metadata_url` | string | — | An OAuth metadata document to read instead of Slack's. |
 | `accounts.<alias>.access` | `read` \| `write` | `"write"` | What that alias's sign-in asks Slack for: Read-only or Read and write. |
 | `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The most user scopes that alias's sign-in may ask for. |
+| `accounts.<alias>.attribution` | boolean | `true` | Say in every message the plugin posts through that alias that an agent sent it, as a last line. Set it to `false` to turn the line off for that alias alone. |
 
 ## The Slack app
 
@@ -80,4 +81,6 @@ a `sign_in` shortfall's `signIn` answer carries the choice that would allow a mi
 ## Accounts
 
 `accounts` maps an alias to a profile. An empty object is a valid profile; `access` is `read` or `write`, and `scopes`
-is the most that alias's sign-in may ask for instead of `oauth.scopes`.
+is the most that alias's sign-in may ask for instead of `oauth.scopes`. `attribution` is on unless it is `false`: every
+message the plugin posts through the alias then ends with `_Sent by an agent on your behalf._`, so a colleague reads who
+sent it. Turning it off is the alias's own explicit choice, and it is part of the account a grant names.

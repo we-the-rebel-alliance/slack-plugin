@@ -115,6 +115,10 @@
                   "type": "string"
                 },
                 "description": "The most user scopes this alias's sign-in may ask for; oauth.scopes when absent."
+              },
+              "attribution": {
+                "type": "boolean",
+                "description": "Say in every message the plugin posts through this alias that an agent sent it, as a last line; on unless this is false."
               }
             },
             "additionalProperties": false
@@ -580,7 +584,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 40000,
-              "description": "The reply's text, exactly as it will be posted."
+              "description": "The reply's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off."
             }
           },
           "required": [
@@ -648,7 +652,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 40000,
-              "description": "The message's text, exactly as it will be posted"
+              "description": "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off."
             },
             "files": {
               "type": "array",

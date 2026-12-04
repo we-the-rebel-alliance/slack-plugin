@@ -1085,7 +1085,7 @@
             "account": "work",
             "channel_id": "C0AAWORK01",
             "thread_ts": "1795081200.000500",
-            "text": "Thanks, I will look at the notes today.",
+            "text": "Thanks, I will look at the notes today.\n\n_Sent by an agent on your behalf._",
             "trust": "untrusted"
           },
           "reaches": [
@@ -1107,7 +1107,7 @@
           "account": "work",
           "channel_id": "C0AAWORK01",
           "thread_ts": "1795081200.000500",
-          "text": "Thanks, I will look at the notes today.",
+          "text": "Thanks, I will look at the notes today.\n\n_Sent by an agent on your behalf._",
           "ts": "1795085000.000700",
           "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1795085000000700?thread_ts=1795081200.000500&cid=C0AAWORK01",
           "trust": "untrusted"
@@ -1122,7 +1122,7 @@
             "account": "work",
             "to": "U0AAKAI001",
             "channel_id": "D0AAKAI001",
-            "text": "The rollout plan is ready for your review.",
+            "text": "The rollout plan is ready for your review.\n\n_Sent by an agent on your behalf._",
             "trust": "untrusted"
           },
           "reaches": [
@@ -1144,7 +1144,7 @@
           "account": "work",
           "to": "U0AAKAI001",
           "channel_id": "D0AAKAI001",
-          "text": "The rollout plan is ready for your review.",
+          "text": "The rollout plan is ready for your review.\n\n_Sent by an agent on your behalf._",
           "ts": "1795085000.000700",
           "permalink": "https://acme.slack.com/archives/D0AAKAI001/p1795085000000700",
           "trust": "untrusted"
