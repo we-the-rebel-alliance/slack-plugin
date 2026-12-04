@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.0.5 (2026-12-04)
 
 - A Slack sign-in asks Read-only or Read and write from the alias's `access`, and `status` reports what an account cannot do yet as the contract's shortfall, including a write scope the app does not offer (`provider_admin`).
+- The `slack.direct` events source reads direct messages, group messages, mentions and the user's own replies, with each item's sender, conversation, thread and permalink.
 
 ## 0.0.4 (2026-12-01)
 

@@ -99,7 +99,7 @@ test("the plugin registers every shipped skill on the real 2.4.1 host", { timeou
     const status = await host.rpc.call({ rpcID: "slack", method: "status", input: { sessionID: session.id, input: {} }, location })
     const answer = status.output as { readonly name?: string; readonly version?: string; readonly state?: string }
     assert.equal(answer.name, "slack")
-    assert.equal(answer.version, "0.0.4")
+    assert.equal(answer.version, "0.0.5")
     assert.ok(typeof answer.state === "string" && answer.state.length > 0)
   } finally {
     await host.close()
