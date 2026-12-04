@@ -51,7 +51,7 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     const installed = join(consumer, "node_modules", ...PACKAGE.split("/"))
     const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as Record<string, unknown>
     assert.equal(manifest["name"], PACKAGE)
-    assert.equal(manifest["version"], "0.0.4")
+    assert.equal(manifest["version"], "0.0.5")
     assert.equal((manifest["capabilities"] as { plugin: { host: { opencode: string } } }).plugin.host.opencode, ">=2.4.1 <2.5.0")
     for (const field of ["dependencies", "peerDependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"]) {
       assert.equal(manifest[field], undefined, field)
