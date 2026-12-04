@@ -7,16 +7,19 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { AGENT_LINE } from "../../src/handlers/attribution.ts"
 import { SEND_INPUT, SEND_OUTPUT } from "../../src/handlers/send.ts"
 import { manifest } from "../../src/manifest.ts"
 import { actPreview } from "../support/act.ts"
-import { callFor, handlersWith, recordingBus } from "../support/context.ts"
+import { callFor, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
 import { createFakeProvider, REPLY_TS, type Posted } from "../support/fake.ts"
 import { registered } from "../support/register.ts"
 
 const KAI = "U0AAKAI001"
 const LEE = "U0AALEE001"
 const TEXT = "The plan is attached. Can you review it by Friday?"
+/** What `send` posts: the person's words and the line that says an agent sent it. */
+const POSTED_TEXT = `${TEXT}\n\n${AGENT_LINE}`
 
 /** A preview's answer, as the handlers see it. */
 interface Preview {
@@ -61,7 +64,8 @@ test("plan_send with a user id opens that person's direct message, and reaches e
   const fake = createFakeProvider()
   const preview = await plan(handlersWith(fake), { to: KAI, text: `  ${TEXT}  ` })
   assert.equal(preview.method, "send")
-  assert.deepEqual(preview.output, { account: "work", to: KAI, channel_id: "D0AAKAI001", text: TEXT, trust: "untrusted" })
+  assert.deepEqual(preview.output, { account: "work", to: KAI, channel_id: "D0AAKAI001", text: POSTED_TEXT, trust: "untrusted" })
+  assert.ok(preview.output["text"]!.toString().endsWith(AGENT_LINE), "the preview shows the line that says an agent sent it")
   assert.deepEqual(preview.reaches, [{ id: `slack:${KAI}`, label: "Kai Mensah (direct message)" }])
   assert.match(preview.changes[0]!, /the direct message with Kai Mensah/)
   assert.equal(preview.trust, "untrusted")
@@ -140,12 +144,12 @@ test("send posts exactly the planned text in the planned conversation, and nowhe
   const preview = await plan(table, { to: LEE, text: TEXT })
   const { bus, emitted } = recordingBus()
   const receipt = await commit(table, preview, { bus })
-  assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AALEE001", text: TEXT }] satisfies Posted[])
+  assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AALEE001", text: POSTED_TEXT }] satisfies Posted[])
   assert.deepEqual(receipt, {
     account: "work",
     to: LEE,
     channel_id: "D0AALEE001",
-    text: TEXT,
+    text: POSTED_TEXT,
     ts: REPLY_TS,
     permalink: `https://acme.slack.com/archives/D0AALEE001/p${REPLY_TS.replace(".", "")}`,
     trust: "untrusted",
@@ -164,9 +168,27 @@ test("send shares the planned files with the planned text, in the planned conver
   assert.deepEqual(preview.output["files"], files)
   assert.match(preview.changes[1]!, /Share the file with it: Launch plan \(F0AAPLAN01\)/)
   await commit(table, preview)
-  assert.deepEqual(fake.shares, [{ alias: "work", channel: "D0AAKAI001", text: TEXT, files }])
+  assert.deepEqual(fake.shares, [{ alias: "work", channel: "D0AAKAI001", text: POSTED_TEXT, files }])
   assert.deepEqual(fake.posts, [])
   await assert.rejects(() => plan(table, { to: KAI, text: TEXT, files: [{ id: "F0AAPLAN01" }, { id: "F0AAPLAN01" }] }), /INPUT_INVALID: the file F0AAPLAN01 is listed twice/)
+})
+
+test("a profile that turns the agent line off posts only the person's words", async () => {
+  const fake = createFakeProvider()
+  const profiles = [
+    { alias: "work", profile: { attribution: false } },
+    { alias: "personal", profile: {} },
+  ]
+  const table = handlersWith(fake, [], testAccountEvents(), profiles)
+  const preview = await plan(table, { to: LEE, text: TEXT })
+  assert.equal(preview.output["text"], TEXT)
+  await commit(table, preview)
+  assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AALEE001", text: TEXT }] satisfies Posted[])
+})
+
+test("send refuses a message that only fits Slack's limit without the agent line", async () => {
+  const table = handlersWith(createFakeProvider())
+  await assert.rejects(() => plan(table, { to: KAI, text: "x".repeat(40_000 - AGENT_LINE.length + 1) }), /INPUT_INVALID: the message's text is 40003 characters with the line that says an agent sent it/)
 })
 
 test("send refuses a plan from another workspace, and a plan plan_send did not answer, and posts nothing", async () => {
@@ -191,7 +213,7 @@ test("through the register, send takes only the planId, spends it once, and refu
     const receipt = (await plugin.call("send", { planId: preview.planId })) as Record<string, unknown>
     assert.equal(receipt["channel_id"], "D0AAKAI001")
     await assert.rejects(() => plugin.call("send", { planId: preview.planId }), /PLAN_USED:/)
-    assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AAKAI001", text: TEXT }] satisfies Posted[])
+    assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AAKAI001", text: POSTED_TEXT }] satisfies Posted[])
     assert.deepEqual(
       plugin.asked.map((ask) => ask.action),
       ["slack.plan_send", "slack.send"],

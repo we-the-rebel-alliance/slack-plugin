@@ -10,6 +10,7 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 |---|---|---|
 | `access` | `read` \| `write` | no |
 | `scopes` | array | no |
+| `attribution` | boolean | no |
 <!-- /generated:accounts -->
 
 ## Sign-in, one workspace at a time
@@ -23,6 +24,10 @@ The plugin registers one server per alias, named `slack` for `default` and `slac
    Read and write (the default). A host shows this choice at sign-in and may preselect it.
 3. Restart OpenCode so each alias's server is registered with the app's client ID and that choice's scopes.
 4. `/connect` → `slack` (or `slack-work`) → sign in to that workspace.
+
+A profile may also set `"attribution": false`. Unless it does, every message the plugin posts through the alias ends with
+`_Sent by an agent on your behalf._`, so a colleague can see an agent sent it. The setting applies to that alias alone.
+The line is part of the account's own behaviour, so a grant that names the account carries it.
 
 The client ID is global because one Slack app signs in every workspace; the OAuth grant is per server because Slack's MCP
 server keeps one workspace per grant. `oauth.scopes` and the alias's own `scopes` are the most a sign-in may ask for, not

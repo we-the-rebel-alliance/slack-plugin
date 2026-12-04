@@ -2,9 +2,10 @@
  * `plan_reply` and `reply`: a reply to a Slack message, previewed and then committed (contract §8).
  *
  * The preview reads the message's permalink into the conversation and the thread, and shows the exact text and who it
- * reaches. It writes nothing and calls Slack not at all. The commit posts the previewed text with `chat.postMessage` as
- * the account's own sign-in, after checking the permalink names that account's workspace, and emits `changed` for the
- * workspace source.
+ * reaches. It writes nothing and calls Slack not at all. The text the preview shows, and the commit posts, ends with the
+ * agent line, so the message says an agent sent it; an alias whose profile turns the line off posts only its words. The
+ * commit posts the previewed text with `chat.postMessage` as the account's own sign-in, after checking the permalink
+ * names that account's workspace, and emits `changed` for the workspace source.
  *
  * The permalink is the feed's own address for a message: a mention carries it as its `url`, so a client that shows the
  * mention can reply to it without parsing the plugin's thread keys.
@@ -12,6 +13,7 @@
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
+import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
@@ -125,7 +127,7 @@ const INPUT = {
   type: "object",
   properties: {
     permalink: { type: "string", description: "The Slack permalink of the message to reply to, as a mention in the feed carries it" },
-    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted" },
+    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
   },
   required: ["permalink", "text"],
   additionalProperties: false,
@@ -168,16 +170,20 @@ function textOf(value: unknown): string {
 }
 
 /** `plan_reply`: preview a reply without sending it. */
-export function planReplyHandler(_context: HandlerContext): MethodHandler {
+export function planReplyHandler(context: HandlerContext): MethodHandler {
   return {
     description:
       "Preview a reply to a Slack message: the conversation, the thread, the exact text and who it reaches, with nothing sent. " +
-      "Pass the message's permalink, as a mention's url carries it, and the words to post. It answers the planId that reply commits.",
+      "The text ends with the line that says an agent sent it. Pass the message's permalink, as a mention's url carries it, and the words to post. " +
+      "It answers the planId that reply commits.",
     input: INPUT,
     output: PLAN_ANSWER,
     async run(input, call) {
       const target = targetOf(String(input["permalink"] ?? ""))
-      const text = textOf(input["text"])
+      const text = postedText(textOf(input["text"]), context.profiles, call.account)
+      if (text.length > TEXT_LIMIT) {
+        throw failure("INPUT_INVALID", `the reply's text is ${text.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.")
+      }
       return {
         method: "reply",
         output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text, trust: "untrusted" as const },

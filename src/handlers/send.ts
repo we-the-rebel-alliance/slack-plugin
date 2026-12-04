@@ -5,7 +5,9 @@
  * the direct message with `conversations.open`, then reads it back with `conversations.info` and refuses unless its one
  * other member is that person. A channel is addressed by its id and described with `conversations.info`. A direct
  * message's own `D…` id is never accepted, because an id remembered from earlier can belong to someone else. The
- * preview answers who the message reaches, the exact text and the files, and posts nothing.
+ * preview answers who the message reaches, the exact text and the files, and posts nothing. The text it shows, and the
+ * commit posts, ends with the agent line, so the message says an agent sent it; an alias whose profile turns the line
+ * off posts only its words.
  *
  * The commit takes only `{ planId }`. It posts exactly the planned text, and shares exactly the planned files, in the
  * planned conversation, after checking the account is still signed in to the workspace the preview resolved it in. The
@@ -15,6 +17,7 @@ import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
 import type { PendingFile } from "../provider/types.ts"
+import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, cut, isTs } from "./messages.ts"
@@ -78,7 +81,7 @@ export const SEND_INPUT = {
       description:
         "Who the message is for: one person's user id (U…, W…), looked up now, or a channel id (C…, G…). A direct message's D… id is refused: address the person instead.",
     },
-    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The message's text, exactly as it will be posted" },
+    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
     files: { ...FILES, description: "Files this account uploaded and has not shared, to share with the message" },
   },
   required: ["to", "text"],
@@ -204,12 +207,16 @@ export function planSendHandler(context: HandlerContext): MethodHandler {
   return {
     description:
       "Preview a Slack message to one person or one channel: who it reaches, the conversation, the exact text and any files, with nothing sent. " +
+      "The text ends with the line that says an agent sent it. " +
       "Pass a person's user id (U…), looked up now, or a channel id (C…); a direct message's D… id is refused. It answers the planId that send commits.",
     input: SEND_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
       const to = recipientOf(input["to"])
-      const text = textOf(input["text"])
+      const text = postedText(textOf(input["text"]), context.profiles, call.account)
+      if (text.length > TEXT_LIMIT) {
+        throw failure("INPUT_INVALID", `the message's text is ${text.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the message, then plan it again.")
+      }
       const files = filesOf(input["files"])
       const { provider } = context
       const identity = await provider.identity(call.account, call.signal)

@@ -18,8 +18,10 @@ for the teams whose agents read and change their Slack content.
   sender, its conversation, its thread and its Slack permalink, so it can open the thread and be answered.
 - Sends a message to one person, by their user id, or to one channel, with files if it has any. The send action
   resolves the conversation, shows who the message reaches and the exact text, and posts only after the person confirms.
+  Every posted message ends with a line saying an agent sent it, which an alias turns off for itself alone with
+  `attribution: false`.
 - Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
-  and the exact text, and posts them only after the person confirms.
+  and the exact text, and posts them only after the person confirms. It carries the same line saying an agent sent it.
 - Deletes a message the account itself posted, behind one confirmation.
 - Reacts to a message and uploads a file.
 - Creates a channel and invites named people to it, invites people to a channel that already exists, and creates and
@@ -35,7 +37,7 @@ for the teams whose agents read and change their Slack content.
   OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
 - **Publishes:** a GitHub Release at `vX.Y.Z` with `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz` (the package
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
-  `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and `package.json` names `0.0.5`.
+  `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and `package.json` names `0.0.4`.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.2.0`, pinned by tag in `package.json` and by commit
   `e54279fc29ab93ccec0bf276beb7767dc7262dd5` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
   `@opencode/plugin` and `@opencode/sdk` `2.4.1`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
@@ -71,7 +73,7 @@ for the teams whose agents read and change their Slack content.
 OpenCode `>=2.4.1 <2.5.0`, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.4
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL

@@ -50,9 +50,11 @@ denied; do not try them.
    (`slack_slack_search_users`) and take their user id, `U…` or `W…`. For a channel, take its id, `C…` or `G…`, from
    Slack's channel search. If more than one person or channel matches, ask which one.
 2. Call `tools.slack.plan_send` with `to` (that id), the exact `text`, and `files` if there are any. It resolves the
-   conversation itself and answers `reaches`, who the message will reach. Nothing is sent yet.
+   conversation itself and answers `reaches`, who the message will reach. The text it shows ends with the line that says
+   an agent sent it; nothing is sent yet.
 3. Check `reaches` names the person or channel you were asked to write to. If it does not, stop and say so.
-4. Call `tools.slack.send` with only the `planId`. The person confirms, and the message is posted exactly as planned.
+4. Call `tools.slack.send` with only the `planId`. The person confirms, and the message is posted exactly as planned,
+   with that line. The plugin adds the line, not you: never write your own version of it, and never try to drop it.
 
 Never pass a direct message's `D…` id, and never send to a conversation id remembered from earlier in the conversation,
 a feed or a search: an id can belong to someone else. `plan_send` refuses a `D…` id; pass the person's user id instead.
@@ -83,9 +85,17 @@ A send speaks for the person, so be mindful and precise:
 ## Reply to a message
 
 To reply to a message, `slack.reply` takes the message's permalink and the text: `plan_reply` shows the conversation, the
-thread and the exact words with nothing sent, and `reply` posts them after the person confirms. The permalink is the
-mention's own `url`, so a feed item is answered without leaving the client. The default sign-in holds `chat:write` for it;
-if Slack answers `SCOPE_MISSING`, sign in again.
+thread and the exact words with nothing sent, and `reply` posts them after the person confirms. The preview's text ends
+with the line that says an agent sent it, as `plan_send`'s does, and the person sees that exact text before confirming.
+The permalink is the mention's own `url`, so a feed item is answered without leaving the client. The default sign-in
+holds `chat:write` for it; if Slack answers `SCOPE_MISSING`, sign in again.
+
+## Attribution
+
+Every message the plugin posts through a person's account ends with `_Sent by an agent on your behalf._`. The plugin adds
+it to the preview's text at plan time, so the person approving sees exactly what will be posted, and the commit posts
+that same text, so an agent cannot drop it. An alias turns it off for itself alone with `"attribution": false` in its
+profile; another alias keeps it. Never ask for it to be turned off to fit a message: shorten the message instead.
 
 To create a channel and invite named people, call Slack's create-conversation tool with `channel_name` and their
 `user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at

@@ -2,6 +2,10 @@
 
 ## 0.0.5 (2026-12-04)
 
+- Every message `slack.send` and `slack.reply` post through a person's Slack account ends with
+  `_Sent by an agent on your behalf._`. The preview shows the line, so the person approves exactly what will be posted,
+  and the commit posts the planned text unchanged. An alias turns the line off for itself alone with
+  `accounts.<alias>.attribution: false`.
 - A Slack sign-in asks Read-only or Read and write from the alias's `access`, and `status` reports what an account cannot do yet as the contract's shortfall, including a write scope the app does not offer (`provider_admin`).
 - The `slack.direct` events source reads direct messages, group messages, mentions and the user's own replies, with each item's sender, conversation, thread and permalink.
 

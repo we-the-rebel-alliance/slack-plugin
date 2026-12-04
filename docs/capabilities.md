@@ -112,9 +112,9 @@ moves past it.
 | `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. `effect: deny` keeps it off at every level unless a later allow rule names it. |
 | `direct_list` | `assistant.search.context` | The user's direct messages, group direct messages, mentions and own replies (`self: true`), oldest first with a 45-second overlap lookback cursor. `effect: deny` keeps it off at every level unless a later allow rule names it. |
 | `direct_thread_read` | a listed direct event's thread | The `slack.direct` detail read, returning `source: "direct"` and marking own replies with `self: true`. A thread over the source's limit is `TOO_LARGE`, never cut. `effect: deny` keeps it off at every level unless a later allow rule names it. |
-| `plan_reply` | nothing | The preview of the `slack.reply` action: the conversation, thread and exact text a permalink names. It calls Slack not at all. |
+| `plan_reply` | nothing | The preview of the `slack.reply` action: the conversation, thread and exact text a permalink names, ending with the line that says an agent sent it. It calls Slack not at all. |
 | `reply` | nothing; writes | `chat.postMessage` for one reply, after checking the account is signed in to the permalink's workspace. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id and names who it reaches. It posts nothing. |
+| `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id, names who it reaches, and shows the text ending with the line that says an agent sent it. It posts nothing. |
 | `send` | nothing; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
 | `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached. It deletes nothing. |
 | `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
@@ -131,9 +131,10 @@ files a person confirms are the ones the commit uses: nothing an agent passes la
 
 `slack.reply` answers a message in its thread. A client previews it with `plan_reply`, whose input is a message's
 permalink and the text: the preview reads the permalink into the conversation and thread, shows the exact text and who
-it reaches, and calls Slack not at all. The person then confirms, and the commit posts the same words with
-`chat.postMessage` as the account's own Slack user. The commit refuses a permalink from another workspace, and it answers
-the reply's ts and permalink.
+it reaches, and calls Slack not at all. The text the preview shows ends with the line that says an agent sent it, so the
+person reads exactly what will be posted; a profile with `"attribution": false` turns that line off for its alias alone.
+The person then confirms, and the commit posts the same words with `chat.postMessage` as the account's own Slack user.
+The commit refuses a permalink from another workspace, and it answers the reply's ts and permalink.
 
 The action is `notify`, because a reply reaches other people, and its commit asks at every access level. The
 `chat:write` scope is a default, so a sign-in can post.
@@ -152,8 +153,9 @@ The action is `notify`, because a reply reaches other people, and its commit ask
 The preview, `plan_send`, resolves the conversation itself. For a person it opens, or finds, the direct message with
 `conversations.open`, reads it back with `conversations.info`, and refuses unless that person is its other member. For a
 channel it reads the channel with `conversations.info` and refuses an archived one. It answers `reaches`: the person's
-Slack name, or the channel's name and member count. It also answers the conversation, the exact text and the files. It
-posts nothing.
+Slack name, or the channel's name and member count. It also answers the conversation, the exact text and the files. The
+text ends with the line that says an agent sent it, which a profile turns off for its alias alone with
+`"attribution": false`. It posts nothing.
 
 The commit, `send`, takes only `{ planId }`. It posts exactly the planned text with `chat.postMessage`, or shares the
 planned files with that text as their message with `files.completeUploadExternal`. It posts only in the planned
@@ -173,6 +175,14 @@ checks the same author, and deletes it with `chat.delete`.
 
 The action is `irreversible`, and its commit asks at every access level. Reading a message in a private channel needs
 `groups:history`, which is not a default scope; without it the preview answers `SCOPE_MISSING`.
+
+### Attribution
+
+Every message `send` and `reply` post through a person's Slack account ends with `_Sent by an agent on your behalf._`.
+Slack shows the signed-in person's name on a message its sign-in posts, so without the line a colleague reads it as the
+person's own words. The plugin adds the line when it plans the message, so the preview the person approves shows it, and
+the commit posts the planned text unchanged, so an agent cannot drop it. An alias turns the line off for itself alone
+with `"attribution": false` in its profile; the profile is part of the account a grant names.
 
 ## Slack's tools, passed through
 

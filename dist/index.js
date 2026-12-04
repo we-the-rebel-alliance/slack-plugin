@@ -21092,6 +21092,15 @@ async function partiesOf(provider, alias, conversation, signal) {
   return { where: cut2(label, LABEL_LIMIT), reaches: [{ id: `slack:${conversation.id}`, label: cut2(label, LABEL_LIMIT) }] };
 }
 
+// src/handlers/attribution.ts
+var AGENT_LINE = "_Sent by an agent on your behalf._";
+function postedText(words, profiles, alias) {
+  const profile = profiles.find((entry) => entry.alias === alias)?.profile;
+  return profile?.["attribution"] === false ? words : `${words}
+
+${AGENT_LINE}`;
+}
+
 // src/handlers/reply.ts
 var TEXT_LIMIT = 4e4;
 var WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/;
@@ -21174,7 +21183,7 @@ var INPUT4 = {
   type: "object",
   properties: {
     permalink: { type: "string", description: "The Slack permalink of the message to reply to, as a mention in the feed carries it" },
-    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted" }
+    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." }
   },
   required: ["permalink", "text"],
   additionalProperties: false
@@ -21201,14 +21210,17 @@ function textOf2(value) {
   }
   return text5;
 }
-function planReplyHandler(_context) {
+function planReplyHandler(context) {
   return {
-    description: "Preview a reply to a Slack message: the conversation, the thread, the exact text and who it reaches, with nothing sent. Pass the message's permalink, as a mention's url carries it, and the words to post. It answers the planId that reply commits.",
+    description: "Preview a reply to a Slack message: the conversation, the thread, the exact text and who it reaches, with nothing sent. The text ends with the line that says an agent sent it. Pass the message's permalink, as a mention's url carries it, and the words to post. It answers the planId that reply commits.",
     input: INPUT4,
     output: PLAN_ANSWER,
     async run(input, call) {
       const target = targetOf(String(input["permalink"] ?? ""));
-      const text5 = textOf2(input["text"]);
+      const text5 = postedText(textOf2(input["text"]), context.profiles, call.account);
+      if (text5.length > TEXT_LIMIT) {
+        throw failure3("INPUT_INVALID", `the reply's text is ${text5.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.");
+      }
       return {
         method: "reply",
         output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text: text5, trust: "untrusted" },
@@ -22078,7 +22090,7 @@ var SEND_INPUT = {
       pattern: RECIPIENT.source,
       description: "Who the message is for: one person's user id (U\u2026, W\u2026), looked up now, or a channel id (C\u2026, G\u2026). A direct message's D\u2026 id is refused: address the person instead."
     },
-    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The message's text, exactly as it will be posted" },
+    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
     files: { ...FILES, description: "Files this account uploaded and has not shared, to share with the message" }
   },
   required: ["to", "text"],
@@ -22165,12 +22177,15 @@ function planned3(value) {
 var messageLink = (host2, channel, ts) => `https://${host2}/archives/${channel}/p${ts.replace(".", "")}`;
 function planSendHandler(context) {
   return {
-    description: "Preview a Slack message to one person or one channel: who it reaches, the conversation, the exact text and any files, with nothing sent. Pass a person's user id (U\u2026), looked up now, or a channel id (C\u2026); a direct message's D\u2026 id is refused. It answers the planId that send commits.",
+    description: "Preview a Slack message to one person or one channel: who it reaches, the conversation, the exact text and any files, with nothing sent. The text ends with the line that says an agent sent it. Pass a person's user id (U\u2026), looked up now, or a channel id (C\u2026); a direct message's D\u2026 id is refused. It answers the planId that send commits.",
     input: SEND_INPUT,
     output: PLAN_ANSWER3,
     async run(input, call) {
       const to = recipientOf(input["to"]);
-      const text5 = textOf3(input["text"]);
+      const text5 = postedText(textOf3(input["text"]), context.profiles, call.account);
+      if (text5.length > TEXT_LIMIT) {
+        throw failure3("INPUT_INVALID", `the message's text is ${text5.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the message, then plan it again.");
+      }
       const files = filesOf(input["files"]);
       const { provider } = context;
       const identity = await provider.identity(call.account, call.signal);
