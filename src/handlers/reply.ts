@@ -126,8 +126,8 @@ const PLAN_ANSWER = {
 const INPUT = {
   type: "object",
   properties: {
-    permalink: { type: "string", description: "The Slack permalink of the message to reply to, as a mention in the feed carries it" },
-    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
+    permalink: { type: "string", title: "Permalink", description: "The Slack permalink of the message to reply to, as a mention in the feed carries it" },
+    text: { type: "string", title: "Text", minLength: 1, maxLength: TEXT_LIMIT, description: "The reply's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
   },
   required: ["permalink", "text"],
   additionalProperties: false,

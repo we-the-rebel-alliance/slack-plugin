@@ -49,5 +49,5 @@ on this fixture (the contract's own example fixture behaves the same way).
 
 ## Commits and releases
 
-Conventional commits. The maintainer cuts `vX.Y.Z` with `npx plugin-kit release <version>` on `master`; CI publishes the
-GitHub release, and the version and `CHANGELOG.md` section are prepared in the pull request before it.
+Conventional commits. The owner pushes the `vX.Y.Z` tag on `master`; CI publishes the GitHub release through the
+organisation's reusable workflow, and the version and `CHANGELOG.md` section are prepared in the pull request before it.

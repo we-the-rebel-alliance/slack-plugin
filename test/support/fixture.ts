@@ -32,6 +32,8 @@ const REPLY_TO = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 const REPLY_TEXT = "Thanks, I will look at the notes today."
 /** The channel and person the invite records. */
 const INVITE = { channel: "C0AAWORK01", users: ["U0AAKAI001"] }
+/** The conversation and message the mark-read action records. */
+const MARK_READ = { channel_id: "C0AAWORK01", ts: "1794996900.000100" }
 /** The person the send action records a direct message to, and the words. */
 const SEND_TO = "U0AAKAI001"
 const SEND_TEXT = "The rollout plan is ready for your review."
@@ -41,7 +43,9 @@ const DELETE_PERMALINK = "https://acme.slack.com/archives/C0AAWORK01/p1794996900
 /** The fields of a preview §8 defines, as the fixture records them. */
 function previewOf(answer: unknown): Record<string, unknown> {
   const preview = answer as Readonly<Record<string, unknown>>
-  return { output: preview["output"], reaches: preview["reaches"], changes: preview["changes"], cost: preview["cost"], trust: preview["trust"] }
+  return Object.fromEntries(
+    Object.entries({ output: preview["output"], reaches: preview["reaches"], changes: preview["changes"], cost: preview["cost"], trust: preview["trust"] }).filter(([, value]) => value !== undefined),
+  )
 }
 
 /** A refusal's message, as the handler wrote it. */
@@ -56,8 +60,7 @@ async function refusalOf(work: () => Promise<unknown>): Promise<string> {
 
 /**
  * Every recording the kit reads: the two accounts, both sources with their pages, probes, the detail, the suggest
- * read, status, the invite's answer, the three actions' previews and commits, and the RPC confirmation of the plugin's
- * writes.
+ * read, status, the five actions' previews and commits, and the RPC confirmation of the plugin's writes.
  */
 /** Redact the personal values a fixture carries, then re-hash the events whose actors changed. */
 function redacted(value: unknown): unknown {
@@ -114,6 +117,10 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const sendCommit = await run("send", { planId: "plan_fixture_send_1" }, "work", sendPreview)
   const deletePreview = await run("plan_delete", { permalink: DELETE_PERMALINK })
   const deleteCommit = await run("delete", { planId: "plan_fixture_delete_1" }, "work", deletePreview)
+  const markReadPreview = await run("plan_mark_read", MARK_READ)
+  const markReadCommit = await run("mark_read", { planId: "plan_fixture_mark_read_1" }, "work", markReadPreview)
+  const invitePreview = await run("plan_channel_invite", INVITE)
+  const inviteCommit = await run("channel_invite", { planId: "plan_fixture_invite_1" }, "work", invitePreview)
   // The personal sign-in holds only the read scopes, so its status shows what a Read and write sign-in would add.
   const statusTable = handlersWith(createFakeProvider({ asOf: AS_OF, scopes: { personal: READ_SCOPES } }))
   const status = await statusTable["status"]!.run({}, callFor("default"))
@@ -197,9 +204,6 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       status,
     },
     refusals: [{ method: "reply", account: refusal.account, code: refusal.code, shortfall: refusal.shortfall }],
-    methods: {
-      channel_invite: { input: INVITE, answer: await run("channel_invite", INVITE) },
-    },
     actions: [
       {
         id: "slack.reply",
@@ -216,12 +220,14 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       },
       { id: "slack.send", preview: { answer: previewOf(sendPreview) }, commit: { answer: sendCommit } },
       { id: "slack.delete", preview: { answer: previewOf(deletePreview) }, commit: { answer: deleteCommit } },
+      { id: "slack.mark-read", preview: { answer: previewOf(markReadPreview) }, commit: { answer: markReadCommit } },
+      { id: "slack.channel-invite", preview: { answer: previewOf(invitePreview) }, commit: { answer: inviteCommit } },
     ],
     rpc: {
       inputs: {
-        mark_read: { channel_id: "C0AAWORK01", ts: "1794996900.000100" },
+        plan_mark_read: MARK_READ,
         plan_reply: { permalink: REPLY_TO, text: REPLY_TEXT },
-        channel_invite: INVITE,
+        plan_channel_invite: INVITE,
         plan_send: { to: SEND_TO, text: SEND_TEXT },
         plan_delete: { permalink: DELETE_PERMALINK },
       },

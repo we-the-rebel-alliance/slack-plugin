@@ -37,7 +37,8 @@ for the teams whose agents read and change their Slack content.
   OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
 - **Publishes:** a GitHub Release at `vX.Y.Z` with `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz` (the package
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
-  `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and `package.json` names `0.0.5`.
+  `conformance.json` and `SHA256SUMS`; no npm package. The release line starts at `0.0.0`, the version `package.json`
+  names.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.2.0`, pinned by tag in `package.json` and by commit
   `e54279fc29ab93ccec0bf276beb7767dc7262dd5` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
   `@opencode/plugin` and `@opencode/sdk` `2.4.1`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
@@ -52,14 +53,15 @@ for the teams whose agents read and change their Slack content.
 - **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
   sign-in, cursors and tool rules.
 - **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `direct_list`,
-  `direct_thread_read`, `accounts_list`, `probe` and `mark_read` use the same account's sign-in.
-- **Three declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
+  `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
+- **Five declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
   who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.delete` removes the
-  account's own message. Each previews, then commits only the plan the person confirmed.
+  account's own message; `slack.mark-read` marks a conversation read; and `slack.channel-invite` adds people to an
+  existing channel. Each previews, then commits only the plan the person confirmed.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
-- **Confirmed writes.** `mark_read`, `channel_invite`, the actions' commits and Slack's writes need an OpenCode ask or a
-  host-signed grant; an allow rule alone is not a confirmation.
+- **Confirmed writes.** The actions' commits and Slack's writes need an OpenCode ask or a host-signed grant; an allow
+  rule alone is not a confirmation.
 - **Raw sends denied.** Slack's own send, draft, schedule and file-share tools are denied at every access level, so a
   message goes only where the send action resolved it.
 - **Five private reads denied.** `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search and
@@ -73,7 +75,7 @@ for the teams whose agents read and change their Slack content.
 OpenCode `>=2.4.1 <2.5.0`, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -115,8 +117,8 @@ and `plugin-kit docs --check`. `.cache` is outside the tree `plugin-kit check` s
 ## Release
 
 A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with the version and the changelog
-section. Once it is merged and CI passed, the owner pushes the tag. The Release workflow checks the tag, runs the gate
-and publishes a GitHub release with the packed tarball, the conformance report and `SHA256SUMS`. A host installs it as
+section. Once it is merged and CI passed, the owner pushes the tag. The reusable Release workflow checks the tag and
+publishes a GitHub release with the packed tarball, the conformance report and bare-filename `SHA256SUMS`. A host installs it as
 `github:we-the-rebel-alliance/slack-plugin#v<version>`. The steps are in
 [Release](docs/development/release.md).
 
@@ -146,7 +148,9 @@ MIT. See [LICENSE](LICENSE).
 | `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
+| `plan_mark_read` | read | optional | — |
 | `mark_read` | write | optional | `conversations.mark` |
+| `plan_channel_invite` | read | optional | — |
 | `channel_invite` | share | optional | `conversations.invite` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
@@ -191,6 +195,8 @@ MIT. See [LICENSE](LICENSE).
 | `slack.reply` | notify | `plan_reply` | `reply` |
 | `slack.send` | notify | `plan_send` | `send` |
 | `slack.delete` | irreversible | `plan_delete` | `delete` |
+| `slack.mark-read` | local | `plan_mark_read` | `mark_read` |
+| `slack.channel-invite` | notify | `plan_channel_invite` | `channel_invite` |
 
 ### Bus events
 

@@ -25,17 +25,21 @@ git push origin vX.Y.Z
 
 ## What the tag does
 
-`.github/workflows/release.yml` runs on the tag:
+`.github/workflows/release.yml` calls the organisation's reusable workflow,
+`we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml`, pinned to the full commit this repository
+reviewed, on `boxd-public`. The tag:
 
-1. it checks that the tag names the version in `package.json`;
-2. it runs `npm run check`, the whole gate;
-3. it packs the release files: the tarball, `conformance.json` from `plugin-kit check`, and `SHA256SUMS`;
-4. it checks the files against `SHA256SUMS`;
-5. it creates the GitHub release with those files and generated notes.
+1. must be on `master` and name the version in `package.json`;
+2. runs `plugin-kit check` against the committed `dist/`, without rebuilding it;
+3. packs the release files: the tarball, `conformance.json` from `plugin-kit check`, and `SHA256SUMS`;
+4. checks the files against `SHA256SUMS`;
+5. creates a non-draft GitHub release with those files and generated notes.
 
-Each sum names its file by bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person downloads.
+Each sum names its file by bare name, so `sha256sum -c SHA256SUMS` passes in the folder a person downloads. Nothing is
+published to npm, and nothing is signed: `sha256sum -c` is the check a person runs.
 
-A tag that names another version fails before anything is published.
+A tag that names another version, or is not on `master`, fails before anything is published. The workflow does not run
+the gate or rebuild `dist/`: `ci` on `master` already proved the committed bundle.
 
 ## Install a release
 

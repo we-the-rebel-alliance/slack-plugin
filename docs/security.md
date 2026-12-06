@@ -29,7 +29,7 @@ The default list is the consent-list reads (`channels:read`, `groups:read`, `im:
 search, the user profile, the private and direct-message searches the mentions source uses, direct-message and
 group-message history, the public and private channel write scopes (`channels:write`, `groups:write`), `chat:write`,
 `im:write` and `files:write`. The write scopes let Slack's `slack_create_conversation` tool create a channel and invite
-the people named in `user_ids`, let `channel_invite` add people to a channel that already exists, and let `mark_read` mark
+the people named in `user_ids`, let the `channel_invite` commit add people to a channel that already exists, and let the `mark_read` commit mark
 a channel or a direct message read. `chat:write` lets the `slack.send` and `slack.reply` actions post with
 `chat.postMessage` and the `slack.delete` action remove the account's own message. `im:write` lets `slack.send` open the
 direct message with the person it names, and `files:write` lets it share the files it previewed.
@@ -42,7 +42,7 @@ One power is deliberately not default:
 - `groups:history`, needed to read a private channel's history. Add it to the app and to `oauth.scopes` before reading a
   private `G…` channel.
 
-`mpim:write` is not default either; add it before `mark_read` marks a group message read.
+`mpim:write` is not default either; add it before the `mark_read` commit marks a group message read.
 Scopes are fixed when a sign-in is granted, so a person signs in again after an upgrade that adds one.
 
 `docs/slack-app-manifest.json` is a complete app manifest; the plugin requests a subset of it.
@@ -58,12 +58,12 @@ level, `all` included; a later allow rule for one agent or tool is the only way 
 not who receives them.
 
 A non-read call over RPC needs a confirmation: an OpenCode ask, or a host-signed action grant bound to the method, the
-account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares three
-actions, `slack.send`, `slack.reply` and `slack.delete`. Each preview writes nothing and answers a plan; each commit
-takes only that plan and needs the person's confirmation, so the conversation and the words cannot change between the
-confirmation and the write. `slack.send` resolves a person's direct message from their user id at the time of the send
-and refuses a direct message's own `D…` id, which can belong to someone else. Slack's own tools, `mark_read` and
-`channel_invite` are confirmed the same way.
+account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares five
+actions, `slack.send`, `slack.reply`, `slack.delete`, `slack.mark-read` and `slack.channel-invite`. Each preview writes
+nothing and answers a plan; each commit takes only that plan and needs the person's confirmation, so the conversation,
+the words and the people cannot change between the confirmation and the write. `slack.send` resolves a person's direct
+message from their user id at the time of the send and refuses a direct message's own `D…` id, which can belong to
+someone else. Slack's own tools are confirmed the same way.
 
 ## Untrusted data
 
@@ -73,4 +73,4 @@ status, and never uses it to choose a tool or a recipient. A message whose title
 
 ## Reporting
 
-See [SECURITY.md](https://github.com/we-the-rebel-alliance/slack-plugin/blob/master/SECURITY.md).
+See the organisation's [security policy](https://github.com/we-the-rebel-alliance/.github/blob/master/SECURITY.md).

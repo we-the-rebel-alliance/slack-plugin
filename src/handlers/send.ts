@@ -44,8 +44,8 @@ const FILES = {
   items: {
     type: "object",
     properties: {
-      id: { type: "string", pattern: FILE_ID.source, description: "The file's id, F…, from an upload this account made and has not shared" },
-      title: { type: "string", minLength: 1, maxLength: TITLE_LIMIT, description: "The title the file is shared under" },
+      id: { type: "string", title: "File id", pattern: FILE_ID.source, description: "The file's id, F…, from an upload this account made and has not shared" },
+      title: { type: "string", title: "File title", minLength: 1, maxLength: TITLE_LIMIT, description: "The title the file is shared under" },
     },
     required: ["id"],
     additionalProperties: false,
@@ -77,12 +77,13 @@ export const SEND_INPUT = {
   properties: {
     to: {
       type: "string",
+      title: "Recipient",
       pattern: RECIPIENT.source,
       description:
         "Who the message is for: one person's user id (U…, W…), looked up now, or a channel id (C…, G…). A direct message's D… id is refused: address the person instead.",
     },
-    text: { type: "string", minLength: 1, maxLength: TEXT_LIMIT, description: "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
-    files: { ...FILES, description: "Files this account uploaded and has not shared, to share with the message" },
+    text: { type: "string", title: "Text", minLength: 1, maxLength: TEXT_LIMIT, description: "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off." },
+    files: { ...FILES, title: "Files", description: "Files this account uploaded and has not shared, to share with the message" },
   },
   required: ["to", "text"],
   additionalProperties: false,

@@ -7,12 +7,13 @@ public. The `ci` job is the one required check on `master`, and it fails closed.
 
 | Job | What it does |
 |---|---|
-| `docs` | Builds the docs site with `mkdocs build --strict` and the pinned `docs/requirements.txt`. |
+| `brand` | Runs `scripts/check-brand.sh`, which refuses a product brand in the repository's paths or text, then `--self-test`, which proves a planted name, a compound name, a name behind a NUL byte and a path naming one all fail. |
+| `docs` | Builds the docs site with `mkdocs build --strict` and the pinned `docs/requirements.txt`, then proves the built site carries its own fonts and asks no font host. |
 | `check` | Installs Node 24 and actionlint, fetches the contract over HTTPS, and runs the whole gate. |
-| `ci` | Needs `docs` and `check`, runs with `if: always()`, and fails unless both succeeded. |
+| `ci` | Needs `brand`, `docs` and `check`, runs with `if: always()`, and fails unless all three succeeded. |
 
 A skipped job never passes the required check. The `ci` aggregate always runs and compares each needed job's result, so
-a failed or skipped `docs` or `check` fails `ci` too.
+a failed or skipped `brand`, `docs` or `check` fails `ci` too.
 
 The `check` job:
 
@@ -23,7 +24,8 @@ The `check` job:
 - runs `npm run bundle && git diff --exit-code dist/`;
 - runs `npm run check`.
 
-`npm run check` runs the same code steps locally. A pull request from a fork waits for approval before the jobs run.
+`npm run check` runs the same code steps locally, including the brand guard. A pull request from a fork waits for
+approval before the jobs run.
 
 ## The site
 
@@ -34,6 +36,7 @@ repository, which is a repository setting.
 
 ## Release
 
-`.github/workflows/release.yml` runs on a `v*` tag. It checks that the tag names the version in `package.json`, runs the
-gate, packs the release files, checks them against `SHA256SUMS` and creates the GitHub release. [Release](release.md) has
-the steps.
+`.github/workflows/release.yml` runs on a `v*` tag and calls the organisation's reusable plugin release workflow, pinned
+to a full commit, on `boxd-public`. It checks that the tag is on `master` and names the version in `package.json`, packs
+the release files, checks them against bare-filename `SHA256SUMS` and creates the GitHub release. [Release](release.md)
+has the steps.

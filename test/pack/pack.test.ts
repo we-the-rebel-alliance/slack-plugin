@@ -15,7 +15,8 @@ import { createHost } from "@we-the-rebel-alliance/plugin-contract/kit"
 
 const REPO = new URL("../..", import.meta.url).pathname
 const PACKAGE = "@we-the-rebel-alliance/slack-plugin"
-const OWN_METHODS = ["status", "accounts_list", "probe", "events_list", "thread_read", "channels_list", "mentions_list", "direct_list", "direct_thread_read", "plan_reply", "reply", "plan_send", "send", "plan_delete", "delete", "mark_read", "channel_invite"]
+const VERSION = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { readonly version: string }).version
+const OWN_METHODS = ["status", "accounts_list", "probe", "events_list", "thread_read", "channels_list", "mentions_list", "direct_list", "direct_thread_read", "plan_reply", "reply", "plan_send", "send", "plan_delete", "delete", "plan_mark_read", "mark_read", "plan_channel_invite", "channel_invite"]
 
 function run(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: "utf8", env: { ...process.env, npm_config_update_notifier: "false" } })
@@ -51,7 +52,7 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     const installed = join(consumer, "node_modules", ...PACKAGE.split("/"))
     const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as Record<string, unknown>
     assert.equal(manifest["name"], PACKAGE)
-    assert.equal(manifest["version"], "0.0.5")
+    assert.equal(manifest["version"], VERSION)
     assert.equal((manifest["capabilities"] as { plugin: { host: { opencode: string } } }).plugin.host.opencode, ">=2.4.1 <2.5.0")
     for (const field of ["dependencies", "peerDependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"]) {
       assert.equal(manifest[field], undefined, field)

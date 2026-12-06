@@ -11,10 +11,10 @@
 Install from a release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0
 ```
 
-The current release is `v0.0.5`; a later release pins its own tag. A Git install does not update by itself: remove the
+The current release is `v0.0.0`; a later release pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 ## Create the Slack app

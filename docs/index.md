@@ -8,14 +8,14 @@ for the teams whose agents read and change their Slack content.
 On top of Slack's tools the plugin adds the reads Slack's MCP server has no tool for: a cursor-based workspace feed, a
 thread detail, the conversation list a person confirms, the user's mentions, the user's direct feed (direct messages,
 group messages, mentions and own replies), and a probe of the signed-in owner. It
-declares three actions, each previewed and then committed only after the person confirms: `slack.send` writes to one
+declares five actions, each previewed and then committed only after the person confirms: `slack.send` writes to one
 person, by their user id, or one channel, and names who it reaches; `slack.reply` answers a permalink's message in its
-thread; and `slack.delete` removes the account's own message. Its own writes are those commits, `channel_invite` and
-`mark_read`. Slack's raw send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send`
-resolved it. Slack's create-conversation tool creates a channel and invites the people named in the same `share` call,
-and `channel_invite` invites people to a channel that already exists; a Read and write sign-in asks for the write scopes
-these need, and a Read-only one does not. `status` lists what a ready account cannot do yet and whether a new sign-in,
-this deployment's settings, or the Slack app's administrator would allow it.
+thread; `slack.delete` removes the account's own message; `slack.mark-read` marks a conversation read; and
+`slack.channel-invite` invites people to a channel that already exists. Its own writes are those commits. Slack's raw
+send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send` resolved it. Slack's
+create-conversation tool creates a channel and invites the people named in the same `share` call; a Read and write
+sign-in asks for the write scopes these need, and a Read-only one does not. `status` lists what a ready account cannot do
+yet and whether a new sign-in, this deployment's settings, or the Slack app's administrator would allow it.
 
 ## How it fits together
 
@@ -23,7 +23,7 @@ this deployment's settings, or the Slack app's administrator would allow it.
 flowchart LR
   Agent["OpenCode agent"] --> Plugin["Slack plugin"]
   Plugin -->|"27 MCP tools"| MCP["Slack's MCP server"]
-  Plugin -->|"events_list, thread_read, mentions_list, direct_list, direct_thread_read, probe, the actions, channel_invite, mark_read"| API["Slack Web API"]
+  Plugin -->|"events_list, thread_read, mentions_list, direct_list, direct_thread_read, probe and the actions' plans and commits"| API["Slack Web API"]
   MCP --> Slack["Your workspaces"]
   API --> Slack
 ```

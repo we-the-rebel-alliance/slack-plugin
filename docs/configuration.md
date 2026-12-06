@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.5",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -33,12 +33,12 @@ Every option is set in the plugin's entry in `opencode.json`:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `events.channels` | list of ids | `[]` | The channel and direct-message ids a read uses when its call names no scope. A private channel's history needs `groups:history`, which is not a default scope. |
-| `oauth.client_id` | string | — | The Slack app's client ID. The `/connect` "Slack app client ID" entry sets it otherwise. |
-| `oauth.client_secret` | string | — | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
+| `oauth.client_id` | string | none | The Slack app's client ID. The `/connect` "Slack app client ID" entry sets it otherwise. |
+| `oauth.client_secret` | string | none | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
 | `oauth.redirect_uri` | string | `http://localhost:8765/callback` | A redirect URL registered on the app. |
-| `oauth.callback_port` | integer | — | The local port a proxy forwards an `https:` redirect to; set only with an `https:` redirect. |
+| `oauth.callback_port` | integer | none | The local port a proxy forwards an `https:` redirect to; set only with an `https:` redirect. |
 | `oauth.scopes` | list of scopes | the plugin's default list | The most Slack user scopes any sign-in may ask for. |
-| `oauth.auth_server_metadata_url` | string | — | An OAuth metadata document to read instead of Slack's. |
+| `oauth.auth_server_metadata_url` | string | none | An OAuth metadata document to read instead of Slack's. |
 | `accounts.<alias>.access` | `read` \| `write` | `"write"` | What that alias's sign-in asks Slack for: Read-only or Read and write. |
 | `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The most user scopes that alias's sign-in may ask for. |
 | `accounts.<alias>.attribution` | boolean | `true` | Say in every message the plugin posts through that alias that an agent sent it, as a last line. Set it to `false` to turn the line off for that alias alone. |
@@ -64,9 +64,9 @@ person's direct message, and `files:write`, which `slack.send` uses to share fil
 `events.channels` is the list of ids a read uses when its call names no scope. A private channel's history needs
 `groups:history`, which is not a default scope: add it to the app and to `oauth.scopes` before reading a `G…` channel
 that is private. `channels:write` and `groups:write` are default: Slack's `slack_create_conversation` tool uses them to
-create a channel and invite people to it, `channel_invite` uses them to invite people to a channel that already exists,
-and `mark_read` uses them for a channel. A direct or group message marked read needs `im:write` or `mpim:write`, which are
-not default.
+create a channel and invite people to it, the `channel_invite` commit uses them to invite people to a channel that
+already exists, and the `mark_read` commit uses them for a channel. A direct or group message marked read needs
+`im:write` or `mpim:write`, which are not default.
 
 ## Access
 

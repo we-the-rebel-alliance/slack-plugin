@@ -240,12 +240,14 @@ test("mentions_list builds the permalink and thread when Slack's search gives no
   )
 })
 
-test("mark_read writes, then nudges the workspace and direct capabilities", async () => {
+test("plan_mark_read writes nothing, and mark_read writes, then nudges the workspace and direct capabilities", async () => {
   const provider = createFakeProvider()
   const { bus, emitted } = recordingBus()
   const table = handlersWith(provider)
-  const answer = await table["mark_read"]!.run({ channel_id: "C0AAWORK01", ts: "1794996900.000100" }, callFor("work", { bus }))
-  assert.deepEqual(answer, { channel_id: "C0AAWORK01", ts: "1794996900.000100", marked_read: true })
+  const preview = await table["plan_mark_read"]!.run({ channel_id: "C0AAWORK01", ts: "1794996900.000100" }, callFor("work"))
+  assert.deepEqual(provider.marks, [], "the preview marks nothing")
+  const answer = await table["mark_read"]!.run({ planId: "plan_fixture_mark_read_1" }, callFor("work", { plan: preview, bus }))
+  assert.deepEqual(answer, { account: "work", channel_id: "C0AAWORK01", ts: "1794996900.000100", marked_read: true, trust: "untrusted" })
   assert.deepEqual(provider.marks, [{ alias: "work", channel: "C0AAWORK01", ts: "1794996900.000100" }])
   assert.deepEqual(emitted, [
     { event: "changed", data: { capability: "slack.workspace", account: "work", reason: "write" } },
@@ -256,7 +258,8 @@ test("mark_read writes, then nudges the workspace and direct capabilities", asyn
 test("mark_read does not nudge when the write fails", async () => {
   const { bus, emitted } = recordingBus()
   const table = fakeTable()
-  await assert.rejects(() => table["mark_read"]!.run({ channel_id: "C0ZZZZZZ99", ts: "1794996900.000100" }, callFor("work", { bus })), /INPUT_INVALID:/)
+  const preview = await table["plan_mark_read"]!.run({ channel_id: "C0ZZZZZZ99", ts: "1794996900.000100" }, callFor("work"))
+  await assert.rejects(() => table["mark_read"]!.run({ planId: "plan_fixture_mark_read_1" }, callFor("work", { plan: preview, bus })), /INPUT_INVALID:/)
   assert.deepEqual(emitted, [])
 })
 
