@@ -8,3 +8,6 @@ site/
 *.log
 .DS_Store
 /reports/
+# A tool downloaded into the tree, as actionlint's release is: a binary is never repository text.
+/actionlint
+/actionlint_*
