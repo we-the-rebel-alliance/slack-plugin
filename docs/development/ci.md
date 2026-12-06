@@ -7,12 +7,13 @@ public. The `ci` job is the one required check on `master`, and it fails closed.
 
 | Job | What it does |
 |---|---|
+| `brand` | Runs `scripts/check-brand.sh`, which refuses a product brand in the repository's paths or text. |
 | `docs` | Builds the docs site with `mkdocs build --strict` and the pinned `docs/requirements.txt`, then proves the built site carries its own fonts and asks no font host. |
 | `check` | Installs Node 24 and actionlint, fetches the contract over HTTPS, and runs the whole gate. |
-| `ci` | Needs `docs` and `check`, runs with `if: always()`, and fails unless both succeeded. |
+| `ci` | Needs `brand`, `docs` and `check`, runs with `if: always()`, and fails unless all three succeeded. |
 
 A skipped job never passes the required check. The `ci` aggregate always runs and compares each needed job's result, so
-a failed or skipped `docs` or `check` fails `ci` too.
+a failed or skipped `brand`, `docs` or `check` fails `ci` too.
 
 The `check` job:
 
@@ -23,7 +24,8 @@ The `check` job:
 - runs `npm run bundle && git diff --exit-code dist/`;
 - runs `npm run check`.
 
-`npm run check` runs the same code steps locally. A pull request from a fork waits for approval before the jobs run.
+`npm run check` runs the same code steps locally, including the brand guard. A pull request from a fork waits for
+approval before the jobs run.
 
 ## The site
 

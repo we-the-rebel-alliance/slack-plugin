@@ -229,7 +229,7 @@ test("no product brand word appears in the repository's text", () => {
   ]
   const found: string[] = []
   for (const path of paths) {
-    if (!/\.(?:md|ts|mjs|json|ya?ml|css|html|txt|svg)$/i.test(path)) continue
+    if (!existsSync(join(root, path)) || !/\.(?:md|ts|mjs|json|ya?ml|css|html|txt|svg)$/i.test(path)) continue
     const match = brand.exec(read(path))
     if (match !== null) found.push(`${path}: ${match[0]}`)
   }
@@ -253,16 +253,22 @@ test("the docs job builds the site on the public runner and the ci check needs i
     assert.ok(steps.includes(step), step)
   }
 
+  const brandJob = job(workflow, "brand")
+  assert.equal(brandJob["runs-on"], "boxd-public")
+  assert.match(JSON.stringify(brandJob.steps), /scripts\/check-brand\.sh/)
+
   const aggregate = job(workflow, "ci")
-  assert.deepEqual(needsOf(aggregate).sort(), ["check", "docs"])
+  assert.deepEqual(needsOf(aggregate).sort(), ["brand", "check", "docs"])
   // Without this condition a failed needed job skips ci, and a skipped required check passes.
   assert.equal(aggregate.if, "always()")
   const aggregateSteps = JSON.stringify(aggregate.steps)
+  assert.ok(aggregateSteps.includes("needs.brand.result"))
   assert.ok(aggregateSteps.includes("needs.docs.result"))
   assert.ok(aggregateSteps.includes("needs.check.result"))
   assert.ok(aggregateSteps.includes("exit 1"))
   // The names are not the guard: the step must compare each result with success and exit 1 on anything else.
   const aggregateText = read(".github/workflows/ci.yml")
+  assert.match(aggregateText, /"\$BRAND_RESULT" != "success"/)
   assert.match(aggregateText, /"\$DOCS_RESULT" != "success"/)
   assert.match(aggregateText, /"\$CHECK_RESULT" != "success"/)
 })

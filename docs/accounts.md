@@ -56,7 +56,7 @@ and alias.
 ## Status
 
 `status` lists each alias with `ready`, `needs_sign_in` or `error`, and the owner once the alias has answered: the Slack
-user, with `orgs` naming the workspace (`slack-team:T…`) and, on an Enterprise Grid, the organization
+user, with `orgs` naming the workspace (`slack-team:T…`) and, on an Enterprise Grid, the organisation
 (`slack-enterprise:E…`). The `/slack` text names the user and the workspace on each line.
 
 A ready account may also list `shortfalls`: what the sign-in cannot do yet, and what would allow it. A scope the choice

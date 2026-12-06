@@ -1,8 +1,8 @@
 name: ci
 
-# The org ruleset requires a check named ci, and ci fails closed. The docs job builds the MkDocs site and the check
-# job runs the code gate; ci needs both, runs with if: always(), and fails unless each one succeeded. A failed or
-# skipped job therefore fails the required check, instead of skipping it green.
+# The org ruleset requires a check named ci, and ci fails closed. The docs job builds the MkDocs site, the brand job
+# guards the product names, and the check job runs the code gate; ci needs all three, runs with if: always(), and fails
+# unless each one succeeded. A failed or skipped job therefore fails the required check, instead of skipping it green.
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check, and the docs build in docs/development/testing.md.
 #
@@ -13,6 +13,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -47,6 +48,17 @@ jobs:
             echo "the built site asks a font host" >&2
             exit 1
           fi
+
+  brand:
+    name: brand
+    runs-on: boxd-public
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: No product brand appears
+        run: bash scripts/check-brand.sh
 
   check:
     name: check
@@ -86,17 +98,18 @@ jobs:
     # Fail closed: a skipped job is not a pass for a required check, so the aggregate always runs and compares the
     # result of each job it needs.
     if: always()
-    needs: [docs, check]
+    needs: [brand, docs, check]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:
-      - name: Both jobs passed
+      - name: All jobs passed
         env:
+          BRAND_RESULT: ${{ needs.brand.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
           CHECK_RESULT: ${{ needs.check.result }}
         run: |
           set -euo pipefail
-          if [ "$DOCS_RESULT" != "success" ] || [ "$CHECK_RESULT" != "success" ]; then
-            echo "docs is $DOCS_RESULT and check is $CHECK_RESULT; both must succeed"
+          if [ "$BRAND_RESULT" != "success" ] || [ "$DOCS_RESULT" != "success" ] || [ "$CHECK_RESULT" != "success" ]; then
+            echo "brand is $BRAND_RESULT, docs is $DOCS_RESULT and check is $CHECK_RESULT; all must succeed"
             exit 1
           fi

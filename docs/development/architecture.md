@@ -61,5 +61,5 @@ Only the public plugin context of `@opencode/plugin` 2.4.1:
 | `ctx.rpc.register` | One registration, id `slack`, carrying the methods and the bus events. |
 | `ctx.command.transform` | The `/slack` status command, which renders the same `statusOf` answer as the method. |
 
-The TUI status dialog of v0.0.7 is gone: the contract's `status` method (a tool, Code Mode and RPC) and the `/slack`
-command show the same answer, so a dialog would duplicate a second UI surface.
+The TUI status dialogue of v0.0.7 is gone: the contract's `status` method (a tool, Code Mode and RPC) and the `/slack`
+command show the same answer, so a dialogue would duplicate a second UI surface.

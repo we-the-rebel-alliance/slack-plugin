@@ -109,7 +109,7 @@ moves past it.
 |---|---|---|
 | `status` | nothing | The versions, each alias's state and owner, what a ready account cannot do yet as a shortfall with its fix, and the agents the access rules miss. |
 | `accounts_list` | `auth.test`, once per credential | Every signed-in account by OpenCode credential id, with Slack's workspace and user names and which credential is active. |
-| `probe` | `auth.test` (the profile read is declared for the inventory, not called) | The account and owner, with `orgs` naming the workspace and, on a grid, the organization. No content. |
+| `probe` | `auth.test` (the profile read is declared for the inventory, not called) | The account and owner, with `orgs` naming the workspace and, on a grid, the organisation. No content. |
 | `events_list` | the workspace source | Oldest first; the cursor is bound to the account and scope. |
 | `thread_read` | a listed workspace event's thread | The `slack.workspace` detail read. A thread over the source's limit is `TOO_LARGE`, never cut. |
 | `channels_list` | the account's conversations | Ids and names only, for a scope a person confirms. |

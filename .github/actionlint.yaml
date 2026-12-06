@@ -4,3 +4,5 @@
 self-hosted-runner:
   labels:
     - boxd-public
+    - boxd-windows
+    - boxd-deploy

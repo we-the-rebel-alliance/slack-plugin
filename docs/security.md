@@ -73,4 +73,4 @@ status, and never uses it to choose a tool or a recipient. A message whose title
 
 ## Reporting
 
-See [SECURITY.md](https://github.com/we-the-rebel-alliance/slack-plugin/blob/master/SECURITY.md).
+See the organisation's [security policy](https://github.com/we-the-rebel-alliance/.github/blob/master/SECURITY.md).
