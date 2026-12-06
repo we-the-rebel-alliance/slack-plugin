@@ -8,6 +8,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
+import { CHANNEL_INVITE_INPUT, CHANNEL_INVITE_OUTPUT } from "../../src/handlers/channel-invite.ts"
 import { manifest } from "../../src/manifest.ts"
 import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
@@ -18,23 +19,58 @@ const ANA = "U0AAANA001"
 const KAI = "U0AAKAI001"
 const JORDAN = "U0AAJOR003"
 
-/** One invite through the handler table, with the account and bus a test names. */
-const invite = (table = fakeTable(), channel = WORK_PUBLIC, users: readonly string[] = [KAI], account = "work", bus?: ReturnType<typeof recordingBus>["bus"]) =>
-  table["channel_invite"]!.run({ channel, users }, callFor(account, bus === undefined ? {} : { bus }))
+/** One invite preview through the handler table, with the account a test names. */
+const plan = (table = fakeTable(), channel = WORK_PUBLIC, users: readonly string[] = [KAI], account = "work") =>
+  table["plan_channel_invite"]!.run({ channel, users }, callFor(account))
 
-test("the manifest declares channel_invite as a share that needs conversations.invite", () => {
+/** One planned invite, committed through the handler table, with the account and bus a test names. */
+const invite = async (table = fakeTable(), channel = WORK_PUBLIC, users: readonly string[] = [KAI], account = "work", bus?: ReturnType<typeof recordingBus>["bus"]) => {
+  const preview = await plan(table, channel, users, account)
+  return table["channel_invite"]!.run({ planId: "plan_fixture_invite_1" }, callFor(account, { plan: preview, ...(bus === undefined ? {} : { bus }) }))
+}
+
+test("the manifest declares slack.channel-invite, previewed by plan_channel_invite and committed by channel_invite", () => {
+  const action = manifest.actions.find((entry) => entry.id === "slack.channel-invite")
+  assert.ok(action !== undefined, "slack.channel-invite is declared")
+  assert.equal(action.effect, "notify")
+  assert.equal(action.preview, "plan_channel_invite")
+  assert.equal(action.commit, "channel_invite")
+  assert.deepEqual(action.output, CHANNEL_INVITE_OUTPUT)
+  const { account: _account, ...properties } = action.input["properties"] as Record<string, unknown>
+  assert.deepEqual(properties, CHANNEL_INVITE_INPUT.properties)
+
+  const preview = manifest.methods["plan_channel_invite"]
+  assert.equal(preview?.class, "read", "a preview invites nobody")
+  assert.equal(preview?.plans, true)
   const method = manifest.methods["channel_invite"]
   assert.ok(method !== undefined, "channel_invite is declared")
   assert.equal(method.class, "share", "inviting people grants them access to the conversation")
   assert.equal(method.accounts, "optional")
+  assert.equal(method.commits, "plan_channel_invite")
+  assert.equal(method.effect, "ask")
   assert.deepEqual(method.operations, ["conversations.invite"])
+})
+
+test("plan_channel_invite shows the channel and the people, and invites nobody", async () => {
+  const provider = createFakeProvider()
+  const preview = (await plan(handlersWith(provider), WORK_PUBLIC, [KAI, JORDAN])) as {
+    readonly method: string
+    readonly output: unknown
+    readonly reaches: unknown
+    readonly changes: readonly string[]
+  }
+  assert.equal(preview.method, "channel_invite")
+  assert.deepEqual(preview.output, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI, JORDAN], trust: "untrusted" })
+  assert.deepEqual(preview.reaches, [{ id: `slack:${WORK_PUBLIC}`, label: `the conversation ${WORK_PUBLIC}` }])
+  assert.match(preview.changes[0]!, /Invite 2 people to the channel C0AAWORK01: U0AAKAI001, U0AAJOR003/)
+  assert.deepEqual(provider.invites, [])
 })
 
 test("channel_invite invites people to a public channel, then nudges the workspace capability", async () => {
   const provider = createFakeProvider()
   const { bus, emitted } = recordingBus()
   const answer = await invite(handlersWith(provider), WORK_PUBLIC, [KAI], "work", bus)
-  assert.deepEqual(answer, { channel_id: WORK_PUBLIC, invited: [KAI] })
+  assert.deepEqual(answer, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI], trust: "untrusted" })
   assert.deepEqual(provider.invites, [{ alias: "work", channel: WORK_PUBLIC, users: [KAI] }])
   assert.deepEqual(emitted, [{ event: "changed", data: { capability: "slack.workspace", account: "work", reason: "invite" } }])
 })
@@ -42,14 +78,14 @@ test("channel_invite invites people to a public channel, then nudges the workspa
 test("channel_invite invites people to a private channel", async () => {
   const provider = createFakeProvider()
   const answer = await invite(handlersWith(provider), WORK_PRIVATE, [KAI])
-  assert.deepEqual(answer, { channel_id: WORK_PRIVATE, invited: [KAI] })
+  assert.deepEqual(answer, { account: "work", channel_id: WORK_PRIVATE, invited: [KAI], trust: "untrusted" })
   assert.deepEqual(provider.invites, [{ alias: "work", channel: WORK_PRIVATE, users: [KAI] }])
 })
 
 test("channel_invite invites several people at once", async () => {
   const provider = createFakeProvider()
   const answer = await invite(handlersWith(provider), WORK_PRIVATE, [KAI, JORDAN])
-  assert.deepEqual(answer, { channel_id: WORK_PRIVATE, invited: [KAI, JORDAN] })
+  assert.deepEqual(answer, { account: "work", channel_id: WORK_PRIVATE, invited: [KAI, JORDAN], trust: "untrusted" })
   assert.deepEqual(provider.invites, [{ alias: "work", channel: WORK_PRIVATE, users: [KAI, JORDAN] }])
 })
 
@@ -57,7 +93,7 @@ test("one person already in the channel is not an error", async () => {
   const provider = createFakeProvider()
   // Kai is in the research channel already; inviting him alone records the call and refuses nothing.
   const answer = await invite(handlersWith(provider), WORK_PUBLIC, [KAI])
-  assert.deepEqual(answer, { channel_id: WORK_PUBLIC, invited: [KAI] })
+  assert.deepEqual(answer, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI], trust: "untrusted" })
   assert.deepEqual(provider.invites, [{ alias: "work", channel: WORK_PUBLIC, users: [KAI] }])
 })
 
@@ -113,9 +149,9 @@ test("channel_invite refuses a user list outside one to one hundred people", asy
   await assert.rejects(() => invite(table, WORK_PUBLIC, ["C0AAWORK01"]), /INPUT_INVALID: channel_invite's users are not one to 100 Slack user ids/)
 })
 
-test("channel_invite asks at ask-changes, and read-only refuses it", () => {
+test("channel_invite asks at every level but read-only, where it is off", () => {
   const rule = (level: "all" | "ask-changes" | "read-only") => evaluate(rulesFor(manifest, level, ["work", "personal"]), "slack.channel_invite")
-  assert.equal(rule("all"), "allow")
-  assert.equal(rule("ask-changes"), "ask", "a share asks before it runs")
+  assert.equal(rule("all"), "ask", "a share asks before it runs")
+  assert.equal(rule("ask-changes"), "ask")
   assert.equal(rule("read-only"), "deny", "read-only refuses every write")
 })

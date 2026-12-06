@@ -7,7 +7,7 @@ public. The `ci` job is the one required check on `master`, and it fails closed.
 
 | Job | What it does |
 |---|---|
-| `docs` | Builds the docs site with `mkdocs build --strict` and the pinned `docs/requirements.txt`. |
+| `docs` | Builds the docs site with `mkdocs build --strict` and the pinned `docs/requirements.txt`, then proves the built site carries its own fonts and asks no font host. |
 | `check` | Installs Node 24 and actionlint, fetches the contract over HTTPS, and runs the whole gate. |
 | `ci` | Needs `docs` and `check`, runs with `if: always()`, and fails unless both succeeded. |
 
@@ -34,6 +34,7 @@ repository, which is a repository setting.
 
 ## Release
 
-`.github/workflows/release.yml` runs on a `v*` tag. It checks that the tag names the version in `package.json`, runs the
-gate, packs the release files, checks them against `SHA256SUMS` and creates the GitHub release. [Release](release.md) has
-the steps.
+`.github/workflows/release.yml` runs on a `v*` tag and calls the organisation's reusable plugin release workflow, pinned
+to a full commit, on `boxd-public`. It checks that the tag is on `master` and names the version in `package.json`, packs
+the release files, checks them against bare-filename `SHA256SUMS` and creates the GitHub release. [Release](release.md)
+has the steps.

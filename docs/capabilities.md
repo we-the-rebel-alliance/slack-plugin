@@ -22,7 +22,9 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
+| `plan_mark_read` | read | optional | — |
 | `mark_read` | write | optional | `conversations.mark` |
+| `plan_channel_invite` | read | optional | — |
 | `channel_invite` | share | optional | `conversations.invite` |
 | `mcp:slack_add_list_record` | write | optional | — |
 | `mcp:slack_add_reaction` | write | optional | — |
@@ -67,6 +69,8 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `slack.reply` | notify | `plan_reply` | `reply` |
 | `slack.send` | notify | `plan_send` | `send` |
 | `slack.delete` | irreversible | `plan_delete` | `delete` |
+| `slack.mark-read` | local | `plan_mark_read` | `mark_read` |
+| `slack.channel-invite` | notify | `plan_channel_invite` | `channel_invite` |
 
 ### Bus events
 
@@ -118,14 +122,16 @@ moves past it.
 | `send` | nothing; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
 | `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached. It deletes nothing. |
 | `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `mark_read` | nothing; writes | `conversations.mark` for one conversation. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `channel_invite` | nothing; writes | `conversations.invite` for between one and 100 people in an existing public or private channel. Emits `changed` for `slack.workspace` after the write. |
+| `plan_mark_read` | nothing | The preview of the `slack.mark-read` action: the conversation and message ts it will mark read. It writes nothing and calls Slack not at all. |
+| `mark_read` | nothing; writes | `conversations.mark` for the planned conversation. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
+| `plan_channel_invite` | nothing | The preview of the `slack.channel-invite` action: the channel and the people it will invite. It invites nobody and calls Slack not at all. |
+| `channel_invite` | nothing; writes | `conversations.invite` for the planned one to 100 people in an existing public or private channel. Emits `changed` for `slack.workspace` after the write. |
 
 ## The actions
 
-The plugin declares three actions. Each is previewed by a read that writes nothing and answers a `planId`, then
-committed by a method that takes only that `planId` after the person confirms. The conversation, the words and the
-files a person confirms are the ones the commit uses: nothing an agent passes later can change them.
+The plugin declares five actions. Each is previewed by a read that writes nothing and answers a `planId`, then
+committed by a method that takes only that `planId` after the person confirms. The conversation, the words, the files
+and the people a person confirms are the ones the commit uses: nothing an agent passes later can change them.
 
 ### Reply
 
@@ -176,6 +182,29 @@ checks the same author, and deletes it with `chat.delete`.
 The action is `irreversible`, and its commit asks at every access level. Reading a message in a private channel needs
 `groups:history`, which is not a default scope; without it the preview answers `SCOPE_MISSING`.
 
+### Mark read
+
+`slack.mark-read` marks one conversation read up to a message. Its input is the conversation id (`C…`, `G…` or `D…`) and
+the message ts. The preview, `plan_mark_read`, checks both and shows the conversation and ts, with nothing written and no
+call to Slack. The commit, `mark_read`, takes only `{ planId }`, marks that same conversation read with
+`conversations.mark`, and answers the account, the channel, the ts, `marked_read: true` and `trust: "untrusted"`.
+
+The action is `local`, because it changes only the signed-in user's read state, and its commit asks at every access
+level. A public channel needs `channels:write`, a private one `groups:write`, and a direct or group message `im:write` or
+`mpim:write`; only the first two are default scopes.
+
+### Channel invite
+
+`slack.channel-invite` adds people to a channel that already exists. Its input is the channel id (`C…` or `G…`) and one
+to 100 user ids (`U…` or `W…`). The preview, `plan_channel_invite`, checks the ids and shows the channel and the people,
+with nobody invited and no call to Slack. The commit, `channel_invite`, takes only `{ planId }` and invites exactly those
+people with `conversations.invite`. Slack refuses the whole list when any named person cannot join; a list of one person
+already in the channel is its answer, because that person is already there.
+
+The action is `notify`, because the people it names gain access and are notified, and its commit asks at every access
+level. A public channel needs `channels:write`, a private one `groups:write`; both are default scopes for a Read and
+write sign-in.
+
 ### Attribution
 
 Every message `send` and `reply` post through a person's Slack account ends with `_Sent by an agent on your behalf._`.
@@ -205,11 +234,12 @@ writes for one agent is the only way to run a raw tool.
 `slack_create_conversation` creates a channel when the call names `channel_name`, and invites the people in `user_ids`
 in the same call. It is a `share`, so a person approves it as they do every change. The default sign-in scopes include
 `channels:write` for a public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs
-to list the tool. For a channel that already exists, the plugin's own `channel_invite` invites between one and 100 people
-to a `C…` or `G…` conversation with `conversations.invite`. It is a `share` too: it asks at `ask-changes` and is off at
-`read-only`. It answers the channel id and the ids it invited. Slack refuses the whole list when any named person cannot
-join, and the plugin reports that refusal; a call that names one person already in the channel is its answer, because
-that person is already there. If a tool is missing, call `status`: it lists a shortfall for each default scope the
+to list the tool. For a channel that already exists, the plugin's own `slack.channel-invite` action previews the
+channel and the people with `plan_channel_invite`, then invites them with `channel_invite` and `conversations.invite`.
+It is a `share` too: it asks at every access level and is off at `read-only`. Its commit answers the account, the
+channel id, the ids it invited and `trust: "untrusted"`. Slack refuses the whole list when any named person cannot join, and the plugin reports that refusal; a
+call that names one person already in the channel is its answer, because that person is already there. If a tool is
+missing, call `status`: it lists a shortfall for each default scope the
 sign-in lacks, with what the account cannot do and its fix. A `sign_in` shortfall asks for Read and write; a
 `provider_admin` one is a scope the Slack app does not offer, which its administrator adds from
 [`docs/slack-app-manifest.json`](slack-app-manifest.json).

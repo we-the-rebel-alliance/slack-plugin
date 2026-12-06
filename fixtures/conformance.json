@@ -969,7 +969,7 @@
     ],
     "status": {
       "name": "slack",
-      "version": "0.0.5",
+      "version": "0.0.0",
       "host": {
         "version": "2.4.1",
         "range": ">=2.4.1 <2.5.0",
@@ -1060,22 +1060,6 @@
       }
     }
   ],
-  "methods": {
-    "channel_invite": {
-      "input": {
-        "channel": "C0AAWORK01",
-        "users": [
-          "U0AAKAI001"
-        ]
-      },
-      "answer": {
-        "channel_id": "C0AAWORK01",
-        "invited": [
-          "U0AAKAI001"
-        ]
-      }
-    }
-  },
   "actions": [
     {
       "id": "slack.reply",
@@ -1186,11 +1170,76 @@
           "trust": "untrusted"
         }
       }
+    },
+    {
+      "id": "slack.mark-read",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "ts": "1794996900.000100",
+            "marked_read": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Mark the conversation C0AAWORK01 read up to the message 1794996900.000100, as the account's own Slack user."
+          ],
+          "cost": "Marking read is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "ts": "1794996900.000100",
+          "marked_read": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.channel-invite",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "invited": [
+              "U0AAKAI001"
+            ],
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "slack:C0AAWORK01",
+              "label": "<redacted:personal>"
+            }
+          ],
+          "changes": [
+            "Invite one person to the channel C0AAWORK01: U0AAKAI001.",
+            "Everyone invited gains access to the conversation, and Slack notifies them."
+          ],
+          "cost": "Inviting is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "invited": [
+            "U0AAKAI001"
+          ],
+          "trust": "untrusted"
+        }
+      }
     }
   ],
   "rpc": {
     "inputs": {
-      "mark_read": {
+      "plan_mark_read": {
         "channel_id": "C0AAWORK01",
         "ts": "1794996900.000100"
       },
@@ -1198,7 +1247,7 @@
         "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500",
         "text": "Thanks, I will look at the notes today."
       },
-      "channel_invite": {
+      "plan_channel_invite": {
         "channel": "C0AAWORK01",
         "users": [
           "U0AAKAI001"

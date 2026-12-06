@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.5",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -64,9 +64,9 @@ person's direct message, and `files:write`, which `slack.send` uses to share fil
 `events.channels` is the list of ids a read uses when its call names no scope. A private channel's history needs
 `groups:history`, which is not a default scope: add it to the app and to `oauth.scopes` before reading a `G…` channel
 that is private. `channels:write` and `groups:write` are default: Slack's `slack_create_conversation` tool uses them to
-create a channel and invite people to it, `channel_invite` uses them to invite people to a channel that already exists,
-and `mark_read` uses them for a channel. A direct or group message marked read needs `im:write` or `mpim:write`, which are
-not default.
+create a channel and invite people to it, the `channel_invite` commit uses them to invite people to a channel that
+already exists, and the `mark_read` commit uses them for a channel. A direct or group message marked read needs
+`im:write` or `mpim:write`, which are not default.
 
 ## Access
 

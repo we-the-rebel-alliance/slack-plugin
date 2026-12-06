@@ -42,7 +42,7 @@ export const DELETE_OUTPUT = ANSWER
 export const DELETE_INPUT = {
   type: "object",
   properties: {
-    permalink: { type: "string", description: "The Slack permalink of a message this account posted, as send or reply answered it" },
+    permalink: { type: "string", title: "Permalink", description: "The Slack permalink of a message this account posted, as send or reply answered it" },
   },
   required: ["permalink"],
   additionalProperties: false,

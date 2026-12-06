@@ -4,18 +4,8 @@
 // prose. A published package named as its identifier in code formatting is allowed, so prose() removes inline code
 // before the legacy words are matched.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
-import { tmpdir } from "node:os"
+import { createHash } from "node:crypto"
+import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -31,8 +21,17 @@ const exists = (path: string) => existsSync(join(root, path))
 function pagesIn(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
-    if (entry.isDirectory()) return pagesIn(path)
+    // The faces' attributions are assets beside the font files, not pages in the site's nav.
+    if (entry.isDirectory()) return entry.name === "fonts" ? [] : pagesIn(path)
     return entry.name.endsWith(".md") ? [relative(root, path)] : []
+  })
+}
+
+/** Every file under a directory, as a path relative to the repository root. */
+function filesIn(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name)
+    return entry.isDirectory() ? filesIn(path) : [relative(root, path)]
   })
 }
 
@@ -51,7 +50,7 @@ const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 // README's own ban on history. The other products' names are left to the organisation's own check, because a plugin is
 // host-neutral and the kit refuses an app name in its code.
 const LEGACY: readonly (readonly [RegExp, string])[] = [
-  [/(?<!@)\bjoe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|heyjelly-deploy|[a-z0-9-]+-plugin)\b/, "an old repository path"],
+  [/(?<!@)\bjoe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|[a-z0-9-]+-plugin)\b/, "an old repository path"],
   [/(?<![\w/@])opencode-mem(?:ory)?\b/, "opencode-mem"],
   [/@joe-broadhead\/[a-z0-9-]+/, "a package name outside code"],
   [/\bParley\b/, "Parley"],
@@ -99,17 +98,6 @@ function job(workflow: Workflow, name: string): Job {
 function stepScripts(path: string): string[] {
   const jobs = Object.values((parseYaml(read(path)) as Workflow).jobs ?? {})
   return jobs.flatMap((job) => (job?.steps ?? []).map((step) => step.run ?? ""))
-}
-
-/** The first step script and trimmed line that match the pattern, with the script's place in the workflow. */
-function findLine(path: string, pattern: RegExp): { readonly at: number; readonly line: string } | undefined {
-  const scripts = stepScripts(path)
-  for (const [at, script] of scripts.entries()) {
-    for (const line of script.split("\n")) {
-      if (pattern.test(line.trim())) return { at, line: line.trim() }
-    }
-  }
-  return undefined
 }
 
 test("the README has the standard's sections, in order, under a title that is not a package name", () => {
@@ -190,12 +178,73 @@ test("the MkDocs site is Material, with every page in the nav and every requirem
   }
 })
 
+test("the docs site keeps OpenMono for code and Inter for text, self-hosted and pinned", () => {
+  assert.match(read("mkdocs.yml"), /^\s{2}font: false$/m, "the theme's own font loader is off")
+  const openmono = [
+    ["OpenMono-Regular.woff2", "ad22946d643f79cd1e25e2df49f69b129ea9f720bdb9fb8019c1fa6a42894aa1"],
+    ["OpenMono-Italic.woff2", "d990e6fe61dcd5778e145165e3c2e8c413b4bcb042762ccaab85a150b26bf25d"],
+    ["OpenMono-SemiBold.woff2", "a1cd79ec9f6224e1bf867b9fb4af90360556ed81b35a60e73e4550a35c7efbfb"],
+    ["OpenMono-Bold.woff2", "7d1023ccfa1a01bf78d41198f9b34eccb872a89811812bbbfb9b63a67c9ad575"],
+  ] as const
+  const attribution = read("docs/fonts/openmono/ATTRIBUTION.md")
+  assert.match(attribution, /anomalyco\/openmono/, "the OpenMono attribution names its release")
+  for (const [face, expected] of openmono) {
+    const bytes = readFileSync(join(root, "docs/fonts/openmono", face))
+    const sum = createHash("sha256").update(bytes).digest("hex")
+    assert.equal(sum, expected, `${face}'s bytes are the pinned release`)
+    assert.ok(attribution.includes(face) && attribution.includes(sum), `${face}'s hash is pinned in ATTRIBUTION.md`)
+  }
+  for (const face of ["InterVariable.woff2", "InterVariable-Italic.woff2"]) {
+    assert.ok(existsSync(join(root, "docs/fonts/inter", face)), face)
+    assert.ok(read("docs/fonts/inter/ATTRIBUTION.md").includes(face), `${face} is pinned in its ATTRIBUTION.md`)
+  }
+
+  const css = read("docs/stylesheets/extra.css")
+  for (const [face] of openmono) assert.ok(css.includes(`url("../fonts/openmono/${face}")`), `${face} has an @font-face`)
+  assert.match(css, /--md-code-font: "OpenMono"/)
+  assert.match(css, /--md-text-font: "Inter"/)
+
+  const host = /fonts\.googleapis\.com|fonts\.gstatic\.com/
+  const named: string[] = []
+  for (const path of ["README.md", ".github/workflows/ci.yml", ".github/workflows/docs.yml", ...filesIn(join(root, "docs"))]) {
+    if (!/\.(?:md|css|ya?ml|html|js)$/.test(path)) continue
+    const match = host.exec(read(path))
+    if (match !== null) named.push(`${path}: ${match[0]}`)
+  }
+  assert.deepEqual(named, [], "no page, stylesheet or workflow asks a font host")
+})
+
+test("no product brand word appears in the repository's text", () => {
+  // Written with escapes so this test does not carry the names it refuses.
+  const brand = /\b(?:\u006aelly|\u0074oqan|\u0072une)\b/i
+  const paths = [
+    "README.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "package.json",
+    "mkdocs.yml",
+    ...["src", "test", "scripts", "skills", "docs", ".github"].flatMap((directory) => filesIn(join(root, directory))),
+  ]
+  const found: string[] = []
+  for (const path of paths) {
+    if (!/\.(?:md|ts|mjs|json|ya?ml|css|html|txt|svg)$/i.test(path)) continue
+    const match = brand.exec(read(path))
+    if (match !== null) found.push(`${path}: ${match[0]}`)
+  }
+  // `dist/` is generated from the pinned contract and is outside this scan, as the organisation's brand guard excludes
+  // built output.
+  assert.deepEqual(found, [])
+})
+
 test("the docs job builds the site on the public runner and the ci check needs it", () => {
   const workflow = parseYaml(read(".github/workflows/ci.yml")) as Workflow
   const docsJob = job(workflow, "docs")
   assert.equal(docsJob["runs-on"], "boxd-public")
   assert.match(JSON.stringify(docsJob.steps), /mkdocs build --strict/)
   assert.match(JSON.stringify(docsJob.steps), /docs\/requirements\.txt/)
+  assert.match(JSON.stringify(docsJob.steps), /site\/fonts\/openmono/)
 
   const checkJob = job(workflow, "check")
   assert.equal(checkJob["runs-on"], "boxd-public")
@@ -218,24 +267,23 @@ test("the docs job builds the site on the public runner and the ci check needs i
   assert.match(aggregateText, /"\$CHECK_RESULT" != "success"/)
 })
 
-// A single failed request for the actionlint release failed the whole check, with no code at fault, so both
-// workflows download it with a retry. The checksum check and the pinned version stay as they are.
+// A single failed request for the actionlint release failed the whole check, with no code at fault, so the check
+// workflow downloads it with a retry. The checksum check and the pinned version stay as they are. The release calls the
+// organisation's reusable workflow, which runs the gate from the committed tree, so it downloads none here.
 const RETRY = ["--retry 5", "--retry-delay 5", "--retry-all-errors", "--connect-timeout 20"] as const
 
 test("every actionlint download retries, so one failed request does not fail the check", () => {
   const found: string[] = []
   let downloads = 0
-  for (const path of [".github/workflows/ci.yml", ".github/workflows/release.yml"]) {
-    for (const script of stepScripts(path)) {
-      for (const line of script.split("\n")) {
-        const text = line.trim()
-        if (!/^curl\b/.test(text) || !text.includes("actionlint_")) continue
-        downloads += 1
-        for (const flag of RETRY) if (!text.includes(flag)) found.push(`${path}: ${text} has no ${flag}`)
-      }
+  for (const script of stepScripts(".github/workflows/ci.yml")) {
+    for (const line of script.split("\n")) {
+      const text = line.trim()
+      if (!/^curl\b/.test(text) || !text.includes("actionlint_")) continue
+      downloads += 1
+      for (const flag of RETRY) if (!text.includes(flag)) found.push(`ci.yml: ${text} has no ${flag}`)
     }
   }
-  assert.equal(downloads, 4, "each workflow downloads the actionlint tarball and its checksums with curl")
+  assert.equal(downloads, 2, "the check downloads the actionlint tarball and its checksums with curl")
   assert.deepEqual(found, [])
 })
 
@@ -252,40 +300,15 @@ test("a second workflow publishes the site to GitHub Pages only on a push to mas
   assert.ok(workflow.on?.push?.branches?.includes("master"), "the workflow runs on a push to master")
 })
 
-test("the Release's SHA256SUMS names bare files, so sha256sum -c passes on a download", () => {
-  const write = findLine(".github/workflows/release.yml", /sha256sum\b.*> .*SHA256SUMS\)?$/)
-  assert.ok(write !== undefined, "release.yml writes no SHA256SUMS")
-  assert.equal(
-    write.line,
-    "(cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)",
-    "release.yml writes SHA256SUMS with a folder in each name",
-  )
-  const check = findLine(".github/workflows/release.yml", /sha256sum -c SHA256SUMS\)?$/)
-  assert.ok(check !== undefined, "release.yml does not check SHA256SUMS")
-  assert.equal(check.line, "(cd release && sha256sum -c SHA256SUMS)", "release.yml checks SHA256SUMS somewhere else")
-  assert.ok(check.at > write.at, "release.yml checks SHA256SUMS before it writes them")
-
-  const directory = mkdtempSync(join(tmpdir(), "release-sums-"))
-  const download = mkdtempSync(join(tmpdir(), "release-download-"))
-  try {
-    mkdirSync(join(directory, "release"))
-    writeFileSync(join(directory, "release", "example-0.0.0.tgz"), "the tarball")
-    writeFileSync(join(directory, "release", "conformance.json"), "{}\n")
-    execFileSync("bash", ["-c", `set -euo pipefail\n${write.line}\n${check.line}`], { cwd: directory, stdio: "pipe" })
-    const sums = readFileSync(join(directory, "release", "SHA256SUMS"), "utf8").trim().split("\n")
-    assert.equal(sums.length, 2, "SHA256SUMS does not name both release files")
-    for (const line of sums) {
-      const name = line.split(/\s+/).slice(1).join(" ")
-      assert.match(name, /^\.\/[^/]+$/, `SHA256SUMS names ${name}, not a file beside it`)
-    }
-    for (const file of ["example-0.0.0.tgz", "conformance.json", "SHA256SUMS"]) {
-      copyFileSync(join(directory, "release", file), join(download, file))
-    }
-    execFileSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: download, stdio: "pipe" })
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
-    rmSync(download, { recursive: true, force: true })
-  }
+test("the Release delegates its bare-filename SHA256SUMS to the reusable workflow", () => {
+  const release = read(".github/workflows/release.yml")
+  assert.match(release, /reusable-plugin-release\.yml@[0-9a-f]{40}/, "release.yml pins the reusable release workflow")
+  const commands = release
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n")
+  assert.doesNotMatch(commands, /sha256sum\b/, "release.yml writes no sums of its own")
+  assert.match(read("docs/development/release.md"), /bare name/, "the release page says each sum names its file by bare name")
 })
 
 test("every relative link in the README and in docs/ resolves", () => {

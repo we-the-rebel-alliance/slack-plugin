@@ -32,9 +32,10 @@ refusal: say what was refused and why.
 ## What it can do
 
 The plugin's own methods: `status`, `accounts_list`, `probe`, `events_list`, `thread_read`, `channels_list`,
-`mentions_list`, `direct_list`, `direct_thread_read`, the writes `mark_read` and `channel_invite`, and three actions,
-each a preview and a commit: `slack.send` (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`) and
-`slack.delete` (`plan_delete`, `delete`). Slack's own MCP tools are passed through for search, channel and thread reads,
+`mentions_list`, `direct_list`, `direct_thread_read`, and five actions, each a preview and a commit: `slack.send`
+(`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`), `slack.delete` (`plan_delete`, `delete`),
+`slack.mark-read` (`plan_mark_read`, `mark_read`) and `slack.channel-invite` (`plan_channel_invite`, `channel_invite`).
+Slack's own MCP tools are passed through for search, channel and thread reads,
 canvases, lists, reactions and conversations; `slack-search` covers the read workflow, and their names are the plugin's
 tool names (`slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace source,
 `tools.slack.mentions_list` the mentions source and `tools.slack.direct_list` the direct source (direct messages, group
@@ -90,6 +91,12 @@ with the line that says an agent sent it, as `plan_send`'s does, and the person 
 The permalink is the mention's own `url`, so a feed item is answered without leaving the client. The default sign-in
 holds `chat:write` for it; if Slack answers `SCOPE_MISSING`, sign in again.
 
+## Mark a conversation read
+
+To mark a conversation read up to a message, call `tools.slack.plan_mark_read` with the conversation id and the message
+ts, then commit with `tools.slack.mark_read` and the plan's `planId`. The preview writes nothing; the person confirms
+the conversation and the message before the read state changes.
+
 ## Attribution
 
 Every message the plugin posts through a person's account ends with `_Sent by an agent on your behalf._`. The plugin adds
@@ -99,9 +106,11 @@ profile; another alias keeps it. Never ask for it to be turned off to fit a mess
 
 To create a channel and invite named people, call Slack's create-conversation tool with `channel_name` and their
 `user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at
-`read-only`. For a channel that already exists, call `tools.slack.channel_invite` with `channel` and `users` (one to 100
-user ids); it is a `share` too. Slack refuses the whole list if anyone cannot join, and a call that names one person
-already in the channel is the one accepted case, so invite only the people who are not there yet. The default sign-in
+`read-only`. For a channel that already exists, preview with `tools.slack.plan_channel_invite`, passing `channel` and
+`users` (one to 100 user ids), show the person the channel and the people, then commit with
+`tools.slack.channel_invite` and the plan's `planId`. It is a `share` too. Slack refuses the whole list if anyone cannot
+join, and a call that names one person already in the channel is the one accepted case, so invite only the people who
+are not there yet. The default sign-in
 scopes include `channels:write` for a public channel and `groups:write` for a private one when the account's choice is
 Read and write. If a tool is missing, call `tools.slack.status` rather than reporting that the plugin cannot create
 channels: it lists a shortfall with what the account cannot do and its fix. A `sign_in` shortfall needs the person to

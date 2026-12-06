@@ -70,9 +70,10 @@ is denied at every level until a later allow rule names it for the automation's 
 
 ## After a write
 
-`mark_read` emits `rpc.slack.changed` with `{ capability, account, reason: "write" }` for both `slack.workspace` and
-`slack.direct`. The actions' commits emit the same events: `reply` with reason `"reply"`, `send` with `"send"` and
-`delete` with `"delete"`. `channel_invite` emits `changed` for `slack.workspace` with reason `"invite"`. An app that
+The `mark_read` commit emits `rpc.slack.changed` with `{ capability, account, reason: "write" }` for both
+`slack.workspace` and `slack.direct`. The other actions' commits emit the same events: `reply` with reason `"reply"`,
+`send` with `"send"` and `delete` with `"delete"`. `channel_invite` emits `changed` for `slack.workspace` with reason
+`"invite"`. An app that
 receives one re-reads that source for that account through RPC; the event carries no content. A missed nudge costs a
 re-read, never data.
 
