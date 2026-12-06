@@ -10,8 +10,10 @@ import { test } from "node:test"
 import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import { CHANNEL_INVITE_INPUT, CHANNEL_INVITE_OUTPUT } from "../../src/handlers/channel-invite.ts"
 import { manifest } from "../../src/manifest.ts"
+import { actPreview } from "../support/act.ts"
 import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
+import { registered } from "../support/register.ts"
 
 const WORK_PUBLIC = "C0AAWORK01"
 const WORK_PRIVATE = "G0AAWORK02"
@@ -19,9 +21,17 @@ const ANA = "U0AAANA001"
 const KAI = "U0AAKAI001"
 const JORDAN = "U0AAJOR003"
 
+/** A preview's answer, as the handlers see it. */
+interface Preview {
+  readonly method: string
+  readonly output: Record<string, unknown>
+  readonly reaches: { readonly id: string; readonly label?: string }[]
+  readonly changes: readonly string[]
+}
+
 /** One invite preview through the handler table, with the account a test names. */
 const plan = (table = fakeTable(), channel = WORK_PUBLIC, users: readonly string[] = [KAI], account = "work") =>
-  table["plan_channel_invite"]!.run({ channel, users }, callFor(account))
+  table["plan_channel_invite"]!.run({ channel, users }, callFor(account)) as Promise<Preview>
 
 /** One planned invite, committed through the handler table, with the account and bus a test names. */
 const invite = async (table = fakeTable(), channel = WORK_PUBLIC, users: readonly string[] = [KAI], account = "work", bus?: ReturnType<typeof recordingBus>["bus"]) => {
@@ -147,6 +157,45 @@ test("channel_invite refuses a user list outside one to one hundred people", asy
   await assert.rejects(() => invite(table, WORK_PUBLIC, many), /INPUT_INVALID: channel_invite's users are not one to 100 Slack user ids/)
   await assert.rejects(() => invite(table, WORK_PUBLIC, ["not-a-user"]), /INPUT_INVALID: channel_invite's users are not one to 100 Slack user ids/)
   await assert.rejects(() => invite(table, WORK_PUBLIC, ["C0AAWORK01"]), /INPUT_INVALID: channel_invite's users are not one to 100 Slack user ids/)
+})
+
+test("channel_invite refuses a plan plan_channel_invite did not answer, and invites nobody", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  const preview = await plan(table)
+  const commitWith = (plan: unknown) => table["channel_invite"]!.run({ planId: "plan_fixture_invite_1" }, callFor("work", plan === undefined ? {} : { plan }))
+  await assert.rejects(() => commitWith(undefined), /PLAN_INVALID: the stored plan is not the preview plan_channel_invite answered/)
+  await assert.rejects(() => commitWith({ ...preview, method: "channel_invite_typo" }), /PLAN_INVALID:/)
+  await assert.rejects(() => commitWith({ ...preview, output: { ...preview.output, channel_id: "D0AAKAI001" } }), /PLAN_INVALID:/)
+  await assert.rejects(() => commitWith({ ...preview, output: { ...preview.output, invited: [] } }), /PLAN_INVALID:/)
+  await assert.rejects(() => commitWith({ ...preview, output: { ...preview.output, invited: ["not-a-user"] } }), /PLAN_INVALID:/)
+  await assert.rejects(() => commitWith({ ...preview, output: undefined }), /PLAN_INVALID:/)
+  assert.deepEqual(fake.invites, [])
+})
+
+test("through the contract's act door, slack.channel-invite previews the channel and the people", async () => {
+  const outcome = await actPreview(createFakeProvider(), "slack.channel-invite", { account: "work", channel: WORK_PUBLIC, users: [KAI, JORDAN] })
+  assert.ok(outcome.ok && outcome.phase === "preview", outcome.ok ? "" : outcome.failure.message)
+  assert.equal(outcome.preview.method, "channel_invite")
+  assert.deepEqual(outcome.preview.output, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI, JORDAN], trust: "untrusted" })
+  assert.deepEqual(outcome.preview.reaches, [{ id: `slack:${WORK_PUBLIC}`, label: `the conversation ${WORK_PUBLIC}` }])
+  assert.deepEqual(outcome.called, ["plan_channel_invite"], "the preview never calls the commit")
+})
+
+test("through the register, channel_invite takes only the planId once, and invites exactly the planned people", async () => {
+  const fake = createFakeProvider()
+  const plugin = await registered(fake)
+  try {
+    const preview = (await plugin.call("plan_channel_invite", { account: "work", channel: WORK_PUBLIC, users: [KAI] })) as { readonly planId: string }
+    const receipt = await plugin.call("channel_invite", { planId: preview.planId })
+    assert.deepEqual(receipt, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI], trust: "untrusted" })
+    await assert.rejects(() => plugin.call("channel_invite", { planId: preview.planId }), /PLAN_USED:/)
+    await assert.rejects(() => plugin.call("channel_invite", { planId: "plan_never_issued" }), /PLAN_INVALID:/)
+    assert.deepEqual(fake.invites, [{ alias: "work", channel: WORK_PUBLIC, users: [KAI] }])
+    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_channel_invite", "slack.channel_invite"])
+  } finally {
+    await plugin.dispose()
+  }
 })
 
 test("channel_invite asks at every level but read-only, where it is off", () => {

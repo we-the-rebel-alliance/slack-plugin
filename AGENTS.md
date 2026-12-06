@@ -36,7 +36,8 @@ allow it.
 | Command | Does |
 |---|---|
 | `npm ci --ignore-scripts` | installs dev tooling only; there are no runtime dependencies |
-| `npm run check` | typecheck, build, unit tests, pack test, host test, actionlint, `plugin-kit check`, and the docs drift check |
+| `npm run check` | typecheck, build, unit tests, pack test, host test, actionlint, the brand guard, `plugin-kit check`, and the docs drift check |
+| `npm run brand` | `scripts/check-brand.sh`: no product brand in the repository's paths or text; `--self-test` proves it fails on a planted name |
 | `npm run bundle` | bundles `src/index.ts` into the committed `dist/index.js` with esbuild |
 | `npm test` | the unit tests, on Node's test runner |
 | `python3 -m venv .cache/docs-venv && .cache/docs-venv/bin/pip install -r docs/requirements.txt && .cache/docs-venv/bin/mkdocs build --strict` | builds the docs site as CI does |

@@ -52,9 +52,10 @@ Use Slack's own search tools: `slack_slack_search_public`, `slack_slack_search_c
 
 ## Where the account goes
 
-Every method that reads or writes Slack takes `account` when more than one alias is configured, including
-`plan_mark_read`, `mark_read`, `plan_channel_invite` and `channel_invite`. `status` takes none. The pass-through MCP
-tools take none either: the alias is in the server name.
+Every read and every preview takes `account` when more than one alias is configured, including `plan_mark_read` and
+`plan_channel_invite`. A commit takes only the `planId` its preview answered: `mark_read`, `channel_invite`, `send`,
+`reply` and `delete` refuse an `account`, because the grant names it. `status` takes none. The pass-through MCP tools take
+none either: the alias is in the server name.
 
 ## Next
 

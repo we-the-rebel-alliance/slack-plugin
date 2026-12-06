@@ -27,7 +27,8 @@ can carry it.
 |---|---|
 | `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the sign-in choice's scopes and no server without a client ID |
 | `test/unit/actions.test.ts` | every write the plugin owns is an action commit, every preview is a read-only plan, and every action input property has a title |
-| `test/unit/channel-invite.test.ts` | the `slack.channel-invite` declaration and preview, public and private invites, the single already-there case and the refused mixed list, the other refusals and the read-only denial |
+| `test/unit/channel-invite.test.ts` | the `slack.channel-invite` declaration and preview, public and private invites, the single already-there case and the refused mixed list, the other refusals, a refused plan, the act door and the read-only denial |
+| `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
 | `test/unit/dependencies.test.ts` | the lockfile resolves every cross-spawn at 7.1.0 or later, and the manifest's override holds it there |
 | `test/unit/dist.test.ts` | the committed bundle is the server entry, and a fresh bundle leaves it unchanged |
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices and a scope the app does not offer |

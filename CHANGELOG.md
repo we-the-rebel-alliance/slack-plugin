@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.0.0 (2026-12-06)
+
+The wave release: one `v0.0.0` reset on one plugin-contract wave, with every write the plugin owns declared as an action.
+
+- `slack.mark-read` is a declared action: `plan_mark_read` previews the conversation and the message ts with `account`,
+  writes nothing and calls Slack not at all, and `mark_read` commits only the `planId` and marks the conversation read
+  with `conversations.mark`. It is `local`, and it asks at every access level.
+- `slack.channel-invite` is a declared action: `plan_channel_invite` previews the channel and the people, then
+  `channel_invite` commits only the `planId` and invites them with `conversations.invite`. It is `notify`, and it asks
+  at every access level.
+- Every action input property carries a `title`, including the nested file properties, so a host's confirm screen can
+  label each field.
+- The version resets to `0.0.0`. The Release workflow calls the organisation's reusable plugin release workflow, pinned
+  to a full commit, and publishes bare-filename `SHA256SUMS`.
+- The documentation site sets code in self-hosted OpenMono 1.001 and text in self-hosted Inter 4.1, and the theme's own
+  font loader is off.
+- The brand guard runs in a `brand` job that `ci` needs, and proves itself with `--self-test`.
+
 ## 0.0.5 (2026-12-04)
 
 - Every message `slack.send` and `slack.reply` post through a person's Slack account ends with

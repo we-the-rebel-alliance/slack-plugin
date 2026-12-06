@@ -7,7 +7,7 @@ public. The `ci` job is the one required check on `master`, and it fails closed.
 
 | Job | What it does |
 |---|---|
-| `brand` | Runs `scripts/check-brand.sh`, which refuses a product brand in the repository's paths or text. |
+| `brand` | Runs `scripts/check-brand.sh`, which refuses a product brand in the repository's paths or text, then `--self-test`, which proves a planted name, a compound name, a name behind a NUL byte and a path naming one all fail. |
 | `docs` | Builds the docs site with `mkdocs build --strict` and the pinned `docs/requirements.txt`, then proves the built site carries its own fonts and asks no font host. |
 | `check` | Installs Node 24 and actionlint, fetches the contract over HTTPS, and runs the whole gate. |
 | `ci` | Needs `brand`, `docs` and `check`, runs with `if: always()`, and fails unless all three succeeded. |

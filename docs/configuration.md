@@ -33,12 +33,12 @@ Every option is set in the plugin's entry in `opencode.json`:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `events.channels` | list of ids | `[]` | The channel and direct-message ids a read uses when its call names no scope. A private channel's history needs `groups:history`, which is not a default scope. |
-| `oauth.client_id` | string | — | The Slack app's client ID. The `/connect` "Slack app client ID" entry sets it otherwise. |
-| `oauth.client_secret` | string | — | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
+| `oauth.client_id` | string | none | The Slack app's client ID. The `/connect` "Slack app client ID" entry sets it otherwise. |
+| `oauth.client_secret` | string | none | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
 | `oauth.redirect_uri` | string | `http://localhost:8765/callback` | A redirect URL registered on the app. |
-| `oauth.callback_port` | integer | — | The local port a proxy forwards an `https:` redirect to; set only with an `https:` redirect. |
+| `oauth.callback_port` | integer | none | The local port a proxy forwards an `https:` redirect to; set only with an `https:` redirect. |
 | `oauth.scopes` | list of scopes | the plugin's default list | The most Slack user scopes any sign-in may ask for. |
-| `oauth.auth_server_metadata_url` | string | — | An OAuth metadata document to read instead of Slack's. |
+| `oauth.auth_server_metadata_url` | string | none | An OAuth metadata document to read instead of Slack's. |
 | `accounts.<alias>.access` | `read` \| `write` | `"write"` | What that alias's sign-in asks Slack for: Read-only or Read and write. |
 | `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The most user scopes that alias's sign-in may ask for. |
 | `accounts.<alias>.attribution` | boolean | `true` | Say in every message the plugin posts through that alias that an agent sent it, as a last line. Set it to `false` to turn the line off for that alias alone. |

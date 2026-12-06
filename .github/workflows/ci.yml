@@ -59,6 +59,8 @@ jobs:
           persist-credentials: false
       - name: No product brand appears
         run: bash scripts/check-brand.sh
+      - name: The brand guard proves itself
+        run: bash scripts/check-brand.sh --self-test
 
   check:
     name: check

@@ -54,8 +54,9 @@ instead: `plan_send` with the person's user id, found with a user lookup now, or
 
 Every write needs a confirmation: an OpenCode ask, or a host-signed action grant over RPC. An allow rule alone is not a
 confirmation. `read-only` turns every write off; `ask-changes` asks first. The actions are the same: a preview
-(`plan_send`, `plan_reply`, `plan_delete`) writes nothing, and its commit (`send`, `reply`, `delete`) runs only with the
-person's confirmation, at every access level but `read-only`.
+(`plan_reply`, `plan_send`, `plan_delete`, `plan_mark_read`, `plan_channel_invite`) writes nothing, and its commit
+(`reply`, `send`, `delete`, `mark_read`, `channel_invite`) runs only with the person's confirmation, at every access
+level but `read-only`.
 
 ## Next
 

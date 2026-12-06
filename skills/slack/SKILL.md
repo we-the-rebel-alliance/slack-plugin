@@ -108,7 +108,8 @@ To create a channel and invite named people, call Slack's create-conversation to
 `user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at
 `read-only`. For a channel that already exists, preview with `tools.slack.plan_channel_invite`, passing `channel` and
 `users` (one to 100 user ids), show the person the channel and the people, then commit with
-`tools.slack.channel_invite` and the plan's `planId`. It is a `share` too. Slack refuses the whole list if anyone cannot
+`tools.slack.channel_invite` and the plan's `planId`. It is a `share` too, and its commit asks at every access level
+and is off at `read-only`. Slack refuses the whole list if anyone cannot
 join, and a call that names one person already in the channel is the one accepted case, so invite only the people who
 are not there yet. The default sign-in
 scopes include `channels:write` for a public channel and `groups:write` for a private one when the account's choice is

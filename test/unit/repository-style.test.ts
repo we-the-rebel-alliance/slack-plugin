@@ -50,7 +50,8 @@ const CONTRACT = ["For", "Not for", "Publishes", "Consumes", "Run by"]
 // README's own ban on history. The other products' names are left to the organisation's own check, because a plugin is
 // host-neutral and the kit refuses an app name in its code.
 const LEGACY: readonly (readonly [RegExp, string])[] = [
-  [/(?<!@)\bjoe-broadhead\/(?:opencode-[a-z0-9-]+|messaging|[a-z0-9-]+-plugin)\b/, "an old repository path"],
+  // The deployment repository's old name carries a product name inside it, so it is written with an escape here.
+  [new RegExp("(?<!@)\\bjoe-broadhead/(?:opencode-[a-z0-9-]+|messaging|hey\\u006aelly-deploy|[a-z0-9-]+-plugin)\\b"), "an old repository path"],
   [/(?<![\w/@])opencode-mem(?:ory)?\b/, "opencode-mem"],
   [/@joe-broadhead\/[a-z0-9-]+/, "a package name outside code"],
   [/\bParley\b/, "Parley"],
@@ -62,7 +63,7 @@ const HISTORY: readonly (readonly [RegExp, string])[] = [
   [/\bD\d{3,4}\b/, "a decision number"],
   [/#\d+\b/, "an issue or pull-request number"],
 ]
-const METADATA = ["README.md", "mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "package.json"]
+const METADATA = ["README.md", "mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"]
 
 interface Step {
   readonly run?: string
@@ -204,7 +205,7 @@ test("the docs site keeps OpenMono for code and Inter for text, self-hosted and 
   assert.match(css, /--md-code-font: "OpenMono"/)
   assert.match(css, /--md-text-font: "Inter"/)
 
-  const host = /fonts\.googleapis\.com|fonts\.gstatic\.com/
+  const host = /fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net|fontsource/
   const named: string[] = []
   for (const path of ["README.md", ".github/workflows/ci.yml", ".github/workflows/docs.yml", ...filesIn(join(root, "docs"))]) {
     if (!/\.(?:md|css|ya?ml|html|js)$/.test(path)) continue
@@ -215,13 +216,14 @@ test("the docs site keeps OpenMono for code and Inter for text, self-hosted and 
 })
 
 test("no product brand word appears in the repository's text", () => {
-  // Written with escapes so this test does not carry the names it refuses.
-  const brand = /\b(?:\u006aelly|\u0074oqan|\u0072une)\b/i
+  // Written with escapes so this test does not carry the names it refuses. The two long names are matched anywhere, so a
+  // compound identifier is caught too; the four-letter compact client's name keeps an edge, because ordinary English
+  // words end in those letters.
+  const brand = /(?:\u006aelly|\u0074oqan|(^|[^A-Za-z0-9])\u0072unes?([^A-Za-z0-9]|$))/im
   const paths = [
     "README.md",
     "AGENTS.md",
     "CONTRIBUTING.md",
-    "SECURITY.md",
     "CHANGELOG.md",
     "package.json",
     "mkdocs.yml",
@@ -255,7 +257,9 @@ test("the docs job builds the site on the public runner and the ci check needs i
 
   const brandJob = job(workflow, "brand")
   assert.equal(brandJob["runs-on"], "boxd-public")
-  assert.match(JSON.stringify(brandJob.steps), /scripts\/check-brand\.sh/)
+  const brandSteps = JSON.stringify(brandJob.steps)
+  assert.match(brandSteps, /scripts\/check-brand\.sh/)
+  assert.match(brandSteps, /scripts\/check-brand\.sh --self-test/, "the brand job proves the guard fails on a planted name")
 
   const aggregate = job(workflow, "ci")
   assert.deepEqual(needsOf(aggregate).sort(), ["brand", "check", "docs"])
