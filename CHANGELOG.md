@@ -17,6 +17,9 @@ The wave release: one `v0.0.0` reset on one plugin-contract wave, with every wri
 - The documentation site sets code in self-hosted OpenMono 1.001 and text in self-hosted Inter 4.1, and the theme's own
   font loader is off.
 - The brand guard runs in a `brand` job that `ci` needs, and proves itself with `--self-test`.
+- The contract pin moves to `@we-the-rebel-alliance/plugin-contract` `v0.4.0`, commit
+  `842ab9885458dc39c6264066802e19542062bbd2`, over `git+https://`, the wave release that carries the action metadata,
+  the event schemas and the package rules. `package.json`, the lockfile and the contract pages name the tag and commit.
 
 ## 0.0.5 (2026-12-04)
 
