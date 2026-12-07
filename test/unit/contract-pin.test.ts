@@ -24,7 +24,7 @@ interface Lockfile {
   readonly packages?: Record<string, LockEntry | undefined>
 }
 
-const PIN = /^github:we-the-rebel-alliance\/plugin-contract#(v\d+\.\d+\.\d+)$/
+const PIN = /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#(v\d+\.\d+\.\d+)$/
 const COMMIT = /plugin-contract\.git#([0-9a-f]{40})$/
 
 const pkg = JSON.parse(read("package.json")) as Manifest
