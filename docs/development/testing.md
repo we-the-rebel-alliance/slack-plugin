@@ -12,7 +12,7 @@ runs the unit tests with Node 24's own test runner.
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is built from `src/index.ts` with esbuild; commit the result |
 | `npm test` | the unit tests pass |
-| `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.4.1 host |
+| `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.4.5 host |
 | `npm run test:host` | the real 2.4.1 host registers every shipped skill and the `/slack` command |
 | `npm run actionlint` | every workflow parses as a workflow, in CI |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |

@@ -51,6 +51,13 @@ export async function callTool(host: ToolHost, alias: string, server: string, to
       id: call.id as ExecuteContext["id"],
       signal: call.signal,
       progress: call.progress,
+      // OpenCode 2.4.5's tool context carries `tool.call`, which lets a tool call another registered tool. The contract's
+      // method call carries none, and a Slack pass-through tool never calls one, so the call refuses rather than guesses.
+      tool: {
+        call: () => {
+          throw new Error(`Slack's ${tool} calls no other tool`)
+        },
+      } as unknown as ExecuteContext["tool"],
     }
     result = await executor.execute(input as never, context)
   } catch (error) {

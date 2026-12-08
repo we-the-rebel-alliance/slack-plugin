@@ -19,6 +19,11 @@ on:
 permissions:
   contents: read
 
+# The public runner intercepts TLS, so Node and curl need the system trust store to reach GitHub. The file exists on the
+# Ubuntu runner and nowhere else, so a runner without it is unaffected.
+env:
+  NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -28,6 +33,6 @@ jobs:
     name: release
     permissions:
       contents: write
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@494b0603415be54b4028b4c33e4f64b1a3d98266
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
     with:
       runner: boxd-public

@@ -1,7 +1,7 @@
 /**
- * The packed tarball: its file set, its manifest, and that it starts in the real embedded OpenCode 2.4.1 host.
+ * The packed tarball: its file set, its manifest, and that it starts in the real embedded OpenCode 2.4.5 host.
  *
- * `opencode plugin add` 2.4.1 accepts only an npm-registry or Git specifier (a local tarball path is refused with
+ * `opencode plugin add` 2.4.5 accepts only an npm-registry or Git specifier (a local tarball path is refused with
  * "Plugin target must be an npm registry package or Git package specifier"), so this test installs the tarball with npm
  * and loads the installed package the way OpenCode resolves a plugin. The release install path is the Git tag
  * `opencode plugin add github:we-the-rebel-alliance/slack-plugin#vX.Y.Z`.
@@ -47,7 +47,7 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     const consumer = join(work, "consumer")
     mkdirSync(consumer, { recursive: true })
     writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "slack-pack-consumer", private: true, type: "module" }))
-    run("npm", ["install", tarball, "@opencode/plugin@2.4.1", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], consumer)
+    run("npm", ["install", tarball, "@opencode/plugin@2.4.5", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], consumer)
 
     const installed = join(consumer, "node_modules", ...PACKAGE.split("/"))
     const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as Record<string, unknown>
@@ -60,7 +60,7 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     const lifecycle = ["preinstall", "install", "postinstall", "prepare", "prepack", "postpack", "prepublish"]
     assert.deepEqual(Object.keys((manifest["scripts"] ?? {}) as object).filter((name) => lifecycle.includes(name)), [])
 
-    const host = await createHost({ directory: installed, version: "2.4.1", pluginId: "slack", options: { accounts: { work: {}, personal: {} } } })
+    const host = await createHost({ directory: installed, version: "2.4.5", pluginId: "slack", options: { accounts: { work: {}, personal: {} } } })
     try {
       assert.equal(host.failure, undefined, host.failure)
       assert.equal(host.refusal, undefined)

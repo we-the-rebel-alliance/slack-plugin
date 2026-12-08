@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.0.5 (2026-12-08)
+
+Moves the plugin to OpenCode 2.4.5 and plugin-contract v0.4.3. It also ships the `v0.0.0` wave that master carried
+unreleased: every write the plugin owns is a declared action, the docs site sets its own typefaces and the reusable
+workflows run the gate.
+
+- **OpenCode 2.4.5:** `@opencode/plugin` and `@opencode/sdk` move from 2.4.1 to 2.4.5, and
+  `capabilities.plugin.host.tested` names `2.4.5`. The host range stays `>=2.4.1 <2.5.0`, so a 2.4.1 install still
+  starts. CI sets `NODE_EXTRA_CA_CERTS` to the runner's CA bundle because the `boxd-public` runner intercepts TLS.
+- **plugin-contract v0.4.3:** the pin moves from `v0.4.0` to `v0.4.3`, commit
+  `a1c2ddc6f4337d061285081cb70a884ce8891f90`, over `git+https://`. That wave trusts RPC output schemas with `pattern`
+  keywords (0.4.1), makes a declined change final (0.4.2, P0-4), names a commit `commit_<action>` (0.4.2, P1-3, a
+  convention), keeps a `share_*` method that only previews as class `read` (0.4.3) and adds `AutomationApi.run` for
+  2.4.5. `PERMISSION_DENIED` now states the refusal is final, and the generated tables write `none` in an empty cell
+  instead of an em dash. None of those rules changes this plugin's code, plan or commit.
+- **The `v0.0.0` wave, uncommitted to a release until now:** `slack.mark-read` and `slack.channel-invite` are declared
+  actions with a plan that writes nothing, alongside the existing `slack.reply`, `slack.send` and `slack.delete`; every
+  action input property carries a `title`; the docs site self-hosts OpenMono and Inter; and the brand guard proves
+  itself in a `brand` job the required `ci` needs.
+- **The reusable workflows:** the release pins `reusable-plugin-release.yml` at
+  `9845d9676dc7424f09171cec82ebefa97e77b88a`.
+- **The version is read, not restated:** the embedded-host status test reads `package.json`, so the next bump changes
+  one line.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `NOTICE` and this changelog name version 0.0.5.
+
 ## 0.0.0 (2026-12-06)
 
 The wave release: one `v0.0.0` reset on one plugin-contract wave, with every write the plugin owns declared as an action.
