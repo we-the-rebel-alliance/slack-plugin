@@ -16,43 +16,43 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_thread_read` | read | optional | `auth.test`, `slack_read_thread` |
-| `plan_reply` | read | optional | — |
+| `plan_reply` | read | optional | none |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
 | `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
-| `plan_mark_read` | read | optional | — |
+| `plan_mark_read` | read | optional | none |
 | `mark_read` | write | optional | `conversations.mark` |
-| `plan_channel_invite` | read | optional | — |
+| `plan_channel_invite` | read | optional | none |
 | `channel_invite` | share | optional | `conversations.invite` |
-| `mcp:slack_add_list_record` | write | optional | — |
-| `mcp:slack_add_reaction` | write | optional | — |
-| `mcp:slack_complete_file_upload` | send | optional | — |
-| `mcp:slack_create_canvas` | write | optional | — |
-| `mcp:slack_create_conversation` | share | optional | — |
-| `mcp:slack_create_list` | write | optional | — |
-| `mcp:slack_get_file_upload_url` | write | optional | — |
-| `mcp:slack_get_reactions` | read | optional | — |
-| `mcp:slack_list_channel_members` | read | optional | — |
-| `mcp:slack_list_user_channels` | read | optional | — |
-| `mcp:slack_read_canvas` | read | optional | — |
-| `mcp:slack_read_channel` | read | optional | — |
-| `mcp:slack_read_file` | read | optional | — |
-| `mcp:slack_read_list` | read | optional | — |
-| `mcp:slack_read_thread` | read | optional | — |
-| `mcp:slack_read_user_profile` | read | optional | — |
-| `mcp:slack_schedule_message` | send | optional | — |
-| `mcp:slack_search_channels` | read | optional | — |
-| `mcp:slack_search_emojis` | read | optional | — |
-| `mcp:slack_search_public` | read | optional | — |
-| `mcp:slack_search_public_and_private` | read | optional | — |
-| `mcp:slack_search_users` | read | optional | — |
-| `mcp:slack_send_message` | send | optional | — |
-| `mcp:slack_send_message_draft` | send | optional | — |
-| `mcp:slack_update_canvas` | write | optional | — |
-| `mcp:slack_update_list` | write | optional | — |
-| `mcp:slack_update_list_record` | write | optional | — |
+| `mcp:slack_add_list_record` | write | optional | none |
+| `mcp:slack_add_reaction` | write | optional | none |
+| `mcp:slack_complete_file_upload` | send | optional | none |
+| `mcp:slack_create_canvas` | write | optional | none |
+| `mcp:slack_create_conversation` | share | optional | none |
+| `mcp:slack_create_list` | write | optional | none |
+| `mcp:slack_get_file_upload_url` | write | optional | none |
+| `mcp:slack_get_reactions` | read | optional | none |
+| `mcp:slack_list_channel_members` | read | optional | none |
+| `mcp:slack_list_user_channels` | read | optional | none |
+| `mcp:slack_read_canvas` | read | optional | none |
+| `mcp:slack_read_channel` | read | optional | none |
+| `mcp:slack_read_file` | read | optional | none |
+| `mcp:slack_read_list` | read | optional | none |
+| `mcp:slack_read_thread` | read | optional | none |
+| `mcp:slack_read_user_profile` | read | optional | none |
+| `mcp:slack_schedule_message` | send | optional | none |
+| `mcp:slack_search_channels` | read | optional | none |
+| `mcp:slack_search_emojis` | read | optional | none |
+| `mcp:slack_search_public` | read | optional | none |
+| `mcp:slack_search_public_and_private` | read | optional | none |
+| `mcp:slack_search_users` | read | optional | none |
+| `mcp:slack_send_message` | send | optional | none |
+| `mcp:slack_send_message_draft` | send | optional | none |
+| `mcp:slack_update_canvas` | write | optional | none |
+| `mcp:slack_update_list` | write | optional | none |
+| `mcp:slack_update_list_record` | write | optional | none |
 
 ### Sources
 

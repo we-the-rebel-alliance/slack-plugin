@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.5",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -22,9 +22,9 @@ Every option is set in the plugin's entry in `opencode.json`:
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before changes, or reads only. |
-| `accounts` | object | — | One profile per account alias. Each alias is one Slack workspace with its own sign-in. |
-| `oauth` | object | — | The Slack app the sign-ins use. Set client_id here, or paste it in /connect under "Slack app client ID". |
-| `events` | object | — | What the workspace source reads when a call names no channels. A private channel's history needs groups:history, which is not a default scope. |
+| `accounts` | object | none | One profile per account alias. Each alias is one Slack workspace with its own sign-in. |
+| `oauth` | object | none | The Slack app the sign-ins use. Set client_id here, or paste it in /connect under "Slack app client ID". |
+| `events` | object | none | What the workspace source reads when a call names no channels. A private channel's history needs groups:history, which is not a default scope. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
 <!-- /generated:configuration -->
 

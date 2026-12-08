@@ -7,9 +7,9 @@ source.
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `slack.workspace` | `tools.slack.events_list` | — | 2 min | `bus` |
-| `slack.mentions` | `tools.slack.mentions_list` | — | 5 min | — |
-| `slack.direct` | `tools.slack.direct_list` | — | 2 min | `bus` |
+| `slack.workspace` | `tools.slack.events_list` | none | 2 min | `bus` |
+| `slack.mentions` | `tools.slack.mentions_list` | none | 5 min | none |
+| `slack.direct` | `tools.slack.direct_list` | none | 2 min | `bus` |
 <!-- /generated:automations -->
 
 ## The workspace feed

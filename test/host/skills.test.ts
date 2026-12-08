@@ -1,5 +1,5 @@
 /**
- * The skills in the package are registered on the real embedded OpenCode 2.4.1 host.
+ * The skills in the package are registered on the real embedded OpenCode 2.4.5 host.
  *
  * OpenCode does not discover a plugin's `skills/` by itself: the plugin must add each one with `ctx.skill.transform`.
  * This test loads the built entry in the real `@opencode/sdk` host, activates it, and reads the host's skill list.
@@ -14,6 +14,7 @@ import type { Plugin } from "@opencode/plugin"
 import { OpenCode } from "@opencode/sdk"
 import { parse } from "yaml"
 
+const PKG_VERSION = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version
 const SKILLS = readdirSync(new URL("../../skills/", import.meta.url), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
@@ -32,7 +33,7 @@ function expectedDescription(id: string): string {
   return description
 }
 
-test("the plugin registers every shipped skill on the real 2.4.1 host", { timeout: 120_000 }, async () => {
+test("the plugin registers every shipped skill on the real 2.4.5 host", { timeout: 120_000 }, async () => {
   // The session's project is an empty directory, so the host cannot discover the package's `skills/` by itself: what
   // the list holds is exactly what the plugin registered.
   const project = mkdtempSync(join(tmpdir(), "slack-skills-"))
@@ -54,7 +55,7 @@ test("the plugin registers every shipped skill on the real 2.4.1 host", { timeou
   const host = await OpenCode.create({
     plugins: [wrapper],
     config: { directory: project },
-    app: { name: "opencode", version: "2.4.1" },
+    app: { name: "opencode", version: "2.4.5" },
     log: { level: "error", emit: () => undefined },
   })
   try {
@@ -99,7 +100,7 @@ test("the plugin registers every shipped skill on the real 2.4.1 host", { timeou
     const status = await host.rpc.call({ rpcID: "slack", method: "status", input: { sessionID: session.id, input: {} }, location })
     const answer = status.output as { readonly name?: string; readonly version?: string; readonly state?: string }
     assert.equal(answer.name, "slack")
-    assert.equal(answer.version, "0.0.0")
+    assert.equal(answer.version, PKG_VERSION)
     assert.ok(typeof answer.state === "string" && answer.state.length > 0)
   } finally {
     await host.close()

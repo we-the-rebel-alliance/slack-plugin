@@ -39,9 +39,9 @@ for the teams whose agents read and change their Slack content.
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The release line starts at `0.0.0`, the version `package.json`
   names.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.4.0`, pinned by tag in `package.json` and by commit
-  `842ab9885458dc39c6264066802e19542062bbd2` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
-  `@opencode/plugin` and `@opencode/sdk` `2.4.1`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.4.3`, pinned by tag in `package.json` and by commit
+  `a1c2ddc6f4337d061285081cb70a884ce8891f90` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
+  `@opencode/plugin` and `@opencode/sdk` `2.4.5`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
   Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it, the family's managed host and a person's OpenCode; not `deploy`, which
   pins no plugin.
@@ -75,7 +75,7 @@ for the teams whose agents read and change their Slack content.
 OpenCode `>=2.4.1 <2.5.0`, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.5
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -142,43 +142,43 @@ MIT. See [LICENSE](LICENSE).
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_thread_read` | read | optional | `auth.test`, `slack_read_thread` |
-| `plan_reply` | read | optional | — |
+| `plan_reply` | read | optional | none |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
 | `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
-| `plan_mark_read` | read | optional | — |
+| `plan_mark_read` | read | optional | none |
 | `mark_read` | write | optional | `conversations.mark` |
-| `plan_channel_invite` | read | optional | — |
+| `plan_channel_invite` | read | optional | none |
 | `channel_invite` | share | optional | `conversations.invite` |
-| `mcp:slack_add_list_record` | write | optional | — |
-| `mcp:slack_add_reaction` | write | optional | — |
-| `mcp:slack_complete_file_upload` | send | optional | — |
-| `mcp:slack_create_canvas` | write | optional | — |
-| `mcp:slack_create_conversation` | share | optional | — |
-| `mcp:slack_create_list` | write | optional | — |
-| `mcp:slack_get_file_upload_url` | write | optional | — |
-| `mcp:slack_get_reactions` | read | optional | — |
-| `mcp:slack_list_channel_members` | read | optional | — |
-| `mcp:slack_list_user_channels` | read | optional | — |
-| `mcp:slack_read_canvas` | read | optional | — |
-| `mcp:slack_read_channel` | read | optional | — |
-| `mcp:slack_read_file` | read | optional | — |
-| `mcp:slack_read_list` | read | optional | — |
-| `mcp:slack_read_thread` | read | optional | — |
-| `mcp:slack_read_user_profile` | read | optional | — |
-| `mcp:slack_schedule_message` | send | optional | — |
-| `mcp:slack_search_channels` | read | optional | — |
-| `mcp:slack_search_emojis` | read | optional | — |
-| `mcp:slack_search_public` | read | optional | — |
-| `mcp:slack_search_public_and_private` | read | optional | — |
-| `mcp:slack_search_users` | read | optional | — |
-| `mcp:slack_send_message` | send | optional | — |
-| `mcp:slack_send_message_draft` | send | optional | — |
-| `mcp:slack_update_canvas` | write | optional | — |
-| `mcp:slack_update_list` | write | optional | — |
-| `mcp:slack_update_list_record` | write | optional | — |
+| `mcp:slack_add_list_record` | write | optional | none |
+| `mcp:slack_add_reaction` | write | optional | none |
+| `mcp:slack_complete_file_upload` | send | optional | none |
+| `mcp:slack_create_canvas` | write | optional | none |
+| `mcp:slack_create_conversation` | share | optional | none |
+| `mcp:slack_create_list` | write | optional | none |
+| `mcp:slack_get_file_upload_url` | write | optional | none |
+| `mcp:slack_get_reactions` | read | optional | none |
+| `mcp:slack_list_channel_members` | read | optional | none |
+| `mcp:slack_list_user_channels` | read | optional | none |
+| `mcp:slack_read_canvas` | read | optional | none |
+| `mcp:slack_read_channel` | read | optional | none |
+| `mcp:slack_read_file` | read | optional | none |
+| `mcp:slack_read_list` | read | optional | none |
+| `mcp:slack_read_thread` | read | optional | none |
+| `mcp:slack_read_user_profile` | read | optional | none |
+| `mcp:slack_schedule_message` | send | optional | none |
+| `mcp:slack_search_channels` | read | optional | none |
+| `mcp:slack_search_emojis` | read | optional | none |
+| `mcp:slack_search_public` | read | optional | none |
+| `mcp:slack_search_public_and_private` | read | optional | none |
+| `mcp:slack_search_users` | read | optional | none |
+| `mcp:slack_send_message` | send | optional | none |
+| `mcp:slack_send_message_draft` | send | optional | none |
+| `mcp:slack_update_canvas` | write | optional | none |
+| `mcp:slack_update_list` | write | optional | none |
+| `mcp:slack_update_list_record` | write | optional | none |
 
 ### Sources
 
@@ -222,7 +222,7 @@ MIT. See [LICENSE](LICENSE).
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
