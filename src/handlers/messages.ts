@@ -263,9 +263,6 @@ export function threadOf(key: unknown): { channel: string; ts: string } | undefi
 /** A conversation id Slack's answers and the manifest's scope accept. */
 export const CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/
 
-/** A conversation id or a user id whose direct messages the source reads. */
-export const CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/
-
 const LISTED_ID = /\b([CDG][A-Z0-9]{8,12})\b/
 /** Slack's Markdown channel list: a `### <name>` heading, then its own `- **ID:**` line. */
 function channelLayout(content: string): { options: ChannelOption[]; next?: string } {

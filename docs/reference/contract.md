@@ -28,7 +28,7 @@ version:
 - `SHA256SUMS`, the SHA-256 of each file in the release.
 
 No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#vX.Y.Z`. The release line is
-`0.0.x`; `package.json` names `0.0.0`.
+`0.0.x`, and the version `package.json` names is the one the tag carries.
 
 ## Consumes
 

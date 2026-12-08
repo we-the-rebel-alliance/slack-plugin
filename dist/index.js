@@ -20994,230 +20994,6 @@ function scopeMissing(alias, scope2, shortfall) {
   return new RefusalError("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope2}`, scopeNext(alias, scope2, shortfall), { account: alias, shortfall });
 }
 
-// src/handlers/mark-read.ts
-var WORKSPACE_CAPABILITY = "slack.workspace";
-var DIRECT_CAPABILITY = "slack.direct";
-var CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/;
-var TS = /^\d{9,11}\.\d{6}$/;
-var MARK_READ_INPUT = {
-  type: "object",
-  properties: {
-    channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "A channel (C\u2026, G\u2026) or direct message (D\u2026)" },
-    ts: { type: "string", title: "Message ts", pattern: TS.source, description: "The message ts to mark read up to" }
-  },
-  required: ["channel_id", "ts"],
-  additionalProperties: false
-};
-var ANSWER = {
-  type: "object",
-  properties: {
-    account: { type: "string" },
-    channel_id: { type: "string" },
-    ts: { type: "string" },
-    marked_read: { type: "boolean" },
-    trust: { type: "string", enum: ["untrusted"] }
-  },
-  required: ["account", "channel_id", "ts", "marked_read", "trust"],
-  additionalProperties: false
-};
-var MARK_READ_OUTPUT = ANSWER;
-var PLAN_ANSWER = {
-  type: "object",
-  properties: {
-    method: { type: "string", enum: ["mark_read"] },
-    output: ANSWER,
-    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
-    cost: { type: "string" },
-    trust: { type: "string", enum: ["untrusted"] }
-  },
-  required: ["method", "output", "changes", "cost", "trust"],
-  additionalProperties: false
-};
-function targetOf(input) {
-  const channel = input["channel_id"];
-  const ts = input["ts"];
-  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
-    throw failure3("INPUT_INVALID", "mark_read's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.");
-  }
-  if (typeof ts !== "string" || !TS.test(ts)) {
-    throw failure3("INPUT_INVALID", "mark_read's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.");
-  }
-  return { channel, ts };
-}
-function planned(value) {
-  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
-  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
-  const channel = output["channel_id"];
-  const ts = output["ts"];
-  if (plan["method"] !== "mark_read" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !TS.test(ts)) {
-    throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_mark_read answered", "Plan the mark-read again, then commit the new planId.");
-  }
-  return { channel, ts };
-}
-function planMarkReadHandler(_context) {
-  return {
-    description: "Preview marking a Slack conversation read up to a message: the conversation and the ts, with nothing written. It answers the planId that mark_read commits.",
-    input: MARK_READ_INPUT,
-    output: PLAN_ANSWER,
-    async run(input, call) {
-      const target = targetOf(input);
-      return {
-        method: "mark_read",
-        output: { account: call.account, channel_id: target.channel, ts: target.ts, marked_read: true, trust: "untrusted" },
-        changes: [`Mark the conversation ${target.channel} read up to the message ${target.ts}, as the account's own Slack user.`],
-        cost: "Marking read is free; Slack's own rate limits apply.",
-        trust: "untrusted"
-      };
-    }
-  };
-}
-function markReadHandler(context) {
-  return {
-    description: "Commit a plan_mark_read: mark the conversation it previewed read up to the same message ts, as the account's own Slack user. It takes only the planId plan_mark_read answered.",
-    input: COMMIT_INPUT,
-    output: MARK_READ_OUTPUT,
-    async run(_input, call) {
-      const target = planned(call.plan);
-      await context.provider.mark(call.account, { channel: target.channel, ts: target.ts }, call.signal);
-      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" });
-      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "write" });
-      return { account: call.account, channel_id: target.channel, ts: target.ts, marked_read: true, trust: "untrusted" };
-    }
-  };
-}
-
-// src/handlers/channel-invite.ts
-var USER_ID = /^[UW][A-Z0-9]{2,20}$/;
-var INVITE_CHANNEL_ID = /^[CG][A-Z0-9]{8,12}$/;
-var MAX_USERS = 100;
-var CHANNEL_INVITE_INPUT = {
-  type: "object",
-  properties: {
-    channel: { type: "string", title: "Channel", pattern: INVITE_CHANNEL_ID.source, description: "An existing public (C\u2026) or private (G\u2026) channel id" },
-    users: {
-      type: "array",
-      title: "People",
-      minItems: 1,
-      maxItems: MAX_USERS,
-      items: { type: "string", pattern: USER_ID.source },
-      description: "The people to invite, by user id (U\u2026 or W\u2026)"
-    }
-  },
-  required: ["channel", "users"],
-  additionalProperties: false
-};
-var ANSWER2 = {
-  type: "object",
-  properties: {
-    account: { type: "string" },
-    channel_id: { type: "string" },
-    invited: { type: "array", items: { type: "string" } },
-    trust: { type: "string", enum: ["untrusted"] }
-  },
-  required: ["account", "channel_id", "invited", "trust"],
-  additionalProperties: false
-};
-var CHANNEL_INVITE_OUTPUT = ANSWER2;
-var PLAN_ANSWER2 = {
-  type: "object",
-  properties: {
-    method: { type: "string", enum: ["channel_invite"] },
-    output: ANSWER2,
-    reaches: {
-      type: "array",
-      maxItems: 20,
-      items: {
-        type: "object",
-        properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
-        required: ["id"],
-        additionalProperties: false
-      }
-    },
-    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
-    cost: { type: "string" },
-    trust: { type: "string", enum: ["untrusted"] }
-  },
-  required: ["method", "output", "reaches", "changes", "cost", "trust"],
-  additionalProperties: false
-};
-function inviteOf(input) {
-  const channel = input["channel"];
-  if (typeof channel !== "string" || !INVITE_CHANNEL_ID.test(channel)) {
-    throw failure3("INPUT_INVALID", "channel_invite's channel is not a public or private channel id", "Pass a channel id such as C0123ABCD45 or G0123ABCD45.");
-  }
-  const users = input["users"];
-  if (!Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID.test(id))) {
-    throw failure3("INPUT_INVALID", "channel_invite's users are not one to 100 Slack user ids", "Pass one to 100 user ids such as U0123ABCD45.");
-  }
-  return { channel, users };
-}
-function planned2(value) {
-  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
-  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
-  const channel = output["channel_id"];
-  const users = output["invited"];
-  if (plan["method"] !== "channel_invite" || typeof channel !== "string" || !INVITE_CHANNEL_ID.test(channel) || !Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID.test(id))) {
-    throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_channel_invite answered", "Plan the invite again, then commit the new planId.");
-  }
-  return { channel, users };
-}
-function planChannelInviteHandler(_context) {
-  return {
-    description: "Preview inviting named people to an existing Slack channel: the channel and the people, with nobody invited. Pass the channel id and one to 100 user ids. It answers the planId that channel_invite commits.",
-    input: CHANNEL_INVITE_INPUT,
-    output: PLAN_ANSWER2,
-    async run(input, call) {
-      const { channel, users } = inviteOf(input);
-      const people = users.join(", ");
-      return {
-        method: "channel_invite",
-        output: { account: call.account, channel_id: channel, invited: users, trust: "untrusted" },
-        reaches: [{ id: `slack:${channel}`, label: `the conversation ${channel}` }],
-        changes: [
-          `Invite ${users.length === 1 ? "one person" : `${users.length} people`} to the channel ${channel}: ${people}.`,
-          "Everyone invited gains access to the conversation, and Slack notifies them."
-        ],
-        cost: "Inviting is free; Slack's own rate limits apply.",
-        trust: "untrusted"
-      };
-    }
-  };
-}
-function channelInviteHandler(context) {
-  return {
-    description: "Commit a plan_channel_invite: invite the people it previewed to the same existing Slack channel, as the account's own user. Needs channels:write for a public channel or groups:write for a private one. It takes only the planId plan_channel_invite answered.",
-    input: COMMIT_INPUT,
-    output: CHANNEL_INVITE_OUTPUT,
-    async run(_input, call) {
-      const plan = planned2(call.plan);
-      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal);
-      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "invite" });
-      return { account: call.account, channel_id: plan.channel, invited: plan.users, trust: "untrusted" };
-    }
-  };
-}
-
-// src/handlers/channels-list.ts
-var INPUT = {
-  type: "object",
-  properties: { source: { type: "string", description: "The source to list channels for: workspace" } },
-  additionalProperties: false
-};
-function channelsListHandler(context) {
-  return {
-    description: "List the Slack conversations this account may confirm for a read, as ids and names. It reads no message.",
-    input: INPUT,
-    output: LIST_OPTIONS_SCHEMA,
-    async run(input, call) {
-      if (input["source"] !== void 0 && input["source"] !== "workspace") {
-        throw failure3("SOURCE_UNKNOWN", `channels_list lists channels for the source "workspace"`, 'Leave source out, or pass "workspace".');
-      }
-      const options = await context.provider.listChannels(call.account, call);
-      return { options: options.map((option) => ({ id: option.id, ...option.label === void 0 ? {} : { label: option.label } })) };
-    }
-  };
-}
-
 // src/handlers/messages.ts
 function cut2(value, max) {
   if (value.length <= max) return value;
@@ -21226,10 +21002,10 @@ function cut2(value, max) {
   if (end > 0 && code >= 55296 && code <= 56319) end--;
   return `${value.slice(0, end)}\u2026`;
 }
-var TS2 = /^(\d{9,11})\.(\d{1,6})$/;
-var USER_ID2 = /\b([UWB][A-Z0-9]{6,})\b/;
+var TS = /^(\d{9,11})\.(\d{1,6})$/;
+var USER_ID = /\b([UWB][A-Z0-9]{6,})\b/;
 function micros(ts) {
-  const match = TS2.exec(ts);
+  const match = TS.exec(ts);
   const seconds = match?.[1];
   const fraction = match?.[2];
   if (seconds === void 0 || fraction === void 0) throw new Error(`not a Slack ts: ${JSON.stringify(ts.slice(0, 20))}`);
@@ -21238,7 +21014,7 @@ function micros(ts) {
 function tsOf(value) {
   return `${value / 1000000n}.${String(value % 1000000n).padStart(6, "0")}`;
 }
-var isTs = (value) => typeof value === "string" && TS2.test(value);
+var isTs = (value) => typeof value === "string" && TS.test(value);
 var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record3 = (value) => isRecord3(value) ? value : {};
 var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
@@ -21283,7 +21059,7 @@ function keyOf(line) {
 }
 var linkOf = (value) => /https:\/\/[^\s)>\]|]+/.exec(value)?.[0];
 function authorOf(value) {
-  const user = USER_ID2.exec(value)?.[1];
+  const user = USER_ID.exec(value)?.[1];
   const name = plain6(value.replace(/<@[^>]*>/g, "").replace(/\s*\([^()]*\)\s*$/, "")).replace(/\s+/g, " ");
   return { ...user === void 0 ? {} : { user }, ...name === "" || name === user ? {} : { name } };
 }
@@ -21349,7 +21125,7 @@ function objectMessage(item2) {
   const permalink = text3(data["permalink"]);
   return {
     ts,
-    ...user !== void 0 && USER_ID2.test(user) ? { user } : {},
+    ...user !== void 0 && USER_ID.test(user) ? { user } : {},
     ...name === void 0 ? {} : { name },
     text: text3(data["text"]) ?? "",
     ...threadTs !== void 0 && isTs(threadTs) ? { threadTs } : {},
@@ -21419,7 +21195,7 @@ function threadOf(key) {
   const match = typeof key === "string" ? THREAD_KEY.exec(key) : null;
   return match === null ? void 0 : { channel: match[1], ts: match[2] };
 }
-var CONVERSATION_ID2 = /^[CDG][A-Z0-9]{8,12}$/;
+var CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/;
 var LISTED_ID = /\b([CDG][A-Z0-9]{8,12})\b/;
 function channelLayout(content) {
   const lines = content.split(/\r?\n/);
@@ -21453,6 +21229,229 @@ function channelOptions(answer) {
     return next === void 0 ? { options } : { options, next };
   }
   return channelLayout(answer.text);
+}
+
+// src/handlers/mark-read.ts
+var WORKSPACE_CAPABILITY = "slack.workspace";
+var DIRECT_CAPABILITY = "slack.direct";
+var TS2 = /^\d{9,11}\.\d{6}$/;
+var MARK_READ_INPUT = {
+  type: "object",
+  properties: {
+    channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "A channel (C\u2026, G\u2026) or direct message (D\u2026)" },
+    ts: { type: "string", title: "Message ts", pattern: TS2.source, description: "The message ts to mark read up to" }
+  },
+  required: ["channel_id", "ts"],
+  additionalProperties: false
+};
+var ANSWER = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    ts: { type: "string" },
+    marked_read: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "channel_id", "ts", "marked_read", "trust"],
+  additionalProperties: false
+};
+var MARK_READ_OUTPUT = ANSWER;
+var PLAN_ANSWER = {
+  type: "object",
+  properties: {
+    method: { type: "string", enum: ["mark_read"] },
+    output: ANSWER,
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    cost: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["method", "output", "changes", "cost", "trust"],
+  additionalProperties: false
+};
+function targetOf(input) {
+  const channel = input["channel_id"];
+  const ts = input["ts"];
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
+    throw failure3("INPUT_INVALID", "mark_read's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.");
+  }
+  if (typeof ts !== "string" || !TS2.test(ts)) {
+    throw failure3("INPUT_INVALID", "mark_read's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.");
+  }
+  return { channel, ts };
+}
+function planned(value) {
+  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
+  const channel = output["channel_id"];
+  const ts = output["ts"];
+  if (plan["method"] !== "mark_read" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !TS2.test(ts)) {
+    throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_mark_read answered", "Plan the mark-read again, then commit the new planId.");
+  }
+  return { channel, ts };
+}
+function planMarkReadHandler(_context) {
+  return {
+    description: "Preview marking a Slack conversation read up to a message: the conversation and the ts, with nothing written. It answers the planId that mark_read commits.",
+    input: MARK_READ_INPUT,
+    output: PLAN_ANSWER,
+    async run(input, call) {
+      const target = targetOf(input);
+      return {
+        method: "mark_read",
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, marked_read: true, trust: "untrusted" },
+        changes: [`Mark the conversation ${target.channel} read up to the message ${target.ts}, as the account's own Slack user.`],
+        cost: "Marking read is free; Slack's own rate limits apply.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function markReadHandler(context) {
+  return {
+    description: "Commit a plan_mark_read: mark the conversation it previewed read up to the same message ts, as the account's own Slack user. It takes only the planId plan_mark_read answered.",
+    input: COMMIT_INPUT,
+    output: MARK_READ_OUTPUT,
+    async run(_input, call) {
+      const target = planned(call.plan);
+      await context.provider.mark(call.account, { channel: target.channel, ts: target.ts }, call.signal);
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" });
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "write" });
+      return { account: call.account, channel_id: target.channel, ts: target.ts, marked_read: true, trust: "untrusted" };
+    }
+  };
+}
+
+// src/handlers/channel-invite.ts
+var USER_ID2 = /^[UW][A-Z0-9]{2,20}$/;
+var INVITE_CHANNEL_ID = /^[CG][A-Z0-9]{8,12}$/;
+var MAX_USERS = 100;
+var CHANNEL_INVITE_INPUT = {
+  type: "object",
+  properties: {
+    channel: { type: "string", title: "Channel", pattern: INVITE_CHANNEL_ID.source, description: "An existing public (C\u2026) or private (G\u2026) channel id" },
+    users: {
+      type: "array",
+      title: "People",
+      minItems: 1,
+      maxItems: MAX_USERS,
+      items: { type: "string", pattern: USER_ID2.source },
+      description: "The people to invite, by user id (U\u2026 or W\u2026)"
+    }
+  },
+  required: ["channel", "users"],
+  additionalProperties: false
+};
+var ANSWER2 = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    invited: { type: "array", items: { type: "string" } },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "channel_id", "invited", "trust"],
+  additionalProperties: false
+};
+var CHANNEL_INVITE_OUTPUT = ANSWER2;
+var PLAN_ANSWER2 = {
+  type: "object",
+  properties: {
+    method: { type: "string", enum: ["channel_invite"] },
+    output: ANSWER2,
+    reaches: {
+      type: "array",
+      maxItems: 20,
+      items: {
+        type: "object",
+        properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
+        required: ["id"],
+        additionalProperties: false
+      }
+    },
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    cost: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["method", "output", "reaches", "changes", "cost", "trust"],
+  additionalProperties: false
+};
+function inviteOf(input) {
+  const channel = input["channel"];
+  if (typeof channel !== "string" || !INVITE_CHANNEL_ID.test(channel)) {
+    throw failure3("INPUT_INVALID", "channel_invite's channel is not a public or private channel id", "Pass a channel id such as C0123ABCD45 or G0123ABCD45.");
+  }
+  const users = input["users"];
+  if (!Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID2.test(id))) {
+    throw failure3("INPUT_INVALID", "channel_invite's users are not one to 100 Slack user ids", "Pass one to 100 user ids such as U0123ABCD45.");
+  }
+  return { channel, users };
+}
+function planned2(value) {
+  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
+  const channel = output["channel_id"];
+  const users = output["invited"];
+  if (plan["method"] !== "channel_invite" || typeof channel !== "string" || !INVITE_CHANNEL_ID.test(channel) || !Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID2.test(id))) {
+    throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_channel_invite answered", "Plan the invite again, then commit the new planId.");
+  }
+  return { channel, users };
+}
+function planChannelInviteHandler(_context) {
+  return {
+    description: "Preview inviting named people to an existing Slack channel: the channel and the people, with nobody invited. Pass the channel id and one to 100 user ids. It answers the planId that channel_invite commits.",
+    input: CHANNEL_INVITE_INPUT,
+    output: PLAN_ANSWER2,
+    async run(input, call) {
+      const { channel, users } = inviteOf(input);
+      const people = users.join(", ");
+      return {
+        method: "channel_invite",
+        output: { account: call.account, channel_id: channel, invited: users, trust: "untrusted" },
+        reaches: [{ id: `slack:${channel}`, label: `the conversation ${channel}` }],
+        changes: [
+          `Invite ${users.length === 1 ? "one person" : `${users.length} people`} to the channel ${channel}: ${people}.`,
+          "Everyone invited gains access to the conversation, and Slack notifies them."
+        ],
+        cost: "Inviting is free; Slack's own rate limits apply.",
+        trust: "untrusted"
+      };
+    }
+  };
+}
+function channelInviteHandler(context) {
+  return {
+    description: "Commit a plan_channel_invite: invite the people it previewed to the same existing Slack channel, as the account's own user. Needs channels:write for a public channel or groups:write for a private one. It takes only the planId plan_channel_invite answered.",
+    input: COMMIT_INPUT,
+    output: CHANNEL_INVITE_OUTPUT,
+    async run(_input, call) {
+      const plan = planned2(call.plan);
+      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal);
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "invite" });
+      return { account: call.account, channel_id: plan.channel, invited: plan.users, trust: "untrusted" };
+    }
+  };
+}
+
+// src/handlers/channels-list.ts
+var INPUT = {
+  type: "object",
+  properties: { source: { type: "string", description: "The source to list channels for: workspace" } },
+  additionalProperties: false
+};
+function channelsListHandler(context) {
+  return {
+    description: "List the Slack conversations this account may confirm for a read, as ids and names. It reads no message.",
+    input: INPUT,
+    output: LIST_OPTIONS_SCHEMA,
+    async run(input, call) {
+      if (input["source"] !== void 0 && input["source"] !== "workspace") {
+        throw failure3("SOURCE_UNKNOWN", `channels_list lists channels for the source "workspace"`, 'Leave source out, or pass "workspace".');
+      }
+      const options = await context.provider.listChannels(call.account, call);
+      return { options: options.map((option) => ({ id: option.id, ...option.label === void 0 ? {} : { label: option.label } })) };
+    }
+  };
 }
 
 // src/handlers/parties.ts
@@ -21582,7 +21581,7 @@ function planned3(value) {
   const threadTs = output["thread_ts"];
   const text5 = output["text"];
   const workspace = plan["workspace"];
-  if (plan["method"] !== "reply" || typeof channel !== "string" || !CONVERSATION_ID2.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !WORKSPACE_HOST.test(workspace)) {
+  if (plan["method"] !== "reply" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !WORKSPACE_HOST.test(workspace)) {
     throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.");
   }
   return { channel, threadTs, text: text5, host: workspace };
@@ -21710,7 +21709,7 @@ function planned4(value) {
   const text5 = output["text"];
   const { team, author } = plan;
   const threadTs = plan["thread_ts"];
-  if (plan["method"] !== "delete" || typeof channel !== "string" || !CONVERSATION_ID2.test(channel) || !isTs(ts) || !isTs(threadTs) || typeof text5 !== "string" || typeof team !== "string" || !TEAM_ID.test(team) || typeof author !== "string" || !USER_ID3.test(author)) {
+  if (plan["method"] !== "delete" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !isTs(ts) || !isTs(threadTs) || typeof text5 !== "string" || typeof team !== "string" || !TEAM_ID.test(team) || typeof author !== "string" || !USER_ID3.test(author)) {
     throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_delete answered", "Plan the delete again, then commit the new planId.");
   }
   return { channel, ts, threadTs, text: text5, team, author };
@@ -22551,7 +22550,7 @@ function planned5(value) {
   const text5 = output["text"];
   const team = plan["team"];
   const refuse2 = () => failure3("PLAN_INVALID", "the stored plan is not the preview plan_send answered", "Plan the message again, then commit the new planId.");
-  if (plan["method"] !== "send" || typeof to !== "string" || !RECIPIENT.test(to) || typeof channel !== "string" || !CONVERSATION_ID2.test(channel) || (PERSON.test(to) ? !channel.startsWith("D") : channel !== to) || typeof text5 !== "string" || text5.trim() === "" || typeof team !== "string" || !TEAM_ID2.test(team)) {
+  if (plan["method"] !== "send" || typeof to !== "string" || !RECIPIENT.test(to) || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || (PERSON.test(to) ? !channel.startsWith("D") : channel !== to) || typeof text5 !== "string" || text5.trim() === "" || typeof team !== "string" || !TEAM_ID2.test(team)) {
     throw refuse2();
   }
   let files;

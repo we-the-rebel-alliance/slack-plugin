@@ -15,7 +15,7 @@ import { scopeMissing } from "../../src/errors.ts"
 import { packageName, manifest } from "../../src/manifest.ts"
 import { policyOf, shortfallFor } from "../../src/scopes.ts"
 import { callFor, handlersWith } from "./context.ts"
-import { AS_OF, createFakeProvider, PERSONAL, WORK } from "./fake.ts"
+import { AS_OF, createFakeProvider } from "./fake.ts"
 
 /** The committed recording this recorder keeps the grants from. */
 const FIXTURE = new URL("../../fixtures/conformance.json", import.meta.url)
@@ -241,6 +241,3 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const grants = heldGrants()
   return grants === undefined ? recorded : { ...recorded, grants }
 }
-
-/** What the two synthetic workspaces hold, for a test that wants to name one. */
-export const FIXTURE_WORKSPACES = { work: WORK, personal: PERSONAL }

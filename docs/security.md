@@ -5,7 +5,9 @@
 The plugin talks to two Slack endpoints and nothing else:
 
 - `https://mcp.slack.com/mcp`, through the account's own MCP server, for Slack's tools;
-- `https://slack.com/api/`, for `auth.test`, `assistant.search.context`, `conversations.mark` and `conversations.invite`.
+- `https://slack.com/api/`, for the Web API calls the plugin's own methods make: `auth.test`,
+  `assistant.search.context`, `conversations.mark`, `conversations.invite`, `chat.postMessage`, `chat.delete`,
+  `conversations.open`, `conversations.info`, `conversations.replies`, `users.info` and `files.completeUploadExternal`.
 
 A read sends only what the call names: channel ids, a cursor bound to the account and scope, a thread key, a search
 query built from the signed-in user's own id. Nothing is sent to any other host, and no telemetry is collected.

@@ -11,14 +11,13 @@ import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodHandler, MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
+import { CONVERSATION_ID } from "./messages.ts"
 
 /** The capabilities a write changes: the workspace and direct feeds a mark-read, reply, send or delete affects. */
 export const WORKSPACE_CAPABILITY = "slack.workspace"
 export const DIRECT_CAPABILITY = "slack.direct"
 
-/** A channel (`C…`, `G…`) or direct message (`D…`). */
-const CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/
-/** Slack's ts: whole seconds, a dot and microseconds. */
+/** Slack's ts, whole seconds and microseconds, as the manifest's pattern writes it. */
 const TS = /^\d{9,11}\.\d{6}$/
 
 /** The input both the action and the preview take. */
