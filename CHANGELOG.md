@@ -31,7 +31,8 @@ is a declared action, the docs site sets its own typefaces and the reusable work
   sender, conversation, thread and permalink.
 - **The version is read, not restated:** the embedded-host status test reads `package.json`, so the next bump changes
   one line.
-- `package.json`, `package-lock.json`, the built `dist/index.js`, `NOTICE` and this changelog name version 0.0.5.
+- `package.json`, `package-lock.json`, the built `dist/index.js` and this changelog name version 0.0.5, and `NOTICE`
+  lists the licences of the packages the bundle inlines.
 
 ## 0.0.4 (2026-12-01)
 

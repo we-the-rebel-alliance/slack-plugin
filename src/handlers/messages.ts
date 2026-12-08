@@ -142,7 +142,7 @@ function blockMessage(lines: readonly string[]): SlackMessage | undefined {
 }
 
 /** The messages in Slack's Markdown text: blocks split at separator lines, and at a second author line. */
-export function textMessages(content: string): SlackMessage[] {
+function textMessages(content: string): SlackMessage[] {
   const blocks: string[][] = [[]]
   for (const line of content.split(/\r?\n/)) {
     if (PAGINATION.test(line)) continue
@@ -252,7 +252,7 @@ export function messageEvent(source: string, account: string, channel: string, m
 }
 
 /** A thread key as the workspace source writes it: `slack-thread:<channel>:<ts>`. */
-export const THREAD_KEY = /^slack-thread:([CDG][A-Z0-9]{8,12}):(\d{9,11}\.\d{1,6})$/
+const THREAD_KEY = /^slack-thread:([CDG][A-Z0-9]{8,12}):(\d{9,11}\.\d{1,6})$/
 
 /** The channel and ts a thread key names, or undefined for a key this source did not write. */
 export function threadOf(key: unknown): { channel: string; ts: string } | undefined {

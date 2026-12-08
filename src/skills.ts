@@ -64,7 +64,7 @@ function frontmatter(text: string, file: string): Frontmatter {
 }
 
 /** Read and check every `skills/<name>/SKILL.md` below `directory`, sorted by id. */
-export function readSkills(directory = SKILLS): SkillFile[] {
+function readSkills(directory = SKILLS): SkillFile[] {
   let entries: Dirent[]
   try {
     entries = readdirSync(directory, { withFileTypes: true })

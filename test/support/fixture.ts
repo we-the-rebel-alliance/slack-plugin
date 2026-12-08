@@ -21,7 +21,7 @@ import { AS_OF, createFakeProvider } from "./fake.ts"
 const FIXTURE = new URL("../../fixtures/conformance.json", import.meta.url)
 
 /** A `since` the recorded cases share: every synthetic message is after it, and it does not move with the clock. */
-export const SINCE = "2026-11-17T00:00:00Z"
+const SINCE = "2026-11-17T00:00:00Z"
 
 const WORK_SCOPE = { channels: ["C0AAWORK01", "D0AAKAI001"] }
 const PERSONAL_SCOPE = { channels: ["D0BBROWAN1"] }

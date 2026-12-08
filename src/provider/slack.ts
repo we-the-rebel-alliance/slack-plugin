@@ -5,7 +5,7 @@
 import type { Plugin } from "@opencode/plugin"
 import { serverName } from "../accounts.ts"
 import { failure } from "../errors.ts"
-import { channelOptions, channelPage } from "../handlers/messages.ts"
+import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
 import { credentials, webCall, webCallWithToken, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
@@ -29,10 +29,6 @@ import type {
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 const ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/
-/** A conversation the answer names: a channel, private group or direct message. */
-const CHANNEL = /^[CDG][A-Z0-9]{8,12}$/
-/** A Slack message ts: whole seconds, a dot and microseconds. */
-const TS = /^\d{9,11}\.\d{1,6}$/
 /** A name `auth.test` gives: one line, without control characters. */
 const NAME = /^[^\u0000-\u001f\u007f]{1,200}$/
 /** A workspace's address in `auth.test`'s `url`: `https://<name>.slack.com/` or an Enterprise Grid one. */
@@ -75,7 +71,7 @@ export function identityOf(body: Readonly<Record<string, unknown>>, alias: strin
 const nameOf = (value: unknown): string | undefined => (typeof value === "string" && NAME.test(value.trim()) ? value.trim() : undefined)
 
 /** The person in a `users.info` answer, or a refusal when Slack named someone else or nobody. */
-export function userOf(body: Readonly<Record<string, unknown>>, id: string): SlackUser {
+function userOf(body: Readonly<Record<string, unknown>>, id: string): SlackUser {
   const user = isRecord(body["user"]) ? body["user"] : {}
   if (user["id"] !== id) throw failure("UNAVAILABLE", `Slack's users.info did not answer for the user ${id}`, "Try again; if it keeps failing, read the plugin's status.")
   const profile = isRecord(user["profile"]) ? user["profile"] : {}
@@ -84,7 +80,7 @@ export function userOf(body: Readonly<Record<string, unknown>>, id: string): Sla
 }
 
 /** The conversation in a `conversations.info` answer, or a refusal when Slack described another one. */
-export function conversationOf(body: Readonly<Record<string, unknown>>, id: string): SlackConversation {
+function conversationOf(body: Readonly<Record<string, unknown>>, id: string): SlackConversation {
   const channel = isRecord(body["channel"]) ? body["channel"] : {}
   if (channel["id"] !== id) throw failure("UNAVAILABLE", `Slack's conversations.info did not answer for the conversation ${id}`, "Try again; if it keeps failing, read the plugin's status.")
   const kind: ConversationKind = channel["is_im"] === true ? "im" : channel["is_mpim"] === true ? "mpim" : channel["is_private"] === true || channel["is_group"] === true ? "private" : "public"
@@ -102,7 +98,7 @@ export function conversationOf(body: Readonly<Record<string, unknown>>, id: stri
 }
 
 /** The message with `ts` in a `conversations.replies` answer, or undefined when Slack listed none. */
-export function messageOf(body: Readonly<Record<string, unknown>>, ts: string): SlackMessage | undefined {
+function messageOf(body: Readonly<Record<string, unknown>>, ts: string): SlackMessage | undefined {
   const messages = Array.isArray(body["messages"]) ? body["messages"] : []
   const found = messages.find((item): item is Record<string, unknown> => isRecord(item) && item["ts"] === ts)
   if (found === undefined) return undefined
@@ -112,7 +108,7 @@ export function messageOf(body: Readonly<Record<string, unknown>>, ts: string): 
     ts,
     text: typeof found["text"] === "string" ? found["text"] : "",
     ...(typeof user === "string" && USER_ID.test(user) ? { user } : {}),
-    ...(typeof threadTs === "string" && TS.test(threadTs) ? { threadTs } : {}),
+    ...(typeof threadTs === "string" && isTs(threadTs) ? { threadTs } : {}),
   }
 }
 
@@ -125,7 +121,7 @@ function sharedTs(body: Readonly<Record<string, unknown>>, channel: string): str
       const byChannel = isRecord(shares[kind]) ? shares[kind] : {}
       const list = Array.isArray(byChannel[channel]) ? byChannel[channel] : []
       const ts = isRecord(list[0]) ? list[0]["ts"] : undefined
-      if (typeof ts === "string" && TS.test(ts)) return ts
+      if (typeof ts === "string" && isTs(ts)) return ts
     }
   }
   return undefined
@@ -212,7 +208,7 @@ export function createSlackProvider(
       const { body } = await web(alias, "chat.postMessage", params, signal)
       const channel = text(body["channel"])
       const ts = text(body["ts"])
-      if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) {
+      if (channel === undefined || !CONVERSATION_ID.test(channel) || ts === undefined || !isTs(ts)) {
         throw failure("UNAVAILABLE", `Slack's chat.postMessage answered no channel and ts for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
       }
       return { channel, ts }
@@ -230,7 +226,7 @@ export function createSlackProvider(
       const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal)
       const channel = isRecord(body["channel"]) ? body["channel"] : {}
       const id = channel["id"]
-      if (typeof id !== "string" || !CHANNEL.test(id)) {
+      if (typeof id !== "string" || !CONVERSATION_ID.test(id)) {
         throw failure("UNAVAILABLE", `Slack's conversations.open answered no conversation for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
       }
       const member = channel["user"]

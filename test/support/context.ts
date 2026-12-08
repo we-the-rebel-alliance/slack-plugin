@@ -30,10 +30,10 @@ export function testAccountEvents(path: string = join(EVENTS, `events-${++logs}.
 }
 
 /** The two aliases every test serves. */
-export const PROFILES: readonly AccountProfile[] = [{ alias: "work", profile: {} }, { alias: "personal", profile: {} }]
+const PROFILES: readonly AccountProfile[] = [{ alias: "work", profile: {} }, { alias: "personal", profile: {} }]
 
 /** The plugin's options with both aliases, and no client ID (the tests never sign in). */
-export const OPTIONS = readOptions({ accounts: { work: {}, personal: {} } })
+const OPTIONS = readOptions({ accounts: { work: {}, personal: {} } })
 
 /** One emitted bus event, as a test reads it. */
 export interface Emitted {

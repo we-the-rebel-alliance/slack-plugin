@@ -41,7 +41,7 @@ const SCOPE_NEEDS: Readonly<Record<string, string>> = {
 }
 
 /** The person's choice for one alias: `write` when the profile names none. */
-export function accessOf(profile: Readonly<Record<string, unknown>> | undefined): SlackAccess {
+function accessOf(profile: Readonly<Record<string, unknown>> | undefined): SlackAccess {
   const value = profile?.["access"]
   if (value === undefined) return "write"
   if (typeof value === "string" && (SIGN_IN_ACCESS as readonly string[]).includes(value)) return value as SlackAccess
@@ -49,7 +49,7 @@ export function accessOf(profile: Readonly<Record<string, unknown>> | undefined)
 }
 
 /** The alias's own ceiling: its `scopes` list when it has one, otherwise the app's offer. */
-export function ceilingOf(profile: Readonly<Record<string, unknown>> | undefined, offered: readonly string[]): readonly string[] {
+function ceilingOf(profile: Readonly<Record<string, unknown>> | undefined, offered: readonly string[]): readonly string[] {
   const listed = profile?.["scopes"]
   if (listed === undefined) return offered
   const problem = scopeListProblem(listed)

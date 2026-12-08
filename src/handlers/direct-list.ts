@@ -32,13 +32,13 @@ import { failure } from "../errors.ts"
 import { bindingOf, MAX_BYTES, PLUGIN_PACKAGE } from "./events-list.ts"
 import type { HandlerContext } from "./index.ts"
 import { linkOf, threadOfLink } from "./mentions-list.ts"
-import { cut, kindOfChannel, micros, tsOf } from "./messages.ts"
+import { CONVERSATION_ID, cut, isTs, kindOfChannel, micros, tsOf } from "./messages.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
 export const DIRECT_SOURCE = "direct"
 
 /** How many seconds a steady-state cursor looks back to catch late-indexed Slack search results. */
-export const OVERLAP_SECONDS = 45
+const OVERLAP_SECONDS = 45
 const OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1_000_000n
 
 /**
@@ -48,8 +48,6 @@ const OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1_000_000n
  */
 const SEARCH_PAGE = 20
 const SEARCH_PAGES = 3
-const TS = /^\d{9,11}\.\d{1,6}$/
-const CHANNEL = /^[CDG][A-Z0-9]{8,12}$/
 const USER = /^[UW][A-Z0-9]{2,20}$/
 
 type DirectQueryKind = "direct" | "mention" | "self"
@@ -138,11 +136,11 @@ function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): Par
   const user = str(item["author_user_id"])
   const permalink = str(item["permalink"])
   const text = typeof item["content"] === "string" ? item["content"] : undefined
-  if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) return undefined
+  if (channel === undefined || !CONVERSATION_ID.test(channel) || ts === undefined || !isTs(ts)) return undefined
   if (user === undefined || !USER.test(user) || text === undefined) return undefined
   if (queryKind === "self" && user !== self) return undefined
   const thread = str(item["thread_ts"]) ?? (permalink === undefined ? undefined : threadOfLink(permalink))
-  const threadTs = thread !== undefined && TS.test(thread) ? thread : undefined
+  const threadTs = thread !== undefined && isTs(thread) ? thread : undefined
   const name = str(item["author_name"])
   const classified = classifyConversation(channel, item, queryKind)
   return {
@@ -161,7 +159,7 @@ function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): Par
 }
 
 /** Build one `slack.direct` event from a merged search hit. */
-export function directEvent(
+function directEvent(
   account: string,
   self: string,
   entry: { readonly hit: ParsedHit; readonly reasons: ReadonlySet<DirectQueryKind>; readonly conv: ConversationKindLabel },
@@ -218,10 +216,10 @@ function decodeDirectCursor(binding: ReturnType<typeof bindingOf>, raw: string):
   if (
     !decoded.ok ||
     typeof t !== "string" ||
-    !TS.test(t) ||
+    !isTs(t) ||
     (id !== undefined && (typeof id !== "string" || id === "")) ||
-    (hi !== undefined && (typeof hi !== "string" || !TS.test(hi))) ||
-    (f !== undefined && (typeof f !== "string" || !TS.test(f))) ||
+    (hi !== undefined && (typeof hi !== "string" || !isTs(hi))) ||
+    (f !== undefined && (typeof f !== "string" || !isTs(f))) ||
     (id !== undefined && f === undefined)
   ) {
     throw invalid()
@@ -294,7 +292,7 @@ export function directListHandler(context: HandlerContext): MethodHandler {
           )
           for (const raw of answer.messages) {
             const rawTs = str(record(raw)["message_ts"])
-            if (rawTs !== undefined && TS.test(rawTs)) {
+            if (rawTs !== undefined && isTs(rawTs)) {
               const at = micros(rawTs)
               if (firstRawAt === undefined || at < firstRawAt) firstRawAt = at
               if (lastRawAt === undefined || at > lastRawAt) lastRawAt = at

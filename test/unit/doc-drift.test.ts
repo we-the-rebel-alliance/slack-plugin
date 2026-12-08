@@ -52,19 +52,39 @@ interface Manifest {
 const pkg = JSON.parse(read("package.json")) as Manifest
 const { opencode: range, tested } = pkg.capabilities.plugin.host
 
+/** A version as three numbers, so the whole tuple compares and a patch release is not waved through. */
+function parts(version: string): [number, number, number] {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
+  if (match === null) throw new Error(`not a version: ${JSON.stringify(version)}`)
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+/** Whether `version` is at least `floor`, comparing the whole tuple. */
+function atLeast(version: [number, number, number], floor: [number, number, number]): boolean {
+  for (const index of [0, 1, 2] as const) {
+    if (version[index] !== floor[index]) return version[index] > floor[index]
+  }
+  return true
+}
+
 test("the manifest declares one tested OpenCode release, inside its range", () => {
   assert.equal(tested.length, 1, "the manifest tests one OpenCode release")
   const floor = /^>=(\d+\.\d+\.\d+)/.exec(range)?.[1]
   const ceiling = /<(\d+\.\d+\.\d+)$/.exec(range)?.[1]
   assert.ok(floor !== undefined && ceiling !== undefined, `the host range is a range: ${range}`)
-  const at = (version: string) => version.split(".").map(Number) as [number, number, number]
-  const [major, minor, patch] = at(tested[0]!)
-  const [floorMajor, floorMinor] = at(floor)
-  const [topMajor, topMinor] = at(ceiling)
-  const above = major > floorMajor || (major === floorMajor && minor >= floorMinor)
-  const below = major < topMajor || (major === topMajor && minor < topMinor)
-  assert.ok(above && below, `${tested[0]} is inside ${range}`)
-  assert.ok(patch >= 0, `${tested[0]} is a release`)
+  const found = parts(tested[0]!)
+  assert.ok(atLeast(found, parts(floor)), `${tested[0]} is at or above ${floor}`)
+  assert.ok(!atLeast(found, parts(ceiling)), `${tested[0]} is below ${ceiling}`)
+})
+
+test("the host comparison reads the patch release, not only the minor", () => {
+  // A release the old major-and-minor test waved through: below the floor, and equal to the ceiling it must refuse.
+  assert.ok(!atLeast([2, 4, 0], [2, 4, 1]), "2.4.0 is below a floor of 2.4.1")
+  assert.ok(atLeast([2, 4, 1], [2, 4, 1]), "2.4.1 is at its own floor")
+  assert.ok(atLeast([2, 4, 5], [2, 4, 1]), "2.4.5 is at or above a floor of 2.4.1")
+  // The range is half-open, so the tested release must be below its ceiling and the ceiling itself refused.
+  assert.ok(!atLeast([2, 4, 5], [2, 4, 6]), "2.4.5 is below a ceiling of 2.4.6")
+  assert.ok(atLeast([2, 4, 6], [2, 4, 6]), "2.4.6 is not below a ceiling of 2.4.6, so the ceiling refuses it")
 })
 
 // The major and minor a 2.4 release carries: an OpenCode release a page names, while a tool's own version, such as
@@ -126,4 +146,41 @@ test("the changelog holds one section per released version", () => {
   }
   assert.deepEqual(repeated, [], "a version has two sections, and a reader cannot tell which one shipped")
   assert.ok(seen.has(pkg.version), `the changelog has a section for ${pkg.version}`)
+})
+
+// The standard and the contract are the pages this repository cites most, and a link to a path that does not exist
+// sends a reader to a 404. Live links are checked by path, not fetched: CI has no network guarantee, and a moved page
+// is a one-line fix here.
+const CONTRACT_PAGES = ["docs/reference/plugin-standard.md", "docs/reference/contract.md"]
+
+test("every link to the contract names a path the contract publishes", () => {
+  const wrong: string[] = []
+  for (const page of PAGES) {
+    for (const match of read(page).matchAll(/plugin-contract\/blob\/master\/(\S+?)\)/g)) {
+      const target = match[1] ?? ""
+      if (!CONTRACT_PAGES.includes(target)) wrong.push(`${page}: ${target}`)
+    }
+  }
+  assert.deepEqual(wrong, [], "a page links to a path the contract does not publish")
+})
+
+test("the gate the testing page lists is the gate package.json runs, in order", () => {
+  // `npm run check` chains its steps with `&&`; the page's table lists them in the same order. A step written as
+  // `npm run <name>` is compared by the command that name runs, so the page may say `plugin-kit docs --check` where the
+  // chain says `npm run docs:check`.
+  const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts
+  const command = (step: string) => {
+    const named = /^npm run ([a-z:]+)$/.exec(step)?.[1]
+    return named === undefined ? step : (scripts[named] ?? step)
+  }
+  const steps = (scripts["check"] ?? "").split("&&").map((step) => command(step.trim()))
+  assert.ok(steps.length > 0, "package.json runs a check chain")
+  const page = read("docs/development/testing.md")
+  const listed = [...page.matchAll(/^\| `([^`]+)` \|/gm)]
+    .map((match) => match[1] ?? "")
+    .filter((step) => /^(?:npm|plugin-kit)\b/.test(step))
+    .map(command)
+  const missing = steps.filter((step) => !listed.includes(step))
+  assert.deepEqual(missing, [], "a step of npm run check is missing from the testing page's table")
+  assert.deepEqual(listed.filter((step) => !steps.includes(step)), [], "the testing page lists a step npm run check does not run")
 })

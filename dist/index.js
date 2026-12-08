@@ -21818,7 +21818,7 @@ function boundsOf(cursor, binding) {
   const decoded = decodeBoundCursor(binding, cursor);
   const state = decoded.ok ? decoded.state : {};
   const entries = typeof state["c"] === "object" && state["c"] !== null && !Array.isArray(state["c"]) ? Object.entries(state["c"]) : [];
-  if (!decoded.ok || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !/^\d{9,11}\.\d{1,6}$/.test(ts))) {
+  if (!decoded.ok || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))) {
     throw failure3("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.");
   }
   return new Map(entries.map(([channel, ts]) => [channel, micros(ts)]));
@@ -21920,8 +21920,6 @@ function eventsListHandler(context) {
 var MENTIONS_SOURCE = "mentions";
 var SEARCH_PAGE = 20;
 var SEARCH_PAGES = 5;
-var TS3 = /^\d{9,11}\.\d{1,6}$/;
-var CHANNEL = /^[CDG][A-Z0-9]{8,12}$/;
 var USER = /^[UW][A-Z0-9]{2,20}$/;
 var isRecord5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record4 = (value) => isRecord5(value) ? value : {};
@@ -21946,10 +21944,10 @@ function mentionEvent(account, self, value, host2) {
   const user = str(item2["author_user_id"]);
   const permalink = str(item2["permalink"]);
   const text5 = typeof item2["content"] === "string" ? item2["content"] : void 0;
-  if (channel === void 0 || !CHANNEL.test(channel) || ts === void 0 || !TS3.test(ts)) return void 0;
+  if (channel === void 0 || !CONVERSATION_ID.test(channel) || ts === void 0 || !isTs(ts)) return void 0;
   if (user === void 0 || !USER.test(user) || user === self || text5 === void 0) return void 0;
   const thread2 = str(item2["thread_ts"]) ?? (permalink === void 0 ? void 0 : threadOfLink(permalink));
-  const threadTs = thread2 !== void 0 && TS3.test(thread2) ? thread2 : void 0;
+  const threadTs = thread2 !== void 0 && isTs(thread2) ? thread2 : void 0;
   const name = str(item2["author_name"]);
   const reply = threadTs !== void 0 && threadTs !== ts;
   const first = text5.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
@@ -22000,7 +21998,7 @@ function mentionsListHandler(context) {
         const decoded = decodeBoundCursor(binding, request.cursor);
         const at = decoded.ok ? decoded.state["t"] : void 0;
         const id = decoded.ok ? decoded.state["id"] : void 0;
-        if (typeof at !== "string" || !TS3.test(at) || id !== void 0 && typeof id !== "string") {
+        if (typeof at !== "string" || !isTs(at) || id !== void 0 && typeof id !== "string") {
           throw failure3("CURSOR_INVALID", "the cursor was not issued by mentions_list for this Slack account", "Read again without a cursor, with since, to start again.");
         }
         bound = { at: micros(at), ...id === void 0 ? {} : { id } };
@@ -22069,8 +22067,6 @@ var OVERLAP_SECONDS = 45;
 var OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1000000n;
 var SEARCH_PAGE2 = 20;
 var SEARCH_PAGES2 = 3;
-var TS4 = /^\d{9,11}\.\d{1,6}$/;
-var CHANNEL2 = /^[CDG][A-Z0-9]{8,12}$/;
 var USER2 = /^[UW][A-Z0-9]{2,20}$/;
 var isRecord6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record5 = (value) => isRecord6(value) ? value : {};
@@ -22101,11 +22097,11 @@ function parseHit(value, queryKind, self) {
   const user = str2(item2["author_user_id"]);
   const permalink = str2(item2["permalink"]);
   const text5 = typeof item2["content"] === "string" ? item2["content"] : void 0;
-  if (channel === void 0 || !CHANNEL2.test(channel) || ts === void 0 || !TS4.test(ts)) return void 0;
+  if (channel === void 0 || !CONVERSATION_ID.test(channel) || ts === void 0 || !isTs(ts)) return void 0;
   if (user === void 0 || !USER2.test(user) || text5 === void 0) return void 0;
   if (queryKind === "self" && user !== self) return void 0;
   const thread2 = str2(item2["thread_ts"]) ?? (permalink === void 0 ? void 0 : threadOfLink(permalink));
-  const threadTs = thread2 !== void 0 && TS4.test(thread2) ? thread2 : void 0;
+  const threadTs = thread2 !== void 0 && isTs(thread2) ? thread2 : void 0;
   const name = str2(item2["author_name"]);
   const classified = classifyConversation(channel, item2, queryKind);
   return {
@@ -22169,7 +22165,7 @@ function decodeDirectCursor(binding, raw) {
   const hi = decoded.ok ? decoded.state["hi"] : void 0;
   const f = decoded.ok ? decoded.state["f"] : void 0;
   const invalid3 = () => failure3("CURSOR_INVALID", "the cursor was not issued by direct_list for this Slack account", "Read again without a cursor, with since, to start again.");
-  if (!decoded.ok || typeof t !== "string" || !TS4.test(t) || id !== void 0 && (typeof id !== "string" || id === "") || hi !== void 0 && (typeof hi !== "string" || !TS4.test(hi)) || f !== void 0 && (typeof f !== "string" || !TS4.test(f)) || id !== void 0 && f === void 0) {
+  if (!decoded.ok || typeof t !== "string" || !isTs(t) || id !== void 0 && (typeof id !== "string" || id === "") || hi !== void 0 && (typeof hi !== "string" || !isTs(hi)) || f !== void 0 && (typeof f !== "string" || !isTs(f)) || id !== void 0 && f === void 0) {
     throw invalid3();
   }
   const at = micros(t);
@@ -22233,7 +22229,7 @@ function directListHandler(context) {
           );
           for (const raw of answer.messages) {
             const rawTs = str2(record5(raw)["message_ts"]);
-            if (rawTs !== void 0 && TS4.test(rawTs)) {
+            if (rawTs !== void 0 && isTs(rawTs)) {
               const at = micros(rawTs);
               if (firstRawAt === void 0 || at < firstRawAt) firstRawAt = at;
               if (lastRawAt === void 0 || at > lastRawAt) lastRawAt = at;
@@ -22999,8 +22995,6 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
 var TEAM_ID3 = /^[TE][A-Z0-9]{2,20}$/;
 var USER_ID4 = /^[UW][A-Z0-9]{2,20}$/;
 var ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/;
-var CHANNEL3 = /^[CDG][A-Z0-9]{8,12}$/;
-var TS5 = /^\d{9,11}\.\d{1,6}$/;
 var NAME = /^[^\u0000-\u001f\u007f]{1,200}$/;
 var WORKSPACE_URL = /^https:\/\/([a-z0-9][a-z0-9-]*\.(?:enterprise\.)?slack\.com)\/?$/i;
 var CHANNEL_TYPES = "public_channel,private_channel,mpim,im";
@@ -23064,7 +23058,7 @@ function messageOf(body, ts) {
     ts,
     text: typeof found["text"] === "string" ? found["text"] : "",
     ...typeof user === "string" && USER_ID4.test(user) ? { user } : {},
-    ...typeof threadTs === "string" && TS5.test(threadTs) ? { threadTs } : {}
+    ...typeof threadTs === "string" && isTs(threadTs) ? { threadTs } : {}
   };
 }
 function sharedTs(body, channel) {
@@ -23075,7 +23069,7 @@ function sharedTs(body, channel) {
       const byChannel = isRecord9(shares[kind]) ? shares[kind] : {};
       const list2 = Array.isArray(byChannel[channel]) ? byChannel[channel] : [];
       const ts = isRecord9(list2[0]) ? list2[0]["ts"] : void 0;
-      if (typeof ts === "string" && TS5.test(ts)) return ts;
+      if (typeof ts === "string" && isTs(ts)) return ts;
     }
   }
   return void 0;
@@ -23143,7 +23137,7 @@ function createSlackProvider(ctx, policyFor) {
       const { body } = await web(alias, "chat.postMessage", params, signal);
       const channel = text4(body["channel"]);
       const ts = text4(body["ts"]);
-      if (channel === void 0 || !CHANNEL3.test(channel) || ts === void 0 || !TS5.test(ts)) {
+      if (channel === void 0 || !CONVERSATION_ID.test(channel) || ts === void 0 || !isTs(ts)) {
         throw failure3("UNAVAILABLE", `Slack's chat.postMessage answered no channel and ts for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
       }
       return { channel, ts };
@@ -23158,7 +23152,7 @@ function createSlackProvider(ctx, policyFor) {
       const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal);
       const channel = isRecord9(body["channel"]) ? body["channel"] : {};
       const id = channel["id"];
-      if (typeof id !== "string" || !CHANNEL3.test(id)) {
+      if (typeof id !== "string" || !CONVERSATION_ID.test(id)) {
         throw failure3("UNAVAILABLE", `Slack's conversations.open answered no conversation for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
       }
       const member = channel["user"];

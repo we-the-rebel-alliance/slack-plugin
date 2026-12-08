@@ -11,7 +11,7 @@ import type { HandlerContext } from "./index.ts"
 import { ownerOf } from "./status.ts"
 
 /** The sources a probe answers for: the workspace, the mentions feed and the direct feed. */
-export const PROBE_SOURCES = ["workspace", "mentions", "direct"] as const
+const PROBE_SOURCES = ["workspace", "mentions", "direct"] as const
 
 const INPUT = {
   type: "object",

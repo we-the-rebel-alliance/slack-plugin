@@ -15,16 +15,14 @@ import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/regis
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 import { bindingOf, MAX_BYTES, PLUGIN_PACKAGE } from "./events-list.ts"
-import { cut, kindOfChannel, micros, tsOf } from "./messages.ts"
+import { CONVERSATION_ID, cut, isTs, kindOfChannel, micros, tsOf } from "./messages.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
-export const MENTIONS_SOURCE = "mentions"
+const MENTIONS_SOURCE = "mentions"
 
 /** Slack's most results per search page, and the most pages one call reads. */
 const SEARCH_PAGE = 20
 const SEARCH_PAGES = 5
-const TS = /^\d{9,11}\.\d{1,6}$/
-const CHANNEL = /^[CDG][A-Z0-9]{8,12}$/
 const USER = /^[UW][A-Z0-9]{2,20}$/
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -52,17 +50,17 @@ export function linkOf(channel: string, ts: string, threadTs: string | undefined
 }
 
 /** One search result as an event, or undefined when it lacks what a mention needs, or the user wrote it. */
-export function mentionEvent(account: string, self: string, value: unknown, host?: string): { readonly at: bigint; readonly event: SourceEvent } | undefined {
+function mentionEvent(account: string, self: string, value: unknown, host?: string): { readonly at: bigint; readonly event: SourceEvent } | undefined {
   const item = record(value)
   const channel = str(item["channel_id"])
   const ts = str(item["message_ts"])
   const user = str(item["author_user_id"])
   const permalink = str(item["permalink"])
   const text = typeof item["content"] === "string" ? item["content"] : undefined
-  if (channel === undefined || !CHANNEL.test(channel) || ts === undefined || !TS.test(ts)) return undefined
+  if (channel === undefined || !CONVERSATION_ID.test(channel) || ts === undefined || !isTs(ts)) return undefined
   if (user === undefined || !USER.test(user) || user === self || text === undefined) return undefined
   const thread = str(item["thread_ts"]) ?? (permalink === undefined ? undefined : threadOfLink(permalink))
-  const threadTs = thread !== undefined && TS.test(thread) ? thread : undefined
+  const threadTs = thread !== undefined && isTs(thread) ? thread : undefined
   const name = str(item["author_name"])
   const reply = threadTs !== undefined && threadTs !== ts
   const first = text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
@@ -121,7 +119,7 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
         const decoded = decodeBoundCursor(binding, request.cursor)
         const at = decoded.ok ? decoded.state["t"] : undefined
         const id = decoded.ok ? decoded.state["id"] : undefined
-        if (typeof at !== "string" || !TS.test(at) || (id !== undefined && typeof id !== "string")) {
+        if (typeof at !== "string" || !isTs(at) || (id !== undefined && typeof id !== "string")) {
           throw failure("CURSOR_INVALID", "the cursor was not issued by mentions_list for this Slack account", "Read again without a cursor, with since, to start again.")
         }
         bound = { at: micros(at), ...(id === undefined ? {} : { id }) }
