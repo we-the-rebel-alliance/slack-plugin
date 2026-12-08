@@ -14,7 +14,7 @@ import { CHANNEL_ID, MAX_CHANNELS } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import type { ChannelPage, SlackMessage, ToolCall } from "../provider/types.ts"
 import type { HandlerContext } from "./index.ts"
-import { messageEvent, micros, tsOf } from "./messages.ts"
+import { messageEvent, micros, tsOf, isTs } from "./messages.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
 export const WORKSPACE_SOURCE = "workspace"
@@ -29,7 +29,7 @@ const WINDOW_PAGES = 5
 const CHANNEL_READS = 30
 
 /** The channels a read uses: the confirmed scope inside the plugin's option, or the option alone without a scope. */
-export function channelsToRead(option: readonly string[], scope: readonly string[] | undefined): string[] {
+function channelsToRead(option: readonly string[], scope: readonly string[] | undefined): string[] {
   if (scope === undefined) return [...option]
   if (option.length === 0) return [...scope]
   const allowed = new Set(option)
@@ -56,11 +56,11 @@ export function bindingOf(source: string, account: string, scope: Scope | undefi
 }
 
 /** The per-channel bounds a cursor holds; a cursor this source did not issue is `CURSOR_INVALID`. */
-export function boundsOf(cursor: string, binding: ReturnType<typeof bindingOf>): Map<string, bigint> {
+function boundsOf(cursor: string, binding: ReturnType<typeof bindingOf>): Map<string, bigint> {
   const decoded = decodeBoundCursor(binding, cursor)
   const state = decoded.ok ? decoded.state : {}
   const entries = typeof state["c"] === "object" && state["c"] !== null && !Array.isArray(state["c"]) ? Object.entries(state["c"] as Record<string, unknown>) : []
-  if (!decoded.ok || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !/^\d{9,11}\.\d{1,6}$/.test(ts))) {
+  if (!decoded.ok || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
   }
   return new Map(entries.map(([channel, ts]) => [channel, micros(ts as string)]))

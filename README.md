@@ -37,8 +37,8 @@ for the teams whose agents read and change their Slack content.
   OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
 - **Publishes:** a GitHub Release at `vX.Y.Z` with `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz` (the package
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
-  `conformance.json` and `SHA256SUMS`; no npm package. The release line starts at `0.0.0`, the version `package.json`
-  names.
+  `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and the version `package.json`
+  names is the one the tag carries.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.4.3`, pinned by tag in `package.json` and by commit
   `a1c2ddc6f4337d061285081cb70a884ce8891f90` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
   `@opencode/plugin` and `@opencode/sdk` `2.4.5`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its

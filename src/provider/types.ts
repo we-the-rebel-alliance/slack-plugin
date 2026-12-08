@@ -1,8 +1,7 @@
 /**
  * What a handler asks the provider for, independent of how it is answered. The real provider reads Slack through the
- * account's MCP server and its four Web API calls; the tests answer the same interface with recorded synthetic data.
+ * account's MCP server and its Web API calls; the tests answer the same interface with recorded synthetic data.
  */
-import type { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 
 /** Whose sign-in answered: the workspace, its owner and the ids a probe reports. */
 export interface SlackIdentity {
@@ -161,6 +160,3 @@ export interface SlackProvider {
   /** `chat.delete`: delete one message. */
   deleteMessage(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
 }
-
-/** A provider failure in the contract's form; the register maps it to `CODE` and a next step. */
-export type SlackFailure = SourceError

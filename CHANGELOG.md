@@ -2,9 +2,8 @@
 
 ## 0.0.5 (2026-12-08)
 
-Moves the plugin to OpenCode 2.4.5 and plugin-contract v0.4.3. It also ships the `v0.0.0` wave that master carried
-unreleased: every write the plugin owns is a declared action, the docs site sets its own typefaces and the reusable
-workflows run the gate.
+Moves the plugin to OpenCode 2.4.5 and plugin-contract v0.4.3, and ships the `v0.0.0` wave: every write the plugin owns
+is a declared action, the docs site sets its own typefaces and the reusable workflows run the gate.
 
 - **OpenCode 2.4.5:** `@opencode/plugin` and `@opencode/sdk` move from 2.4.1 to 2.4.5, and
   `capabilities.plugin.host.tested` names `2.4.5`. The host range stays `>=2.4.1 <2.5.0`, so a 2.4.1 install still
@@ -15,45 +14,25 @@ workflows run the gate.
   convention), keeps a `share_*` method that only previews as class `read` (0.4.3) and adds `AutomationApi.run` for
   2.4.5. `PERMISSION_DENIED` now states the refusal is final, and the generated tables write `none` in an empty cell
   instead of an em dash. None of those rules changes this plugin's code, plan or commit.
-- **The `v0.0.0` wave, uncommitted to a release until now:** `slack.mark-read` and `slack.channel-invite` are declared
-  actions with a plan that writes nothing, alongside the existing `slack.reply`, `slack.send` and `slack.delete`; every
-  action input property carries a `title`; the docs site self-hosts OpenMono and Inter; and the brand guard proves
+- **The `v0.0.0` wave:** `slack.mark-read` and `slack.channel-invite` are declared actions with a plan that writes
+  nothing, alongside the existing `slack.reply`, `slack.send` and `slack.delete`; every action input property carries a
+  `title`, including the nested file properties, so a host's confirm screen can label each field; the docs site self-hosts
+  OpenMono 1.001 for code and Inter 4.1 for text, and the theme's own font loader is off; and the brand guard proves
   itself in a `brand` job the required `ci` needs.
 - **The reusable workflows:** the release pins `reusable-plugin-release.yml` at
   `9845d9676dc7424f09171cec82ebefa97e77b88a`.
-- **The version is read, not restated:** the embedded-host status test reads `package.json`, so the next bump changes
-  one line.
-- `package.json`, `package-lock.json`, the built `dist/index.js`, `NOTICE` and this changelog name version 0.0.5.
-
-## 0.0.0 (2026-12-06)
-
-The wave release: one `v0.0.0` reset on one plugin-contract wave, with every write the plugin owns declared as an action.
-
-- `slack.mark-read` is a declared action: `plan_mark_read` previews the conversation and the message ts with `account`,
-  writes nothing and calls Slack not at all, and `mark_read` commits only the `planId` and marks the conversation read
-  with `conversations.mark`. It is `local`, and it asks at every access level.
-- `slack.channel-invite` is a declared action: `plan_channel_invite` previews the channel and the people, then
-  `channel_invite` commits only the `planId` and invites them with `conversations.invite`. It is `notify`, and it asks
-  at every access level.
-- Every action input property carries a `title`, including the nested file properties, so a host's confirm screen can
-  label each field.
-- The version resets to `0.0.0`. The Release workflow calls the organisation's reusable plugin release workflow, pinned
-  to a full commit, and publishes bare-filename `SHA256SUMS`.
-- The documentation site sets code in self-hosted OpenMono 1.001 and text in self-hosted Inter 4.1, and the theme's own
-  font loader is off.
-- The brand guard runs in a `brand` job that `ci` needs, and proves itself with `--self-test`.
-- The contract pin moves to `@we-the-rebel-alliance/plugin-contract` `v0.4.0`, commit
-  `842ab9885458dc39c6264066802e19542062bbd2`, over `git+https://`, the wave release that carries the action metadata,
-  the event schemas and the package rules. `package.json`, the lockfile and the contract pages name the tag and commit.
-
-## 0.0.5 (2026-12-04)
-
-- Every message `slack.send` and `slack.reply` post through a person's Slack account ends with
+- **Every posted message says an agent sent it:** `slack.send` and `slack.reply` end their text with
   `_Sent by an agent on your behalf._`. The preview shows the line, so the person approves exactly what will be posted,
   and the commit posts the planned text unchanged. An alias turns the line off for itself alone with
   `accounts.<alias>.attribution: false`.
-- A Slack sign-in asks Read-only or Read and write from the alias's `access`, and `status` reports what an account cannot do yet as the contract's shortfall, including a write scope the app does not offer (`provider_admin`).
-- The `slack.direct` events source reads direct messages, group messages, mentions and the user's own replies, with each item's sender, conversation, thread and permalink.
+- **A sign-in asks Read-only or Read and write** from the alias's `access`, and `status` reports what an account cannot
+  do yet as the contract's shortfall, including a write scope the app does not offer (`provider_admin`).
+- **`slack.direct` reads direct messages**, group messages, mentions and the user's own replies, with each item's
+  sender, conversation, thread and permalink.
+- **The version is read, not restated:** the embedded-host status test reads `package.json`, so the next bump changes
+  one line.
+- `package.json`, `package-lock.json`, the built `dist/index.js` and this changelog name version 0.0.5, and `NOTICE`
+  lists the licences of the packages the bundle inlines.
 
 ## 0.0.4 (2026-12-01)
 
@@ -104,15 +83,3 @@ The first release on plugin-contract v0.
   and each method's class and effect.
 - Documentation and the `slack-search` skill, and a conformance fixture recorded over the two synthetic workspaces
   `work` and `personal`, with T0 and T1.
-
-### Removed since v0.0.7
-
-- The TUI status dialog (the `slack.workspace.tui` plugin): the contract's `status` method and the `/slack` command show
-  the same state, so the dialog duplicated a second UI surface. OpenCode 2.4 clients render status from the method; the
-  old dialog's refresh key has no replacement, because the method is read on demand.
-- The `slack.dms` snapshot and `dms_list` (the old 35th method): phase 4a removed the app-only DMs inbox read per plan
-  §5.2, which keeps only the `workspace` and `mentions` sources; `slack.mentions` still searches direct and group
-  messages. The manifest now has 34 methods.
-- The tools RPC's `describe`: contract §18 makes `describe` diagnostics only, and the manifest and catalog are the
-  discovery path. The tools RPC itself is replaced by the contract RPC id `slack` (see the parity table in the pull
-  request).

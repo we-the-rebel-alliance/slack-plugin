@@ -18,7 +18,7 @@ import { policyOf, requestedScopes } from "./scopes.ts"
 /** The one global integration that stores the Slack app's client ID. */
 export const APP_INTEGRATION_ID = "slack-app"
 /** The name `/connect` shows for that entry. */
-export const APP_NAME = "Slack app client ID"
+const APP_NAME = "Slack app client ID"
 
 /** What the plugin knows about the Slack app: its client ID, its secret for an app without PKCE, or why it has none. */
 export interface ClientState {

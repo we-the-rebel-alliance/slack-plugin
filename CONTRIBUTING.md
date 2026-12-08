@@ -5,8 +5,8 @@ force pushes, linear history, signed commits.
 
 ## Before you start
 
-- Read [AGENTS.md](AGENTS.md), [the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md)
-  and [the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md).
+- Read [AGENTS.md](AGENTS.md), [the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md)
+  and [the contract](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md).
 - The manifest in `package.json` is the source of truth. A new method, source or event starts there.
 
 ## Run the checks

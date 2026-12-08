@@ -32,7 +32,7 @@ export function failure(code: ErrorCode, what: string, next: string, extra: Fail
 }
 
 /** The next step for an alias whose server has no usable sign-in. */
-export function signInNext(alias: string, server: string): string {
+function signInNext(alias: string, server: string): string {
   return `Run /connect, choose ${server}, and sign in to the Slack workspace for the account "${alias}".`
 }
 

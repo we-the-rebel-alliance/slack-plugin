@@ -25,7 +25,7 @@ import { partiesOf, personParty, type Parties } from "./parties.ts"
 import { TEXT_LIMIT } from "./reply.ts"
 
 /** Who a message is addressed to: a person (`U…`, `W…`) or a channel (`C…`, `G…`). Never a direct message's `D…`. */
-export const RECIPIENT = /^[CGUW][A-Z0-9]{8,12}$/
+const RECIPIENT = /^[CGUW][A-Z0-9]{8,12}$/
 /** A person's user id. */
 const PERSON = /^[UW][A-Z0-9]{8,12}$/
 /** A file Slack holds, uploaded and not yet shared: `F…`. */

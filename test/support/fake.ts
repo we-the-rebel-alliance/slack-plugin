@@ -147,7 +147,7 @@ export const WORK: FakeWorkspace = {
 }
 
 /** The `personal` workspace: one direct message, and one mention from its other side. */
-export const PERSONAL: FakeWorkspace = {
+const PERSONAL: FakeWorkspace = {
   identity: { teamId: "T0BBPERS01", teamName: "Home", userId: "U0BBANA002", userName: "Ana Silva (personal)", host: "ana-home.slack.com", scopes: DEFAULT_SCOPES },
   channels: [{ id: "D0BBROWAN1", label: "Rowan Vale (direct message)" }],
   messages: {
@@ -195,7 +195,7 @@ export const PERSONAL: FakeWorkspace = {
 }
 
 /** The two workspaces, by alias. */
-export const WORKSPACES: Readonly<Record<string, FakeWorkspace>> = { work: WORK, personal: PERSONAL }
+const WORKSPACES: Readonly<Record<string, FakeWorkspace>> = { work: WORK, personal: PERSONAL }
 
 /** One mark_read call the fake saw. */
 export interface MarkedRead {

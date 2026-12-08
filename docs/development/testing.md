@@ -13,8 +13,9 @@ runs the unit tests with Node 24's own test runner.
 | `npm run bundle` | `dist/index.js` is built from `src/index.ts` with esbuild; commit the result |
 | `npm test` | the unit tests pass |
 | `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.4.5 host |
-| `npm run test:host` | the real 2.4.1 host registers every shipped skill and the `/slack` command |
+| `npm run test:host` | the real 2.4.5 host registers every shipped skill and the `/slack` command |
 | `npm run actionlint` | every workflow parses as a workflow, in CI |
+| `npm run brand` | `scripts/check-brand.sh`: no product brand in the repository's paths or text; CI also runs `--self-test` |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
@@ -27,23 +28,28 @@ can carry it.
 |---|---|
 | `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the sign-in choice's scopes and no server without a client ID |
 | `test/unit/actions.test.ts` | every write the plugin owns is an action commit, every preview is a read-only plan, and every action input property has a title |
+| `test/unit/attribution.test.ts` | the agent line every send and reply posts, the alias that turns it off, and the commit that posts the planned text |
 | `test/unit/channel-invite.test.ts` | the `slack.channel-invite` declaration and preview, public and private invites, the single already-there case and the refused mixed list, the other refusals, a refused plan, the act door and the read-only denial |
-| `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
+| `test/unit/contract-pin.test.ts` | the contract is pinned to one release tag, and the lockfile, the NOTICE and the two contract pages name the same release |
 | `test/unit/dependencies.test.ts` | the lockfile resolves every cross-spawn at 7.1.0 or later, and the manifest's override holds it there |
+| `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, and the one delete |
+| `test/unit/direct-list.test.ts` | the `slack.direct` source: direct and group messages, mentions and own replies, the 45-second lookback cursor and `self: true` |
 | `test/unit/dist.test.ts` | the committed bundle is the server entry, and a fresh bundle leaves it unchanged |
+| `test/unit/doc-drift.test.ts` | no page names another OpenCode release or plugin version, every install tag matches `package.json`, the tested release sits inside the host range, the testing page lists every test file, and the changelog holds one section per version |
+| `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices and a scope the app does not offer |
+| `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
 | `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
-| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all and keeps the act door's checks, and the commit's one post |
-| `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
-| `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, and the one delete |
 | `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
-| `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
 | `test/unit/release.test.ts` | the release calls the org's reusable plugin release, pinned to a full commit, on the public runner |
-| `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
+| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all and keeps the act door's checks, and the commit's one post |
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
+| `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
+| `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
+| `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
 | `test/pack/pack.test.ts` | the packed tarball's file set and its start in the real embedded host |
-| `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.4.1 host |
+| `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.4.5 host |
 
 ## The conformance fixture
 

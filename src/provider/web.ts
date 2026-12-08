@@ -39,7 +39,7 @@ export interface StoredCredential {
 }
 
 /** The Web API methods the plugin calls. */
-export const SLACK_API_METHODS = [
+const SLACK_API_METHODS = [
   "auth.test",
   "conversations.mark",
   "conversations.invite",
