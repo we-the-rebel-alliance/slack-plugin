@@ -278,7 +278,6 @@ test("webCall keeps a 429's Retry-After", async () => {
 test("credential reads the alias's own server, and falls back to its name", async () => {
   const found = await credential(webContext(), "work")
   assert.equal(found?.token, ACCESS)
-  assert.deepEqual(found?.metadata, { scope: "channels:read users:read" })
   const unnamed: WebContext = { mcp: { list: async () => ({ data: [] }) }, integration: { connection: { active: async () => ({ type: "credential", id: "slack-work" }), resolve: async () => ({ type: "oauth", access: ACCESS }) } } }
   assert.equal((await credential(unnamed, "work"))?.token, ACCESS)
 })
@@ -311,7 +310,7 @@ test("credentials names every credential on the alias's server, with the active 
   const found = await credentials(context, "work")
   assert.deepEqual(found.map((item) => [item.id, item.active]), [["cred-work", false], ["cred-personal", true]])
   assert.deepEqual(resolved, ["cred-work", "cred-personal"])
-  assert.deepEqual(found[0]?.metadata, { scope: "channels:read" })
+  assert.equal(typeof found[0]?.token, "string")
 })
 
 test("credentials falls back to the active credential when OpenCode gives no integration list", async () => {

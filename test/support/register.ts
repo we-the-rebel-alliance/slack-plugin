@@ -16,7 +16,7 @@ interface Tool {
 }
 
 /** A registered plugin whose tools a test calls by method name. */
-export interface Registered {
+interface Registered {
   /** Call one method's tool, as an agent would; a refusal rejects with the contract's message. */
   call(method: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
   /** Every permission the gate was asked for. */

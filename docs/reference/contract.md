@@ -14,7 +14,7 @@ account alias is one Slack workspace with its own sign-in, so several workspaces
 Slack itself: its API, its hosted MCP server and its web app are Slack's to run and version. The plugin is not the
 plugin contract, which
 [`we-the-rebel-alliance/plugin-contract`](https://github.com/we-the-rebel-alliance/plugin-contract) holds, and not the
-OpenCode host, which [OpenCode](https://github.com/sst/opencode) runs. It reaches both only through their published
+OpenCode host, which [OpenCode](https://github.com/anomalyco/opencode) runs. It reaches both only through their published
 surfaces.
 
 ## Publishes

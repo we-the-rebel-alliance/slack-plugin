@@ -78,3 +78,9 @@ export const MAX_CHANNELS = 16
 
 /** A channel (`C…`), private channel or group (`G…`), direct message (`D…`), or a user whose direct messages to read (`U…`, `W…`). */
 export const CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/
+
+/** A workspace (`T…`) or an Enterprise Grid organization (`E…`), as Slack's ids carry them. */
+export const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
+
+/** A person's Slack id, `U…`, or an Enterprise Grid `W…`. */
+export const USER_ID = /^[UW][A-Z0-9]{2,20}$/

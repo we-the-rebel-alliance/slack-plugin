@@ -21,7 +21,7 @@ export const APP_INTEGRATION_ID = "slack-app"
 const APP_NAME = "Slack app client ID"
 
 /** What the plugin knows about the Slack app: its client ID, its secret for an app without PKCE, or why it has none. */
-export interface ClientState {
+interface ClientState {
   readonly client?: { readonly id: string; readonly secret?: string }
   /** A problem for status: no client ID, or one Slack cannot use. */
   readonly problem?: string

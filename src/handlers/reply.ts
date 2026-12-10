@@ -27,7 +27,7 @@ const WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-
 const ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/
 
 /** Where a reply goes: the conversation, the message, the thread it sits in and the workspace the permalink names. */
-export interface ReplyTarget {
+interface ReplyTarget {
   readonly channel: string
   /** The message's own ts. */
   readonly ts: string

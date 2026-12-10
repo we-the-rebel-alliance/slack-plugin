@@ -20661,6 +20661,8 @@ var ACCESS_SCOPES = {
 };
 var MAX_CHANNELS = 16;
 var CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/;
+var TEAM_ID = /^[TE][A-Z0-9]{2,20}$/;
+var USER_ID = /^[UW][A-Z0-9]{2,20}$/;
 
 // src/options.ts
 var NO_SPACES = /^\S+$/;
@@ -21003,7 +21005,7 @@ function cut2(value, max) {
   return `${value.slice(0, end)}\u2026`;
 }
 var TS = /^(\d{9,11})\.(\d{1,6})$/;
-var USER_ID = /\b([UWB][A-Z0-9]{6,})\b/;
+var USER_ID2 = /\b([UWB][A-Z0-9]{6,})\b/;
 function micros(ts) {
   const match = TS.exec(ts);
   const seconds = match?.[1];
@@ -21059,7 +21061,7 @@ function keyOf(line) {
 }
 var linkOf = (value) => /https:\/\/[^\s)>\]|]+/.exec(value)?.[0];
 function authorOf(value) {
-  const user = USER_ID.exec(value)?.[1];
+  const user = USER_ID2.exec(value)?.[1];
   const name = plain6(value.replace(/<@[^>]*>/g, "").replace(/\s*\([^()]*\)\s*$/, "")).replace(/\s+/g, " ");
   return { ...user === void 0 ? {} : { user }, ...name === "" || name === user ? {} : { name } };
 }
@@ -21125,7 +21127,7 @@ function objectMessage(item2) {
   const permalink = text3(data["permalink"]);
   return {
     ts,
-    ...user !== void 0 && USER_ID.test(user) ? { user } : {},
+    ...user !== void 0 && USER_ID2.test(user) ? { user } : {},
     ...name === void 0 ? {} : { name },
     text: text3(data["text"]) ?? "",
     ...threadTs !== void 0 && isTs(threadTs) ? { threadTs } : {},
@@ -21323,7 +21325,6 @@ function markReadHandler(context) {
 }
 
 // src/handlers/channel-invite.ts
-var USER_ID2 = /^[UW][A-Z0-9]{2,20}$/;
 var INVITE_CHANNEL_ID = /^[CG][A-Z0-9]{8,12}$/;
 var MAX_USERS = 100;
 var CHANNEL_INVITE_INPUT = {
@@ -21335,7 +21336,7 @@ var CHANNEL_INVITE_INPUT = {
       title: "People",
       minItems: 1,
       maxItems: MAX_USERS,
-      items: { type: "string", pattern: USER_ID2.source },
+      items: { type: "string", pattern: USER_ID.source },
       description: "The people to invite, by user id (U\u2026 or W\u2026)"
     }
   },
@@ -21382,7 +21383,7 @@ function inviteOf(input) {
     throw failure3("INPUT_INVALID", "channel_invite's channel is not a public or private channel id", "Pass a channel id such as C0123ABCD45 or G0123ABCD45.");
   }
   const users = input["users"];
-  if (!Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID2.test(id))) {
+  if (!Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID.test(id))) {
     throw failure3("INPUT_INVALID", "channel_invite's users are not one to 100 Slack user ids", "Pass one to 100 user ids such as U0123ABCD45.");
   }
   return { channel, users };
@@ -21392,7 +21393,7 @@ function planned2(value) {
   const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
   const channel = output["channel_id"];
   const users = output["invited"];
-  if (plan["method"] !== "channel_invite" || typeof channel !== "string" || !INVITE_CHANNEL_ID.test(channel) || !Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID2.test(id))) {
+  if (plan["method"] !== "channel_invite" || typeof channel !== "string" || !INVITE_CHANNEL_ID.test(channel) || !Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID.test(id))) {
     throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_channel_invite answered", "Plan the invite again, then commit the new planId.");
   }
   return { channel, users };
@@ -21654,8 +21655,6 @@ function replyHandler(context) {
 }
 
 // src/handlers/delete.ts
-var TEAM_ID = /^[TE][A-Z0-9]{2,20}$/;
-var USER_ID3 = /^[UW][A-Z0-9]{2,20}$/;
 var ANSWER4 = {
   type: "object",
   properties: {
@@ -21709,7 +21708,7 @@ function planned4(value) {
   const text5 = output["text"];
   const { team, author } = plan;
   const threadTs = plan["thread_ts"];
-  if (plan["method"] !== "delete" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !isTs(ts) || !isTs(threadTs) || typeof text5 !== "string" || typeof team !== "string" || !TEAM_ID.test(team) || typeof author !== "string" || !USER_ID3.test(author)) {
+  if (plan["method"] !== "delete" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !isTs(ts) || !isTs(threadTs) || typeof text5 !== "string" || typeof team !== "string" || !TEAM_ID.test(team) || typeof author !== "string" || !USER_ID.test(author)) {
     throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_delete answered", "Plan the delete again, then commit the new planId.");
   }
   return { channel, ts, threadTs, text: text5, team, author };
@@ -22433,7 +22432,6 @@ var PERSON = /^[UW][A-Z0-9]{8,12}$/;
 var FILE_ID = /^F[A-Z0-9]{8,12}$/;
 var FILE_LIMIT = 10;
 var TITLE_LIMIT = 255;
-var TEAM_ID2 = /^[TE][A-Z0-9]{2,20}$/;
 var FILES = {
   type: "array",
   minItems: 1,
@@ -22546,7 +22544,7 @@ function planned5(value) {
   const text5 = output["text"];
   const team = plan["team"];
   const refuse2 = () => failure3("PLAN_INVALID", "the stored plan is not the preview plan_send answered", "Plan the message again, then commit the new planId.");
-  if (plan["method"] !== "send" || typeof to !== "string" || !RECIPIENT.test(to) || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || (PERSON.test(to) ? !channel.startsWith("D") : channel !== to) || typeof text5 !== "string" || text5.trim() === "" || typeof team !== "string" || !TEAM_ID2.test(team)) {
+  if (plan["method"] !== "send" || typeof to !== "string" || !RECIPIENT.test(to) || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || (PERSON.test(to) ? !channel.startsWith("D") : channel !== to) || typeof text5 !== "string" || text5.trim() === "" || typeof team !== "string" || !TEAM_ID.test(team)) {
     throw refuse2();
   }
   let files;
@@ -22916,7 +22914,7 @@ async function integrationIDOf(ctx, alias) {
 }
 function resolved(value) {
   if (!isRecord8(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return void 0;
-  return { token: value["access"], ...isRecord8(value["metadata"]) ? { metadata: value["metadata"] } : {} };
+  return { token: value["access"] };
 }
 async function credential(ctx, alias) {
   const integrationID = await integrationIDOf(ctx, alias);
@@ -22992,8 +22990,6 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
 }
 
 // src/provider/slack.ts
-var TEAM_ID3 = /^[TE][A-Z0-9]{2,20}$/;
-var USER_ID4 = /^[UW][A-Z0-9]{2,20}$/;
 var ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/;
 var NAME = /^[^\u0000-\u001f\u007f]{1,200}$/;
 var WORKSPACE_URL = /^https:\/\/([a-z0-9][a-z0-9-]*\.(?:enterprise\.)?slack\.com)\/?$/i;
@@ -23006,7 +23002,7 @@ var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.
 function identityOf(body, alias, scopes) {
   const teamId = body["team_id"];
   const userId = body["user_id"];
-  if (typeof teamId !== "string" || !TEAM_ID3.test(teamId) || typeof userId !== "string" || !USER_ID4.test(userId)) {
+  if (typeof teamId !== "string" || !TEAM_ID.test(teamId) || typeof userId !== "string" || !USER_ID.test(userId)) {
     throw failure3("UNAVAILABLE", `Slack's auth.test named no workspace and user for the account "${alias}"`, "Sign in again, then read status.");
   }
   const enterprise = body["enterprise_id"];
@@ -23045,7 +23041,7 @@ function conversationOf(body, id) {
     archived: channel["is_archived"] === true,
     ...name === void 0 ? {} : { name },
     ...typeof members2 === "number" && Number.isInteger(members2) && members2 >= 0 ? { members: members2 } : {},
-    ...typeof user === "string" && USER_ID4.test(user) ? { user } : {}
+    ...typeof user === "string" && USER_ID.test(user) ? { user } : {}
   };
 }
 function messageOf(body, ts) {
@@ -23057,7 +23053,7 @@ function messageOf(body, ts) {
   return {
     ts,
     text: typeof found["text"] === "string" ? found["text"] : "",
-    ...typeof user === "string" && USER_ID4.test(user) ? { user } : {},
+    ...typeof user === "string" && USER_ID.test(user) ? { user } : {},
     ...typeof threadTs === "string" && isTs(threadTs) ? { threadTs } : {}
   };
 }
@@ -23156,7 +23152,7 @@ function createSlackProvider(ctx, policyFor) {
         throw failure3("UNAVAILABLE", `Slack's conversations.open answered no conversation for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
       }
       const member = channel["user"];
-      return { channel: id, ...typeof member === "string" && USER_ID4.test(member) ? { user: member } : {} };
+      return { channel: id, ...typeof member === "string" && USER_ID.test(member) ? { user: member } : {} };
     },
     async message(alias, input, signal) {
       const params = { channel: input.channel, ts: input.threadTs, oldest: input.ts, latest: input.ts, inclusive: "true", limit: String(REPLIES_LIMIT) };

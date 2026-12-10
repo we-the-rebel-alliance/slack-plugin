@@ -14,7 +14,7 @@ read. This is the main skill; `slack-search` is the workflow for finding and rea
 Each alias is one Slack workspace with its own sign-in. Call `tools.slack.status` (or the `/slack` command) to see the
 aliases and their state, `tools.slack.accounts_list` for every signed-in account by credential id and Slack name, or
 `tools.slack.probe` for one alias's owner. A method that reads or writes Slack takes `account`; with one alias it may be
-left out, and with several a call without it answers `ACCOUNT_REQUIRED` and lists them. `tools.slack.status` takes no
+left out, and with several a call without it answers `ACCOUNT_REQUIRED` and lists them. `tools.slack.status` and `tools.slack.accounts_list` take no
 account, and Slack's pass-through tools use their alias's server (`slack-work_…`) rather than an `account` input. Never
 guess an alias: if the person has not said which workspace, ask.
 

@@ -8,6 +8,7 @@
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { TEAM_ID, USER_ID } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import type { SlackMessage } from "../provider/types.ts"
 import type { HandlerContext } from "./index.ts"
@@ -15,11 +16,6 @@ import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { partiesOf } from "./parties.ts"
 import { targetOf, workspaceOf } from "./reply.ts"
-
-/** A workspace id, `T…`, or a grid organization's `E…`. */
-const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
-/** A user id. */
-const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 
 const ANSWER = {
   type: "object",

@@ -8,7 +8,7 @@
 import { DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, MAX_CHANNELS, CHANNEL_ID } from "./defaults.ts"
 
 /** The Slack app every alias signs in with. */
-export interface OAuthOptions {
+interface OAuthOptions {
   /** The app's client ID; `/connect`'s "Slack app client ID" entry sets it otherwise. */
   readonly clientId?: string
   /** Only for an app without PKCE. */
