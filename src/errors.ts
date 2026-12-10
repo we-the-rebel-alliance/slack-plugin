@@ -8,14 +8,14 @@ import type { Shortfall } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError, type ErrorCode } from "@we-the-rebel-alliance/plugin-contract/events"
 
 /** What a refusal carries beside its sentence: a rate limit, and on `SCOPE_MISSING` the account and its shortfall. */
-export interface FailureDetails {
+interface FailureDetails {
   readonly retryAfterSec?: number
   readonly account?: string
   readonly shortfall?: Shortfall
 }
 
 /** A refusal with the contract's extra fields, which `refusalOf` and a host's read failure both read. */
-export class RefusalError extends SourceError {
+class RefusalError extends SourceError {
   readonly account?: string
   readonly shortfall?: Shortfall
 

@@ -15,6 +15,7 @@
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { TEAM_ID } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import type { PendingFile } from "../provider/types.ts"
 import { postedText } from "./attribution.ts"
@@ -34,8 +35,6 @@ const FILE_ID = /^F[A-Z0-9]{8,12}$/
 const FILE_LIMIT = 10
 /** The longest title a shared file takes. */
 const TITLE_LIMIT = 255
-/** A workspace id, `T…`, or a grid organization's `E…`. */
-const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 
 const FILES = {
   type: "array",

@@ -31,7 +31,7 @@ it.
 
 ## Choose an alias in a call
 
-Every method of the plugin takes `account`; `status` takes none. With one alias it may be left out. With more than one,
+Every method of the plugin takes `account`; `status` and `accounts_list` take none. With one alias it may be left out. With more than one,
 a call without it answers `ACCOUNT_REQUIRED` and its next step lists the aliases; an alias the plugin does not serve is
 `ACCOUNT_UNKNOWN`.
 

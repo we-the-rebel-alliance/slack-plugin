@@ -74,7 +74,7 @@ skills/slack-search/    the search and read workflow
 
 1. **The manifest is the source of truth.** Add or change a method, source or event in `package.json` `capabilities`
    first, then its handler, then its tests. Never register a tool by hand: `register` does it.
-2. **Every method that reads or writes Slack takes the account.** `status` takes none, and a pass-through tool uses its
+2. **Every method that reads or writes Slack takes the account.** `status` and `accounts_list` take none, and a pass-through tool uses its
    alias's server rather than an `account` input. Never assume `default`; the register resolves the alias through the
    contract's `accounts` module.
 3. **Classify every method truthfully.** A delete is `delete`, a send is `send`, a share is `share`. If in doubt, choose

@@ -29,7 +29,7 @@ import type {
 export const AS_OF = "2026-11-20T09:00:00.000Z"
 
 /** One workspace's synthetic data. */
-export interface FakeWorkspace {
+interface FakeWorkspace {
   readonly identity: SlackIdentity
   readonly channels: readonly ChannelOption[]
   readonly messages: Readonly<Record<string, readonly SlackMessage[]>>
@@ -198,7 +198,7 @@ const PERSONAL: FakeWorkspace = {
 const WORKSPACES: Readonly<Record<string, FakeWorkspace>> = { work: WORK, personal: PERSONAL }
 
 /** One mark_read call the fake saw. */
-export interface MarkedRead {
+interface MarkedRead {
   readonly alias: string
   readonly channel: string
   readonly ts: string
@@ -213,14 +213,14 @@ export interface Posted {
 }
 
 /** One `conversations.invite` the fake saw. */
-export interface Invite {
+interface Invite {
   readonly alias: string
   readonly channel: string
   readonly users: readonly string[]
 }
 
 /** One file share the fake made. */
-export interface Shared {
+interface Shared {
   readonly alias: string
   readonly channel: string
   readonly text: string
@@ -228,7 +228,7 @@ export interface Shared {
 }
 
 /** One message the fake deleted. */
-export interface Deleted {
+interface Deleted {
   readonly alias: string
   readonly channel: string
   readonly ts: string

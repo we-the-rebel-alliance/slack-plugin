@@ -36,7 +36,7 @@ const PROFILES: readonly AccountProfile[] = [{ alias: "work", profile: {} }, { a
 const OPTIONS = readOptions({ accounts: { work: {}, personal: {} } })
 
 /** One emitted bus event, as a test reads it. */
-export interface Emitted {
+interface Emitted {
   readonly event: string
   readonly data: unknown
 }

@@ -31,11 +31,10 @@ export interface WebContext {
 }
 
 /** One credential the alias's server holds, resolved without making it active. */
-export interface StoredCredential {
+interface StoredCredential {
   readonly id: string
   readonly token: string
   readonly active: boolean
-  readonly metadata?: Readonly<Record<string, unknown>>
 }
 
 /** The Web API methods the plugin calls. */
@@ -52,13 +51,13 @@ const SLACK_API_METHODS = [
   "users.info",
   "files.completeUploadExternal",
 ] as const
-export type SlackApiMethod = (typeof SLACK_API_METHODS)[number]
+type SlackApiMethod = (typeof SLACK_API_METHODS)[number]
 
 /** The header `auth.test` answers with the scopes its sign-in holds. */
 const OAUTH_SCOPES = "x-oauth-scopes"
 
 /** One Web API answer: Slack's JSON body, and the scopes its `x-oauth-scopes` header lists when it sends one. */
-export interface WebAnswer {
+interface WebAnswer {
   readonly body: Readonly<Record<string, unknown>>
   /** What the sign-in holds, as Slack lists it; absent when the answer names no scopes. */
   readonly scopes?: readonly string[]
@@ -165,14 +164,14 @@ async function integrationIDOf(ctx: WebContext, alias: string): Promise<string> 
   return name
 }
 
-/** A resolved OAuth value, with only the token and metadata the plugin uses. */
-function resolved(value: unknown): { readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined {
+/** A resolved OAuth value, with only the token the plugin uses. */
+function resolved(value: unknown): { readonly token: string } | undefined {
   if (!isRecord(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return undefined
-  return { token: value["access"], ...(isRecord(value["metadata"]) ? { metadata: value["metadata"] } : {}) }
+  return { token: value["access"] }
 }
 
 /** The alias's active OAuth credential, or undefined when there is none the plugin may use. */
-export async function credential(ctx: WebContext, alias: string): Promise<{ readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined> {
+export async function credential(ctx: WebContext, alias: string): Promise<{ readonly token: string } | undefined> {
   const integrationID = await integrationIDOf(ctx, alias)
   const connection = await ctx.integration.connection.active(integrationID).catch(() => undefined)
   if (!isRecord(connection) || connection["type"] === "env") return undefined

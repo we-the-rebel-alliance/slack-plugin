@@ -13,12 +13,11 @@
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { USER_ID } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
 
-/** A person's Slack id: `U…`, or an Enterprise Grid `W…`. */
-const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 /** An existing public (`C…`) or private (`G…`) channel. */
 const INVITE_CHANNEL_ID = /^[CG][A-Z0-9]{8,12}$/
 /** The most people Slack invites in one call. */

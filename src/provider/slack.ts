@@ -4,6 +4,7 @@
  */
 import type { Plugin } from "@opencode/plugin"
 import { serverName } from "../accounts.ts"
+import { TEAM_ID, USER_ID } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
@@ -26,8 +27,6 @@ import type {
   ToolCall,
 } from "./types.ts"
 
-const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
-const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 const ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/
 /** A name `auth.test` gives: one line, without control characters. */
 const NAME = /^[^\u0000-\u001f\u007f]{1,200}$/

@@ -11,7 +11,7 @@ import { needsSignIn, failure } from "../errors.ts"
 import type { ToolCall } from "./types.ts"
 
 /** What one tool answered: its structured output, when it gave one, and its text parts. */
-export interface ToolAnswer {
+interface ToolAnswer {
   readonly output?: unknown
   readonly text: string
 }
