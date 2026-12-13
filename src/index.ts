@@ -51,7 +51,7 @@ export default Plugin.define({
       problems: [...accounts.problems],
       accountEvents: createAccountTelemetry(manifest, { version }),
     }
-    const registration = await register(ctx, manifest, createHandlers(context))
+    const registration = await register(ctx, manifest, createHandlers(context), { telemetry: { version } })
     // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
     // generated rules, so the command and the method cannot disagree.
     const aliases = plan.value.accounts.map((account) => account.alias)
