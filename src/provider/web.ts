@@ -12,6 +12,7 @@
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Shortfall } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { secretKinds } from "@we-the-rebel-alliance/plugin-contract/events"
+import { stripTraceHeaders } from "@we-the-rebel-alliance/plugin-contract/telemetry"
 import { DEFAULT_SCOPES } from "../defaults.ts"
 import { failure, needsSignIn, rateLimited, scopeMissing } from "../errors.ts"
 import { shortfallFor, type ScopePolicy } from "../scopes.ts"
@@ -223,9 +224,15 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   let retryAfter: string | null = null
   let scopesHeader: string | null = null
   try {
+    const headers = Object.fromEntries(
+      stripTraceHeaders({
+        authorization: `Bearer ${token}`,
+        "content-type": "application/x-www-form-urlencoded",
+      }).entries(),
+    )
     const response = await fetch(`${SLACK_API_URL}${method}`, {
       method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/x-www-form-urlencoded" },
+      headers,
       body: new URLSearchParams(params).toString(),
       redirect: "error",
       signal: stop,

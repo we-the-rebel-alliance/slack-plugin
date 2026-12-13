@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
+import { validateEvent } from "@we-the-rebel-alliance/plugin-contract/telemetry"
 import { callFor, handlersWith, testAccountEvents } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
 
@@ -17,7 +18,8 @@ const logPath = (): string => join(TEMP, `events-${++logs}.jsonl`)
 /** One event, as the log holds it. */
 interface Line {
   readonly type: string
-  readonly data: Readonly<Record<string, { readonly value?: unknown }>>
+  readonly subjects?: Readonly<Record<string, string>>
+  readonly data: Readonly<Record<string, unknown>>
 }
 
 /** The events at `path`, oldest first; a log nothing was written to holds none. */
@@ -26,11 +28,15 @@ function events(path: string): Line[] {
   return readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => line !== "")
-    .map((line) => JSON.parse(line) as Line)
+    .map((line) => {
+      const parsed = JSON.parse(line) as Line
+      assert.equal(validateEvent(parsed).ok, true)
+      return parsed
+    })
 }
 
 /** An event as the alias and type a reader checks. */
-const aliasAndType = (event: Line): [unknown, string] => [event.data["account"]?.value, event.type]
+const aliasAndType = (event: Line): [unknown, string] => [event.data["account"], event.type]
 
 test("a status that changes an account writes that account's one event", async () => {
   const path = logPath()
@@ -40,13 +46,13 @@ test("a status that changes an account writes that account's one event", async (
 
   await status()
   assert.deepEqual(events(path).map(aliasAndType), [
-    ["work", "account.signed_in.v1"],
-    ["personal", "account.signed_in.v1"],
+    ["work", "account.signed_in@1"],
+    ["personal", "account.signed_in@1"],
   ])
 
   signedOut.push("work")
   await status()
-  assert.deepEqual(events(path).slice(2).map(aliasAndType), [["work", "account.signed_out.v1"]])
+  assert.deepEqual(events(path).slice(2).map(aliasAndType), [["work", "account.signed_out@1"]])
 })
 
 test("a status whose accounts have not changed writes no event", async () => {
@@ -57,7 +63,7 @@ test("a status whose accounts have not changed writes no event", async () => {
   await status()
   await status()
   assert.deepEqual(events(path).map(aliasAndType), [
-    ["work", "account.signed_in.v1"],
-    ["personal", "account.signed_in.v1"],
+    ["work", "account.signed_in@1"],
+    ["personal", "account.signed_in@1"],
   ])
 })
