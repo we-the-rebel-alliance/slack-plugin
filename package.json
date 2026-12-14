@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/slack-plugin",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "private": true,
   "description": "OpenCode plugin for Slack: search and read messages, threads, channels, people, canvases, lists and files, with several workspaces at once",
   "keywords": [
@@ -69,9 +69,9 @@
         }
       ],
       "host": {
-        "opencode": ">=2.4.1 <2.5.0",
+        "opencode": ">=2.4.5 <2.6.0",
         "tested": [
-          "2.4.5"
+          "2.5.1"
         ]
       }
     },
@@ -976,10 +976,10 @@
     "cross-spawn": "^7.1.2"
   },
   "devDependencies": {
-    "@opencode/plugin": "2.4.5",
-    "@opencode/sdk": "2.4.5",
+    "@opencode/plugin": "2.5.1",
+    "@opencode/sdk": "2.5.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.5.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

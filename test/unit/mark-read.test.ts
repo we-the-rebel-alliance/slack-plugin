@@ -92,17 +92,17 @@ test("through the contract's act door, slack.mark-read previews its output and n
   assert.deepEqual(outcome.called, ["plan_mark_read"], "the preview never calls the commit")
 })
 
-test("through the register, mark_read takes only the planId once, and refuses an unknown one", async () => {
+test("through the register, mark_read takes only the planId, marks once, and replays the first result", async () => {
   const fake = createFakeProvider()
   const plugin = await registered(fake)
   try {
     const preview = (await plugin.call("plan_mark_read", { account: "work", channel_id: CHANNEL, ts: TS })) as { readonly planId: string }
     const receipt = await plugin.call("mark_read", { planId: preview.planId })
     assert.deepEqual(receipt, { account: "work", channel_id: CHANNEL, ts: TS, marked_read: true, trust: "untrusted" })
-    await assert.rejects(() => plugin.call("mark_read", { planId: preview.planId }), /PLAN_USED:/)
+    assert.deepEqual(await plugin.call("mark_read", { planId: preview.planId }), receipt, "a plan that already completed answers its first result")
     await assert.rejects(() => plugin.call("mark_read", { planId: "plan_never_issued" }), /PLAN_INVALID:/)
-    assert.deepEqual(fake.marks, [{ alias: "work", channel: CHANNEL, ts: TS }])
-    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_mark_read", "slack.mark_read"])
+    assert.deepEqual(fake.marks, [{ alias: "work", channel: CHANNEL, ts: TS }], "the commit marks once")
+    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_mark_read", "slack.mark_read", "slack.mark_read"], "the replay asks again and the register answers it from the record")
   } finally {
     await plugin.dispose()
   }

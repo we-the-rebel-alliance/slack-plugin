@@ -61,7 +61,8 @@ const LEGACY: readonly (readonly [RegExp, string])[] = [
 const HISTORY: readonly (readonly [RegExp, string])[] = [
   [/\b(?:split from|formerly|moved from|renamed from)\b/i, "history"],
   [/\bD\d{3,4}\b/, "a decision number"],
-  [/#\d+\b/, "an issue or pull-request number"],
+  // A link anchor such as `#30-second-start` is not an issue number, so a hyphen after the digits is allowed.
+  [/#\d+\b(?!-)/, "an issue or pull-request number"],
 ]
 const METADATA = ["README.md", "mkdocs.yml", "AGENTS.md", "CONTRIBUTING.md", "package.json"]
 
@@ -73,6 +74,8 @@ interface Job {
   readonly "runs-on"?: string
   readonly needs?: string | readonly string[]
   readonly if?: string
+  readonly uses?: string
+  readonly with?: Readonly<Record<string, unknown>>
   readonly steps?: readonly Step[]
 }
 
@@ -262,19 +265,21 @@ test("the docs job builds the site on the public runner and the ci check needs i
   assert.match(brandSteps, /scripts\/check-brand\.sh --self-test/, "the brand job proves the guard fails on a planted name")
 
   const aggregate = job(workflow, "ci")
-  assert.deepEqual(needsOf(aggregate).sort(), ["brand", "check", "docs"])
+  assert.deepEqual(needsOf(aggregate).sort(), ["brand", "check", "docs", "repo-check"])
   // Without this condition a failed needed job skips ci, and a skipped required check passes.
   assert.equal(aggregate.if, "always()")
   const aggregateSteps = JSON.stringify(aggregate.steps)
   assert.ok(aggregateSteps.includes("needs.brand.result"))
   assert.ok(aggregateSteps.includes("needs.docs.result"))
   assert.ok(aggregateSteps.includes("needs.check.result"))
+  assert.ok(aggregateSteps.includes("needs.repo-check.result"))
   assert.ok(aggregateSteps.includes("exit 1"))
   // The names are not the guard: the step must compare each result with success and exit 1 on anything else.
   const aggregateText = read(".github/workflows/ci.yml")
   assert.match(aggregateText, /"\$BRAND_RESULT" != "success"/)
   assert.match(aggregateText, /"\$DOCS_RESULT" != "success"/)
   assert.match(aggregateText, /"\$CHECK_RESULT" != "success"/)
+  assert.match(aggregateText, /"\$REPO_CHECK_RESULT" != "success"/)
 })
 
 // A single failed request for the actionlint release failed the whole check, with no code at fault, so the check
@@ -313,12 +318,57 @@ test("a second workflow publishes the site to GitHub Pages only on a push to mas
 test("the Release delegates its bare-filename SHA256SUMS to the reusable workflow", () => {
   const release = read(".github/workflows/release.yml")
   assert.match(release, /reusable-plugin-release\.yml@[0-9a-f]{40}/, "release.yml pins the reusable release workflow")
+  const releaseJob = job(parseYaml(release) as Workflow, "release")
+  assert.equal(
+    releaseJob.uses,
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@df619fa03ec7fcd69cf0c415170edc204c6418b9",
+    "release.yml does not pin the reviewed reusable plugin release",
+  )
   const commands = release
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n")
   assert.doesNotMatch(commands, /sha256sum\b/, "release.yml writes no sums of its own")
   assert.match(read("docs/development/release.md"), /bare name/, "the release page says each sum names its file by bare name")
+})
+
+test("the repository names the release it carries: the package, the contract and the host it runs on", () => {
+  const pkg = JSON.parse(read("package.json")) as {
+    readonly version: string
+    readonly devDependencies?: Readonly<Record<string, string>>
+    readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
+  }
+  assert.equal(pkg.version, "0.0.6")
+  assert.equal(
+    pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+    "package.json does not pin plugin-contract v0.6.0",
+  )
+  assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.5.1", "package.json does not pin the OpenCode plugin at 2.5.1")
+  assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.5.1", "package.json does not pin the OpenCode sdk at 2.5.1")
+  const lock = JSON.parse(read("package-lock.json")) as {
+    readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
+  }
+  assert.ok(
+    lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
+      "b3af392c48abf670a85706b13230af0db119d63e",
+    ),
+    "package-lock.json does not resolve plugin-contract to the v0.6.0 commit",
+  )
+  assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/, "package-lock.json records a dependency over ssh")
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+})
+
+test("the CI calls the organisation's repository standards check at master, and the required check needs it", () => {
+  const ci = parseYaml(read(".github/workflows/ci.yml")) as Workflow
+  const standards = job(ci, "repo-check")
+  assert.equal(
+    standards.uses,
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master",
+    "ci.yml does not call the repository standards check at master",
+  )
+  assert.deepEqual(standards.with, { runner: "boxd-public", kind: "plugin" })
+  assert.ok(needsOf(job(ci, "ci")).includes("repo-check"), "the required check does not need repo-check")
 })
 
 test("every relative link in the README and in docs/ resolves", () => {

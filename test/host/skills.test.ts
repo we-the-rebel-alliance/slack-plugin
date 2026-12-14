@@ -1,5 +1,5 @@
 /**
- * The skills in the package are registered on the real embedded OpenCode 2.4.5 host.
+ * The skills in the package are registered on the real embedded OpenCode 2.5.1 host.
  *
  * OpenCode does not discover a plugin's `skills/` by itself: the plugin must add each one with `ctx.skill.transform`.
  * This test loads the built entry in the real `@opencode/sdk` host, activates it, and reads the host's skill list.
@@ -33,7 +33,7 @@ function expectedDescription(id: string): string {
   return description
 }
 
-test("the plugin registers every shipped skill on the real 2.4.5 host", { timeout: 120_000 }, async () => {
+test("the plugin registers every shipped skill on the real 2.5.1 host", { timeout: 120_000 }, async () => {
   // The session's project is an empty directory, so the host cannot discover the package's `skills/` by itself: what
   // the list holds is exactly what the plugin registered.
   const project = mkdtempSync(join(tmpdir(), "slack-skills-"))
@@ -55,7 +55,7 @@ test("the plugin registers every shipped skill on the real 2.4.5 host", { timeou
   const host = await OpenCode.create({
     plugins: [wrapper],
     config: { directory: project },
-    app: { name: "opencode", version: "2.4.5" },
+    app: { name: "opencode", version: "2.5.1" },
     log: { level: "error", emit: () => undefined },
   })
   try {

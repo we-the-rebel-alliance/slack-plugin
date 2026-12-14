@@ -118,7 +118,7 @@ test("delete refuses another workspace, another signed-in user and a plan plan_d
   assert.deepEqual(fake.deletes, [])
 })
 
-test("through the act door and the register, slack.delete previews, asks and deletes once", async () => {
+test("through the act door and the register, slack.delete previews, asks and deletes once, and replays the first result", async () => {
   const outcome = await actPreview(createFakeProvider(), "slack.delete", { account: "work", permalink: OWN })
   assert.ok(outcome.ok && outcome.phase === "preview", outcome.ok ? "" : outcome.failure.message)
 
@@ -126,10 +126,11 @@ test("through the act door and the register, slack.delete previews, asks and del
   const plugin = await registered(fake)
   try {
     const preview = (await plugin.call("plan_delete", { account: "work", permalink: OWN })) as { readonly planId: string }
-    await plugin.call("delete", { planId: preview.planId })
-    await assert.rejects(() => plugin.call("delete", { planId: preview.planId }), /PLAN_USED:/)
-    assert.deepEqual(fake.deletes, [{ alias: "work", channel: "C0AAWORK01", ts: "1794996900.000100" }])
-    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_delete", "slack.delete"])
+    const receipt = await plugin.call("delete", { planId: preview.planId })
+    const replay = await plugin.call("delete", { planId: preview.planId })
+    assert.deepEqual(replay, receipt, "a plan that already completed answers its first result")
+    assert.deepEqual(fake.deletes, [{ alias: "work", channel: "C0AAWORK01", ts: "1794996900.000100" }], "the commit deletes once")
+    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_delete", "slack.delete", "slack.delete"], "the replay asks again and the register answers it from the record")
   } finally {
     await plugin.dispose()
   }

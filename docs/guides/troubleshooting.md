@@ -7,7 +7,7 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 | Message | What to do |
 |---|---|
-| `HOST_UNTESTED` | The plugin refuses an OpenCode release outside `>=2.4.1 <2.5.0`. Update OpenCode, or set `allowUntestedHost` to start anyway. |
+| `HOST_UNTESTED` | The plugin refuses an OpenCode release outside `>=2.4.5 <2.6.0`. Update OpenCode, or set `allowUntestedHost` to start anyway. |
 | `OPTIONS_INVALID` | The failure names the option and its next step. [Configuration](../configuration.md) has every field and its rules. |
 
 ## An alias is not ready
