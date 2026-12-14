@@ -193,6 +193,11 @@ export async function resolveBrokerToken(
   throw needsSignIn(alias, server, method)
 }
 
+export interface BrokerTokenCache {
+  resolve(alias: string, method: string, signal?: AbortSignal): Promise<string>
+  invalidate(alias: string): void
+}
+
 /** In-memory cache of short-lived broker tokens per alias, bounded by `expiresAtMs - 30s`. */
 export function createBrokerTokenCache(options: {
   readonly endpointFor?: (alias: string) => string | undefined
@@ -200,33 +205,38 @@ export function createBrokerTokenCache(options: {
   readonly env?: Readonly<Record<string, string | undefined>>
   readonly fetch?: typeof globalThis.fetch
   readonly now?: () => number
-} = {}): (alias: string, method: string, signal?: AbortSignal) => Promise<string> {
+} = {}): BrokerTokenCache {
   const cache = new Map<string, BrokerToken>()
   const now = options.now ?? Date.now
-  return async (alias, method, signal) => {
-    const cached = cache.get(alias)
-    if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) {
-      return cached.token
-    }
-    const endpoint = options.endpointFor?.(alias)
-    const scopes = options.scopesFor?.(alias)
-    const fresh = await resolveBrokerToken(
-      alias,
-      method,
-      {
-        ...(endpoint === undefined ? {} : { endpoint }),
-        ...(options.env === undefined ? {} : { env: options.env }),
-        ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-        now,
-        ...(scopes === undefined ? {} : { scopes }),
-      },
-      signal,
-    )
-    if (fresh.expiresAtMs !== undefined && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
-      cache.set(alias, fresh)
-    } else {
+  return {
+    async resolve(alias, method, signal) {
+      const cached = cache.get(alias)
+      if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) {
+        return cached.token
+      }
+      const endpoint = options.endpointFor?.(alias)
+      const scopes = options.scopesFor?.(alias)
+      const fresh = await resolveBrokerToken(
+        alias,
+        method,
+        {
+          ...(endpoint === undefined ? {} : { endpoint }),
+          ...(options.env === undefined ? {} : { env: options.env }),
+          ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+          now,
+          ...(scopes === undefined ? {} : { scopes }),
+        },
+        signal,
+      )
+      if (fresh.expiresAtMs !== undefined && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
+        cache.set(alias, fresh)
+      } else {
+        cache.delete(alias)
+      }
+      return fresh.token
+    },
+    invalidate(alias) {
       cache.delete(alias)
-    }
-    return fresh.token
+    },
   }
 }

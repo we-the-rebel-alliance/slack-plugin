@@ -264,3 +264,49 @@ test("invalid per-alias oauth redirect pairing and broker options without broker
     /OPTIONS_INVALID:.*mode is "broker"/,
   )
 })
+
+test("mixed oauth and broker accounts never leak global client_id or client_secret into broker aliases", async () => {
+  const cs = ["slack", "global", "s"].join("-")
+  const rawOptions = {
+    oauth: { client_id: "global.client", client_secret: cs },
+    accounts: {
+      personal: {},
+      corp: { mode: "broker" },
+      corpmeta: { mode: "broker", oauth: { auth_server_metadata_url: "https://broker.example.test/slack/meta" } },
+    },
+  }
+  const opts = readOptions(rawOptions)
+  const servers = new Map<string, Record<string, unknown>>()
+  const ctx = {
+    options: rawOptions,
+    integration: { transform: async () => undefined },
+    mcp: {
+      transform: async (callback: (editor: { set(name: string, cfg: Record<string, unknown>): void }) => void) => {
+        callback({ set: (name, cfg) => void servers.set(name, cfg) })
+      },
+    },
+  }
+  const registration = await registerSlackAccounts(ctx as never, manifest, opts, {
+    client: { id: "global.client", secret: cs },
+  })
+  assert.deepEqual(registration.problems, [])
+  assert.deepEqual(servers.get("slack-personal"), {
+    type: "remote",
+    url: "https://mcp.slack.com/mcp",
+    oauth: {
+      client_id: "global.client",
+      client_secret: cs,
+      redirect_uri: "http://localhost:8765/callback",
+      scope: DEFAULT_SCOPES.join(" "),
+    },
+  })
+  assert.deepEqual(servers.get("slack-corp"), {
+    type: "remote",
+    url: "https://mcp.slack.com/mcp",
+    oauth: false,
+  })
+  const corpMetaOauth = (servers.get("slack-corpmeta") as { oauth: Record<string, unknown> }).oauth
+  assert.equal(corpMetaOauth["client_id"], undefined)
+  assert.equal(corpMetaOauth["client_secret"], undefined)
+  assert.equal(corpMetaOauth["auth_server_metadata_url"], "https://broker.example.test/slack/meta")
+})

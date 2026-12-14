@@ -44,7 +44,7 @@ export default Plugin.define({
       const offered = effectiveOAuth(options.oauth, options.aliasAuth[alias]?.oauth, alias).scopes
       return policyOf(account.profile, offered)
     }
-    const brokerResolve = createBrokerTokenCache({
+    const brokerCache = createBrokerTokenCache({
       endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
       scopesFor: (alias) => {
         const policy = policyFor(alias)
@@ -57,7 +57,8 @@ export default Plugin.define({
       options,
       provider: createSlackProvider(ctx, policyFor, {
         isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
-        resolve: brokerResolve,
+        resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+        invalidate: (alias) => brokerCache.invalidate(alias),
       }),
       version,
       hostVersion: ctx.app.version,

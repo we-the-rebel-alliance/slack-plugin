@@ -91,6 +91,10 @@ function oauthForAlias(options: SlackOptions, alias: string, globalClient?: Clie
   if (aliasHasClient) {
     return { mode, oauth: merged }
   }
+  if (mode === "broker") {
+    const { clientId: _id, clientSecret: _s, ...withoutClient } = merged
+    return { mode, oauth: withoutClient }
+  }
   if (globalClient !== undefined) {
     return {
       mode,

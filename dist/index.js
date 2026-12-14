@@ -22737,6 +22737,10 @@ function oauthForAlias(options, alias, globalClient, useOptionsClient = true) {
   if (aliasHasClient) {
     return { mode, oauth: merged };
   }
+  if (mode === "broker") {
+    const { clientId: _id2, clientSecret: _s2, ...withoutClient2 } = merged;
+    return { mode, oauth: withoutClient2 };
+  }
   if (globalClient !== void 0) {
     return {
       mode,
@@ -24829,31 +24833,36 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
 function createBrokerTokenCache(options = {}) {
   const cache2 = /* @__PURE__ */ new Map();
   const now = options.now ?? Date.now;
-  return async (alias, method, signal) => {
-    const cached2 = cache2.get(alias);
-    if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
-      return cached2.token;
-    }
-    const endpoint = options.endpointFor?.(alias);
-    const scopes = options.scopesFor?.(alias);
-    const fresh = await resolveBrokerToken(
-      alias,
-      method,
-      {
-        ...endpoint === void 0 ? {} : { endpoint },
-        ...options.env === void 0 ? {} : { env: options.env },
-        ...options.fetch === void 0 ? {} : { fetch: options.fetch },
-        now,
-        ...scopes === void 0 ? {} : { scopes }
-      },
-      signal
-    );
-    if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
-      cache2.set(alias, fresh);
-    } else {
+  return {
+    async resolve(alias, method, signal) {
+      const cached2 = cache2.get(alias);
+      if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
+        return cached2.token;
+      }
+      const endpoint = options.endpointFor?.(alias);
+      const scopes = options.scopesFor?.(alias);
+      const fresh = await resolveBrokerToken(
+        alias,
+        method,
+        {
+          ...endpoint === void 0 ? {} : { endpoint },
+          ...options.env === void 0 ? {} : { env: options.env },
+          ...options.fetch === void 0 ? {} : { fetch: options.fetch },
+          now,
+          ...scopes === void 0 ? {} : { scopes }
+        },
+        signal
+      );
+      if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
+        cache2.set(alias, fresh);
+      } else {
+        cache2.delete(alias);
+      }
+      return fresh.token;
+    },
+    invalidate(alias) {
       cache2.delete(alias);
     }
-    return fresh.token;
   };
 }
 
@@ -25157,10 +25166,18 @@ function sharedTs(body, channel) {
 }
 function createSlackProvider(ctx, policyFor, broker) {
   const server = (alias) => serverName(alias);
+  const callBroker = async (alias, method, params, signal, options) => {
+    const value = await broker.resolve(alias, method, signal);
+    try {
+      return await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias));
+    } catch (error2) {
+      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") broker.invalidate?.(alias);
+      throw error2;
+    }
+  };
   const web = async (alias, method, params, signal, options) => {
     if (broker?.isBroker(alias) === true) {
-      const value = await broker.resolve(alias, method, signal);
-      return webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias));
+      return callBroker(alias, method, params, signal, options);
     }
     return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias));
   };
@@ -25172,8 +25189,7 @@ function createSlackProvider(ctx, policyFor, broker) {
     },
     async accounts(alias, signal) {
       if (broker?.isBroker(alias) === true) {
-        const value = await broker.resolve(alias, "auth.test", signal);
-        const answer = await webCallWithToken(alias, "auth.test", {}, value, signal, {}, policyFor?.(alias));
+        const answer = await callBroker(alias, "auth.test", {}, signal);
         return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(answer.body, alias, answer.scopes) }];
       }
       const found = [];
@@ -25362,7 +25378,7 @@ var src_default = Plugin.define({
       const offered = effectiveOAuth(options.oauth, options.aliasAuth[alias]?.oauth, alias).scopes;
       return policyOf(account.profile, offered);
     };
-    const brokerResolve = createBrokerTokenCache({
+    const brokerCache = createBrokerTokenCache({
       endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
       scopesFor: (alias) => {
         const policy = policyFor(alias);
@@ -25375,7 +25391,8 @@ var src_default = Plugin.define({
       options,
       provider: createSlackProvider(ctx, policyFor, {
         isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
-        resolve: brokerResolve
+        resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+        invalidate: (alias) => brokerCache.invalidate(alias)
       }),
       version: version2,
       hostVersion: ctx.app.version,

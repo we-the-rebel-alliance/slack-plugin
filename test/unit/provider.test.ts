@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createSlackProvider, identityOf } from "../../src/provider/slack.ts"
-import { createBrokerTokenCache } from "../../src/provider/broker.ts"
+import { CONNECTOR_TOKEN_AUTH_ENV, CONNECTOR_TOKEN_SYMBOL, CONNECTOR_TOKEN_URL_ENV, createBrokerTokenCache, resolveBrokerToken } from "../../src/provider/broker.ts"
 import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
 import { callTool } from "../../src/provider/mcp.ts"
 import { credential, credentials, webCall, type WebContext } from "../../src/provider/web.ts"
@@ -443,15 +443,15 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
   let nowMs = 1_000_000
   let brokerCalls = 0
   let slackAuthHeader = ""
-  const token1 = ["xoxp", "broker", "first"].join("-")
-  const token2 = ["xoxp", "broker", "second"].join("-")
+  const t1 = ["xoxp", "broker", "first"].join("-")
+  const t2 = ["xoxp", "broker", "second"].join("-")
   const stub = (async (url: string, init: RequestInit) => {
     if (url === "http://127.0.0.1:4099/connector-tokens") {
       brokerCalls += 1
-      const token = brokerCalls === 1 ? token1 : token2
+      const v = brokerCalls === 1 ? t1 : t2
       return {
         status: 200,
-        text: async () => JSON.stringify({ accessToken: token, expiresAt: Math.floor((nowMs + 120_000) / 1000) }),
+        text: async () => JSON.stringify({ accessToken: v, expiresAt: Math.floor((nowMs + 120_000) / 1000) }),
       }
     }
     slackAuthHeader = (init.headers as Record<string, string>)["authorization"] ?? ""
@@ -462,7 +462,7 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
     }
   }) as unknown as typeof globalThis.fetch
 
-  const getToken = createBrokerTokenCache({
+  const brokerCache = createBrokerTokenCache({
     endpointFor: () => "http://127.0.0.1:4099/connector-tokens",
     scopesFor: () => ["channels:read", "users:read"],
     fetch: stub,
@@ -471,12 +471,16 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
   const provider = createSlackProvider(
     { ...webContext({ connected: false }), tool: { list: async () => [] } } as never,
     () => policyOf(undefined, DEFAULT_SCOPES),
-    { isBroker: (alias) => alias === "corp", resolve: getToken },
+    {
+      isBroker: (alias) => alias === "corp",
+      resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+      invalidate: (alias) => brokerCache.invalidate(alias),
+    },
   )
 
   const id1 = await withFetch(stub, () => provider.identity("corp"))
   assert.equal(id1.teamId, "T0AACORP01")
-  assert.equal(slackAuthHeader, `Bearer ${token1}`)
+  assert.equal(slackAuthHeader, `Bearer ${t1}`)
   assert.equal(brokerCalls, 1)
 
   // Still cached 30s later (> 30s margin remaining)
@@ -489,5 +493,67 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
   nowMs += 70_000
   await withFetch(stub, () => provider.identity("corp"))
   assert.equal(brokerCalls, 2)
-  assert.equal(slackAuthHeader, `Bearer ${token2}`)
+  assert.equal(slackAuthHeader, `Bearer ${t2}`)
+
+  // An early Slack auth refusal evicts the cached broker token immediately
+  const failStub = (async (url: string) => {
+    if (url === "http://127.0.0.1:4099/connector-tokens") {
+      brokerCalls += 1
+      return {
+        status: 200,
+        text: async () => JSON.stringify({ accessToken: t1, expiresAt: Math.floor((nowMs + 120_000) / 1000) }),
+      }
+    }
+    return {
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ ok: false, error: "token_revoked" }),
+    }
+  }) as unknown as typeof globalThis.fetch
+  await assert.rejects(() => withFetch(failStub, () => provider.identity("corp")), /NEEDS_SIGN_IN:/)
+  await assert.rejects(() => withFetch(failStub, () => provider.identity("corp")), /NEEDS_SIGN_IN:/)
+  assert.equal(brokerCalls, 3, "evicted token must trigger a fresh broker fetch on the next call")
+})
+
+test("broker resolver supports env fallback, globalThis bridge, and maps 401/403/5xx cleanly", async () => {
+  const ev = ["xoxp", "env", "ok"].join("-")
+  const bv = ["xoxp", "bridge", "ok"].join("-")
+  const ba = ["broker", "auth", "hdr"].join("-")
+  let seenAuth = ""
+  const envFetch = (async (_url: string, init: RequestInit) => {
+    seenAuth = (init.headers as Record<string, string>)["authorization"] ?? ""
+    return { status: 200, text: async () => JSON.stringify({ access_token: ev, expires_in: 60 }) }
+  }) as unknown as typeof globalThis.fetch
+  const fromEnv = await resolveBrokerToken("corp", "auth.test", {
+    env: { [CONNECTOR_TOKEN_URL_ENV]: "http://127.0.0.1:4099/t", [CONNECTOR_TOKEN_AUTH_ENV]: ba },
+    fetch: envFetch,
+  })
+  assert.equal(fromEnv.token, ev)
+  assert.equal(seenAuth, `Bearer ${ba}`)
+
+  const sym = Symbol.for(CONNECTOR_TOKEN_SYMBOL)
+  const prevBridge = (globalThis as Record<symbol, unknown>)[sym]
+  ;(globalThis as Record<symbol, unknown>)[sym] = {
+    connectorToken: async () => ({ accessToken: bv }),
+  }
+  try {
+    const fromBridge = await resolveBrokerToken("corp", "auth.test", { env: {} })
+    assert.equal(fromBridge.token, bv)
+  } finally {
+    if (prevBridge === undefined) delete (globalThis as Record<symbol, unknown>)[sym]
+    else (globalThis as Record<symbol, unknown>)[sym] = prevBridge
+  }
+
+  await assert.rejects(
+    () => resolveBrokerToken("corp", "auth.test", { endpoint: "http://127.0.0.1:4099/t", env: {}, fetch: (async () => ({ status: 401, text: async () => "" })) as never }),
+    /NEEDS_SIGN_IN:/,
+  )
+  await assert.rejects(
+    () => resolveBrokerToken("corp", "auth.test", { endpoint: "http://127.0.0.1:4099/t", env: {}, fetch: (async () => ({ status: 403, text: async () => "" })) as never }),
+    /PERMISSION_DENIED:/,
+  )
+  await assert.rejects(
+    () => resolveBrokerToken("corp", "auth.test", { endpoint: "http://127.0.0.1:4099/t", env: {}, fetch: (async () => ({ status: 502, text: async () => "bad gateway" })) as never }),
+    /UNAVAILABLE:.*502/,
+  )
 })
