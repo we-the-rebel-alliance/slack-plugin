@@ -7,7 +7,7 @@ import { serverName } from "../accounts.ts"
 import { failure } from "../errors.ts"
 import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
-import { credentials, webCall, webCallWithToken, type WebCallOptions } from "./web.ts"
+import { credentials, webCall, webCallWithToken, type SlackApiMethod, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
 import type {
   ChannelOption,
@@ -127,14 +127,26 @@ function sharedTs(body: Readonly<Record<string, unknown>>, channel: string): str
   return undefined
 }
 
+/** Optional host connector-token resolver for `mode: "broker"` aliases. */
+export interface BrokerAccess {
+  isBroker(alias: string): boolean
+  resolve(alias: string, method: SlackApiMethod, signal?: AbortSignal): Promise<string>
+}
+
 /** A fresh provider over one plugin context, with each alias's scope policy for a refusal's shortfall. */
 export function createSlackProvider(
   ctx: Pick<Plugin.Context, "tool" | "mcp" | "integration">,
   policyFor?: (alias: string) => ScopePolicy | undefined,
+  broker?: BrokerAccess,
 ): SlackProvider {
   const server = (alias: string) => serverName(alias)
-  const web = (alias: string, method: Parameters<typeof webCall>[2], params: Readonly<Record<string, string>>, signal?: AbortSignal, options?: WebCallOptions) =>
-    webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
+  const web = async (alias: string, method: Parameters<typeof webCall>[2], params: Readonly<Record<string, string>>, signal?: AbortSignal, options?: WebCallOptions) => {
+    if (broker?.isBroker(alias) === true) {
+      const value = await broker.resolve(alias, method, signal)
+      return webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias))
+    }
+    return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
+  }
   return {
     asOf: () => new Date().toISOString(),
 
@@ -144,6 +156,11 @@ export function createSlackProvider(
     },
 
     async accounts(alias, signal): Promise<readonly SignedInAccount[]> {
+      if (broker?.isBroker(alias) === true) {
+        const value = await broker.resolve(alias, "auth.test", signal)
+        const answer = await webCallWithToken(alias, "auth.test", {}, value, signal, {}, policyFor?.(alias))
+        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(answer.body, alias, answer.scopes) }]
+      }
       const found: SignedInAccount[] = []
       for (const stored of await credentials(ctx, alias)) {
         const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal, {}, policyFor?.(alias))

@@ -22340,10 +22340,6 @@ function assertHost(context, manifest2) {
   );
 }
 
-// src/provider/endpoints.ts
-var MCP_SERVER_URL = "https://mcp.slack.com/mcp";
-var SLACK_API_URL = "https://slack.com/api/";
-
 // src/defaults.ts
 var DEFAULT_REDIRECT_URI = "http://localhost:8765/callback";
 var SIGN_IN_ACCESS = ["read", "write"];
@@ -22398,8 +22394,10 @@ var CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/;
 var NO_SPACES = /^\S+$/;
 var SCOPE = /^[a-z][a-z0-9:._-]{0,63}$/;
 var MAX_METADATA_URL_LENGTH = 2048;
-var TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events"];
+var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
+var TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events", "connectorTokenEndpoint"];
 var OAUTH_KEYS = ["client_id", "redirect_uri", "callback_port", "scopes", "client_secret", "auth_server_metadata_url"];
+var BROKER_KEYS = ["endpoint"];
 var EVENTS_KEYS = ["channels"];
 var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function invalid(field, message2, next) {
@@ -22413,7 +22411,7 @@ function redirectProblem(value) {
     return "must be a valid URL";
   }
   if (url2.protocol !== "http:" && url2.protocol !== "https:") return "must use http: or https:";
-  if (url2.protocol === "http:" && url2.hostname !== "localhost" && url2.hostname !== "127.0.0.1") return "must use the host localhost or 127.0.0.1 with http:";
+  if (url2.protocol === "http:" && !LOOPBACK_HOSTS.has(url2.hostname)) return "must use the host localhost, 127.0.0.1 or [::1] with http:";
   if (url2.protocol === "http:" && url2.port === "") return "must include an explicit port with http:";
   if (url2.username !== "" || url2.password !== "") return "must not include credentials";
   if (value.includes("?") || value.includes("#")) return "must not include a query or fragment";
@@ -22433,6 +22431,19 @@ function metadataUrlProblem(value) {
   if (value.includes("#")) return "must not include a fragment";
   return void 0;
 }
+function brokerUrlProblem(value) {
+  if (value.length > MAX_METADATA_URL_LENGTH) return `must be at most ${MAX_METADATA_URL_LENGTH} characters`;
+  let url2;
+  try {
+    url2 = new URL(value);
+  } catch {
+    return "must be a valid URL";
+  }
+  if (url2.protocol !== "http:" && url2.protocol !== "https:") return "must use http: or https:";
+  if (url2.username !== "" || url2.password !== "") return "must not include credentials";
+  if (value.includes("#")) return "must not include a fragment";
+  return void 0;
+}
 var isPort = (value) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535;
 function scopeListProblem(value) {
   if (!Array.isArray(value) || value.length === 0) return "must be a non-empty list of scope names";
@@ -22440,40 +22451,160 @@ function scopeListProblem(value) {
   if (new Set(value).size !== value.length) return "must not list a scope twice";
   return void 0;
 }
+function parseOAuthBlock(raw, prefix, checkConsistency) {
+  if (!isRecord(raw)) throw invalid(prefix, "is not an object", `Set ${prefix} to an object such as { "client_id": "\u2026" }.`);
+  const unknown2 = Object.keys(raw).find((key) => !OAUTH_KEYS.includes(key));
+  if (unknown2 !== void 0) throw invalid(`${prefix}.${unknown2}`, "is not an oauth option", `Remove it. Supported oauth options are ${OAUTH_KEYS.join(", ")}.`);
+  const clientId = raw["client_id"];
+  if (clientId !== void 0 && (typeof clientId !== "string" || !NO_SPACES.test(clientId))) {
+    throw invalid(`${prefix}.client_id`, "must be a non-empty string without spaces", "Copy the client ID from the Basic Information page of the Slack app.");
+  }
+  const redirectUri = raw["redirect_uri"];
+  if (redirectUri !== void 0) {
+    const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri) : "must be a string";
+    if (typeof redirectUri !== "string" || redirectError !== void 0) {
+      throw invalid(`${prefix}.redirect_uri`, redirectError ?? "must be a string", `Use a URL registered on the Slack app, such as ${DEFAULT_REDIRECT_URI}.`);
+    }
+  }
+  const callbackPort = raw["callback_port"];
+  if (callbackPort !== void 0 && !isPort(callbackPort)) {
+    throw invalid(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.");
+  }
+  if (checkConsistency && redirectUri !== void 0) {
+    checkRedirectPair(redirectUri, callbackPort, prefix);
+  }
+  const scopes = raw["scopes"];
+  if (scopes !== void 0) {
+    const problem = scopeListProblem(scopes);
+    if (problem !== void 0) throw invalid(`${prefix}.scopes`, problem, `List Slack user scopes, for example ${JSON.stringify(DEFAULT_SCOPES)}.`);
+  }
+  const clientSecret = raw["client_secret"];
+  if (clientSecret !== void 0 && (typeof clientSecret !== "string" || clientSecret === "")) {
+    throw invalid(`${prefix}.client_secret`, "must be a non-empty string", "Set it to {env:SLACK_CLIENT_SECRET} and export that variable, or remove it to use PKCE.");
+  }
+  const metadataUrl = raw["auth_server_metadata_url"];
+  const metadataProblem = metadataUrl === void 0 ? void 0 : typeof metadataUrl === "string" ? metadataUrlProblem(metadataUrl) : "must be a string";
+  if (metadataProblem !== void 0) {
+    throw invalid(`${prefix}.auth_server_metadata_url`, metadataProblem, "Set it to the https: address of your host's own OAuth metadata document, or remove it to use Slack's.");
+  }
+  const cs = clientSecret;
+  return {
+    ...clientId === void 0 ? {} : { clientId },
+    ...cs === void 0 ? {} : { clientSecret: cs },
+    ...redirectUri === void 0 ? {} : { redirectUri },
+    ...callbackPort === void 0 ? {} : { callbackPort },
+    ...scopes === void 0 ? {} : { scopes: [...scopes] },
+    ...metadataUrl === void 0 ? {} : { authServerMetadataUrl: metadataUrl }
+  };
+}
+function checkRedirectPair(redirectUri, callbackPort, prefix) {
+  const hosted = new URL(redirectUri).protocol === "https:";
+  if (callbackPort !== void 0 && !hosted) {
+    throw invalid(`${prefix}.callback_port`, "applies only to an https: redirect_uri", "Remove it: with a loopback redirect, OpenCode listens on that URL's port.");
+  }
+  if (callbackPort === void 0 && hosted) {
+    throw invalid(`${prefix}.callback_port`, "must be set with an https: redirect_uri", "Set it to the local port your proxy forwards the redirect to.");
+  }
+}
+function effectiveOAuth(globalOAuth, aliasOAuth, alias) {
+  if (aliasOAuth === void 0) return globalOAuth;
+  const redirectUri = aliasOAuth.redirectUri ?? globalOAuth.redirectUri;
+  let callbackPort;
+  if (aliasOAuth.callbackPort !== void 0) {
+    callbackPort = aliasOAuth.callbackPort;
+  } else if (aliasOAuth.redirectUri !== void 0 && new URL(aliasOAuth.redirectUri).protocol === "http:") {
+    callbackPort = void 0;
+  } else {
+    callbackPort = globalOAuth.callbackPort;
+  }
+  checkRedirectPair(redirectUri, callbackPort, `accounts.${alias}.oauth`);
+  const clientId = aliasOAuth.clientId ?? globalOAuth.clientId;
+  const clientSecret = aliasOAuth.clientSecret ?? (aliasOAuth.clientId !== void 0 ? void 0 : globalOAuth.clientSecret);
+  const authServerMetadataUrl = aliasOAuth.authServerMetadataUrl ?? globalOAuth.authServerMetadataUrl;
+  return {
+    ...clientId === void 0 ? {} : { clientId },
+    ...clientSecret === void 0 ? {} : { clientSecret },
+    redirectUri,
+    ...callbackPort === void 0 ? {} : { callbackPort },
+    scopes: aliasOAuth.scopes ?? globalOAuth.scopes,
+    ...authServerMetadataUrl === void 0 ? {} : { authServerMetadataUrl }
+  };
+}
+function parseAliasAuth(profile, alias, globalOAuth) {
+  if (!isRecord(profile)) return { mode: "oauth" };
+  const modeRaw = profile["mode"];
+  let mode = "oauth";
+  if (modeRaw !== void 0) {
+    if (modeRaw !== "oauth" && modeRaw !== "broker") {
+      throw invalid(`accounts.${alias}.mode`, 'must be "oauth" or "broker"', 'Set mode to "oauth" or "broker".');
+    }
+    mode = modeRaw;
+  }
+  let oauth;
+  if (profile["oauth"] !== void 0) {
+    oauth = parseOAuthBlock(profile["oauth"], `accounts.${alias}.oauth`, false);
+    effectiveOAuth(globalOAuth, oauth, alias);
+  }
+  let brokerEndpoint;
+  if (profile["broker"] !== void 0) {
+    if (mode !== "broker") {
+      throw invalid(`accounts.${alias}.broker`, 'applies only when mode is "broker"', 'Set mode to "broker" or remove broker.');
+    }
+    const rawBroker = profile["broker"];
+    if (!isRecord(rawBroker)) {
+      throw invalid(`accounts.${alias}.broker`, "is not an object", `Set accounts.${alias}.broker to { "endpoint": "https://..." }.`);
+    }
+    const unknown2 = Object.keys(rawBroker).find((key) => !BROKER_KEYS.includes(key));
+    if (unknown2 !== void 0) {
+      throw invalid(`accounts.${alias}.broker.${unknown2}`, "is not a broker option", `Remove it. Supported keys are ${BROKER_KEYS.join(", ")}.`);
+    }
+    const endpoint = rawBroker["endpoint"];
+    if (endpoint !== void 0) {
+      const problem = typeof endpoint === "string" ? brokerUrlProblem(endpoint) : "must be a string";
+      if (typeof endpoint !== "string" || problem !== void 0) {
+        throw invalid(`accounts.${alias}.broker.endpoint`, problem ?? "must be a string", "Set endpoint to a valid http: or https: broker URL.");
+      }
+      brokerEndpoint = endpoint.trim();
+    }
+  }
+  return {
+    mode,
+    ...oauth === void 0 ? {} : { oauth },
+    ...brokerEndpoint === void 0 ? {} : { brokerEndpoint }
+  };
+}
 function readOptions(raw) {
   const options = raw ?? {};
   if (!isRecord(options)) throw invalid("", "is not an object", "Set the plugin's options to an object, or remove them.");
   const unknown2 = Object.keys(options).find((key) => !TOP_KEYS.includes(key));
   if (unknown2 !== void 0) throw invalid(unknown2, "is not an option this plugin declares", `Remove it. The plugin's options are ${TOP_KEYS.join(", ")}.`);
-  const oauth = options["oauth"] ?? {};
-  if (!isRecord(oauth)) throw invalid("oauth", "is not an object", 'Set oauth to an object such as { "client_id": "\u2026" }.');
-  const unknownOAuth = Object.keys(oauth).find((key) => !OAUTH_KEYS.includes(key));
-  if (unknownOAuth !== void 0) throw invalid(`oauth.${unknownOAuth}`, "is not an oauth option", `Remove it. Supported oauth options are ${OAUTH_KEYS.join(", ")}.`);
-  const clientId = oauth["client_id"];
-  if (clientId !== void 0 && (typeof clientId !== "string" || !NO_SPACES.test(clientId))) {
-    throw invalid("oauth.client_id", "must be a non-empty string without spaces", "Copy the client ID from the Basic Information page of the Slack app.");
+  const oauthRaw = parseOAuthBlock(options["oauth"] ?? {}, "oauth", false);
+  const redirectUri = oauthRaw.redirectUri ?? DEFAULT_REDIRECT_URI;
+  checkRedirectPair(redirectUri, oauthRaw.callbackPort, "oauth");
+  const globalOAuth = {
+    ...oauthRaw.clientId === void 0 ? {} : { clientId: oauthRaw.clientId },
+    ...oauthRaw.clientSecret === void 0 ? {} : { clientSecret: oauthRaw.clientSecret },
+    redirectUri,
+    ...oauthRaw.callbackPort === void 0 ? {} : { callbackPort: oauthRaw.callbackPort },
+    scopes: oauthRaw.scopes ?? DEFAULT_SCOPES,
+    ...oauthRaw.authServerMetadataUrl === void 0 ? {} : { authServerMetadataUrl: oauthRaw.authServerMetadataUrl }
+  };
+  let connectorTokenEndpoint;
+  if (options["connectorTokenEndpoint"] !== void 0) {
+    const rawEndpoint = options["connectorTokenEndpoint"];
+    const problem = typeof rawEndpoint === "string" ? brokerUrlProblem(rawEndpoint) : "must be a string";
+    if (typeof rawEndpoint !== "string" || problem !== void 0) {
+      throw invalid("connectorTokenEndpoint", problem ?? "must be a string", "Set connectorTokenEndpoint to a valid http: or https: host broker URL.");
+    }
+    connectorTokenEndpoint = rawEndpoint.trim();
   }
-  const redirectUri = oauth["redirect_uri"] ?? DEFAULT_REDIRECT_URI;
-  const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri) : "must be a string";
-  if (typeof redirectUri !== "string" || redirectError !== void 0) {
-    throw invalid("oauth.redirect_uri", redirectError ?? "must be a string", `Use a URL registered on the Slack app, such as ${DEFAULT_REDIRECT_URI}.`);
-  }
-  const hosted = new URL(redirectUri).protocol === "https:";
-  const callbackPort = oauth["callback_port"];
-  if (callbackPort !== void 0 && !isPort(callbackPort)) throw invalid("oauth.callback_port", "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.");
-  if (callbackPort !== void 0 && !hosted) throw invalid("oauth.callback_port", "applies only to an https: oauth.redirect_uri", "Remove it: with a loopback redirect, OpenCode listens on that URL's port.");
-  if (callbackPort === void 0 && hosted) throw invalid("oauth.callback_port", "must be set with an https: oauth.redirect_uri", "Set it to the local port your proxy forwards the redirect to.");
-  const scopes = oauth["scopes"] ?? DEFAULT_SCOPES;
-  const scopesProblem = scopeListProblem(scopes);
-  if (scopesProblem !== void 0) throw invalid("oauth.scopes", scopesProblem, `List Slack user scopes, for example ${JSON.stringify(DEFAULT_SCOPES)}.`);
-  const clientSecret = oauth["client_secret"];
-  if (clientSecret !== void 0 && (typeof clientSecret !== "string" || clientSecret === "")) {
-    throw invalid("oauth.client_secret", "must be a non-empty string", "Set it to {env:SLACK_CLIENT_SECRET} and export that variable, or remove it to use PKCE.");
-  }
-  const metadataUrl = oauth["auth_server_metadata_url"];
-  const metadataProblem = metadataUrl === void 0 ? void 0 : typeof metadataUrl === "string" ? metadataUrlProblem(metadataUrl) : "must be a string";
-  if (metadataProblem !== void 0) {
-    throw invalid("oauth.auth_server_metadata_url", metadataProblem, "Set it to the https: address of your host's own OAuth metadata document, or remove it to use Slack's.");
+  const aliasAuth = {};
+  const rawAccounts = options["accounts"];
+  if (rawAccounts !== void 0) {
+    if (!isRecord(rawAccounts)) throw invalid("accounts", "is not an object", "Set accounts to a map of alias to profile.");
+    for (const [alias, profile] of Object.entries(rawAccounts)) {
+      aliasAuth[alias] = parseAliasAuth(profile, alias, globalOAuth);
+    }
   }
   const events2 = options["events"] ?? {};
   if (!isRecord(events2)) throw invalid("events", "is not an object", 'Set events to an object such as { "channels": ["C\u2026"] }.');
@@ -22486,17 +22617,16 @@ function readOptions(raw) {
   if (new Set(channels).size !== channels.length) throw invalid("events.channels", "lists an id twice", "Remove the duplicate id.");
   if (channels.length > MAX_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_CHANNELS} ids`, `Keep the ${MAX_CHANNELS} channels and direct messages that matter most.`);
   return {
-    oauth: {
-      ...clientId === void 0 ? {} : { clientId },
-      redirectUri,
-      ...callbackPort === void 0 ? {} : { callbackPort },
-      scopes: [...scopes],
-      ...clientSecret === void 0 ? {} : { clientSecret },
-      ...metadataUrl === void 0 ? {} : { authServerMetadataUrl: metadataUrl }
-    },
-    channels: [...channels]
+    oauth: globalOAuth,
+    channels: [...channels],
+    ...connectorTokenEndpoint === void 0 ? {} : { connectorTokenEndpoint },
+    aliasAuth
   };
 }
+
+// src/provider/endpoints.ts
+var MCP_SERVER_URL = "https://mcp.slack.com/mcp";
+var SLACK_API_URL = "https://slack.com/api/";
 
 // src/scopes.ts
 var SCOPE_NEEDS = {
@@ -22599,32 +22729,85 @@ async function resolveClient(integration, options) {
   const secret = typeof metadata["client_secret"] === "string" ? metadata["client_secret"].trim() : "";
   return { client: { id, ...secret === "" ? {} : { secret } } };
 }
-function serverConfig(options, profile) {
+function oauthForAlias(options, alias, globalClient, useOptionsClient = true) {
+  const aliasAuth = options.aliasAuth[alias];
+  const mode = aliasAuth?.mode ?? "oauth";
+  const merged = effectiveOAuth(options.oauth, aliasAuth?.oauth, alias);
+  const aliasHasClient = aliasAuth?.oauth?.clientId !== void 0;
+  if (aliasHasClient) {
+    return { mode, oauth: merged };
+  }
+  if (globalClient !== void 0) {
+    return {
+      mode,
+      oauth: {
+        ...merged,
+        clientId: globalClient.id,
+        ...globalClient.secret === void 0 ? {} : { clientSecret: globalClient.secret }
+      }
+    };
+  }
+  if (useOptionsClient && merged.clientId !== void 0) {
+    return { mode, oauth: merged };
+  }
+  const { clientId: _id, clientSecret: _s, ...withoutClient } = merged;
+  return { mode, oauth: withoutClient };
+}
+function serverConfig(options, profile, alias = "default") {
+  const { mode, oauth: effective } = oauthForAlias(options, alias);
+  if (mode === "broker" && effective.authServerMetadataUrl === void 0 && effective.clientId === void 0) {
+    return { type: "remote", url: MCP_SERVER_URL, oauth: false };
+  }
   const oauth = {
-    ...options.oauth.clientId === void 0 ? {} : { client_id: options.oauth.clientId },
-    ...options.oauth.clientSecret === void 0 ? {} : { client_secret: options.oauth.clientSecret },
-    redirect_uri: options.oauth.redirectUri,
-    ...options.oauth.callbackPort === void 0 ? {} : { callback_port: options.oauth.callbackPort },
-    scope: requestedScopes(policyOf(profile, options.oauth.scopes)).join(" "),
-    ...options.oauth.authServerMetadataUrl === void 0 ? {} : { auth_server_metadata_url: options.oauth.authServerMetadataUrl }
+    ...effective.clientId === void 0 ? {} : { client_id: effective.clientId },
+    ...effective.clientSecret === void 0 ? {} : { client_secret: effective.clientSecret },
+    redirect_uri: effective.redirectUri,
+    ...effective.callbackPort === void 0 ? {} : { callback_port: effective.callbackPort },
+    scope: requestedScopes(policyOf(profile, effective.scopes)).join(" "),
+    ...effective.authServerMetadataUrl === void 0 ? {} : { auth_server_metadata_url: effective.authServerMetadataUrl }
   };
   return { type: "remote", url: MCP_SERVER_URL, oauth };
 }
 async function registerSlackAccounts(ctx, manifest2, options, client) {
-  if (client.client === void 0) {
-    return { mechanism: "mcp", accounts: [], problems: [client.problem ?? "no Slack app client ID is set"] };
+  const profilesMap = accountProfiles(ctx);
+  const plan = accountsOf(manifest2, { accounts: profilesMap });
+  if (!plan.ok) {
+    return { mechanism: "mcp", accounts: [], problems: plan.problems };
   }
-  const { id, secret } = client.client;
-  const settings = {
-    ...options,
-    oauth: { ...options.oauth, clientId: id, ...secret === void 0 ? {} : { clientSecret: secret } }
-  };
+  const problems = [];
+  const resolvedConfigs = /* @__PURE__ */ new Map();
+  const registerable = {};
+  for (const account of plan.value.accounts) {
+    const { mode, oauth: effective } = oauthForAlias(options, account.alias, client.client, false);
+    if (mode === "oauth" && effective.clientId === void 0) {
+      const problem = client.problem ?? `no Slack app client ID is set for account "${account.alias}"`;
+      if (!problems.includes(problem)) problems.push(problem);
+      continue;
+    }
+    const perAliasOptions = {
+      ...options,
+      oauth: effective,
+      aliasAuth: {
+        ...options.aliasAuth,
+        [account.alias]: { ...options.aliasAuth[account.alias] ?? { mode }, mode, oauth: effective }
+      }
+    };
+    resolvedConfigs.set(account.alias, serverConfig(perAliasOptions, account.profile, account.alias));
+    registerable[account.alias] = account.profile ?? {};
+  }
+  if (resolvedConfigs.size === 0) {
+    return { mechanism: "mcp", accounts: [], problems };
+  }
   const registration = await registerAccounts(ctx, {
     manifest: manifest2,
-    options: { accounts: accountProfiles(ctx) },
-    server: (account) => serverConfig(settings, account.profile)
+    options: Object.keys(profilesMap).length === 0 ? {} : { accounts: registerable },
+    server: (account) => resolvedConfigs.get(account.alias) ?? serverConfig(options, account.profile, account.alias)
   });
-  return registration;
+  return {
+    mechanism: registration.mechanism,
+    accounts: registration.accounts,
+    problems: [...problems, ...registration.problems]
+  };
 }
 function accountProfiles(ctx) {
   const raw = ctx.options?.["accounts"];
@@ -24075,7 +24258,8 @@ async function statusOf(context, unguardedAgents2, options = {}) {
   for (const profile of context.profiles) {
     try {
       const identity = await context.provider.identity(profile.alias, options.signal);
-      const shortfalls = identity.scopes === void 0 ? [] : shortfallsFor(policyOf(profile.profile, context.options.oauth.scopes), identity.scopes);
+      const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes;
+      const shortfalls = identity.scopes === void 0 ? [] : shortfallsFor(policyOf(profile.profile, offered), identity.scopes);
       signals[profile.alias] = {
         state: "ready",
         owner: ownerOf(identity),
@@ -24517,6 +24701,162 @@ var manifest = pkg.capabilities;
 var packageName = pkg.name;
 var version2 = pkg.version;
 
+// src/provider/broker.ts
+var CONNECTOR_TOKEN_SYMBOL = "opencode.plugin.connectorToken";
+var CONNECTOR_TOKEN_URL_ENV = "OPENCODE_CONNECTOR_TOKEN_URL";
+var CONNECTOR_TOKEN_AUTH_ENV = "OPENCODE_CONNECTOR_TOKEN_AUTH";
+var TIMEOUT_MS = 1e4;
+var REFRESH_MARGIN_MS = 3e4;
+var MAX_DETAIL = 160;
+var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function safeDetail2(raw) {
+  const text5 = typeof raw === "string" ? raw : raw instanceof Error ? raw.message : "";
+  const line = text5.replace(/[\u0000-\u001f\u007f]+/gu, " ").replace(/\s+/gu, " ").trim();
+  if (line === "") return "";
+  const secrets = secretKinds(line);
+  if (secrets.length > 0) return `(redacted ${secrets.join(", ")})`;
+  return line.length <= MAX_DETAIL ? line : `${line.slice(0, MAX_DETAIL - 1)}\u2026`;
+}
+function parseTokenPayload2(payload, nowMs) {
+  if (typeof payload === "string") {
+    const token2 = payload.trim();
+    return token2 === "" ? void 0 : { token: token2 };
+  }
+  if (!isRecord8(payload)) return void 0;
+  const raw = typeof payload["accessToken"] === "string" ? payload["accessToken"] : typeof payload["access_token"] === "string" ? payload["access_token"] : typeof payload["token"] === "string" ? payload["token"] : void 0;
+  const token = raw?.trim();
+  if (token === void 0 || token === "") return void 0;
+  let expiresAtMs;
+  if (typeof payload["expiresAt"] === "number" && Number.isFinite(payload["expiresAt"])) {
+    expiresAtMs = payload["expiresAt"] > 1e12 ? payload["expiresAt"] : payload["expiresAt"] * 1e3;
+  } else if (typeof payload["expires_at"] === "number" && Number.isFinite(payload["expires_at"])) {
+    expiresAtMs = payload["expires_at"] > 1e12 ? payload["expires_at"] : payload["expires_at"] * 1e3;
+  } else if (typeof payload["expires_in"] === "number" && Number.isFinite(payload["expires_in"])) {
+    expiresAtMs = nowMs + Math.max(0, Math.floor(payload["expires_in"])) * 1e3;
+  }
+  return expiresAtMs === void 0 ? { token } : { token, expiresAtMs };
+}
+function readBridge() {
+  try {
+    const found = globalThis[Symbol.for(CONNECTOR_TOKEN_SYMBOL)];
+    if (!isRecord8(found)) return void 0;
+    if (typeof found["connectorToken"] !== "function" && typeof found["token"] !== "function") return void 0;
+    return found;
+  } catch {
+    return void 0;
+  }
+}
+async function resolveBrokerToken(alias, method, options = {}, signal) {
+  const env = options.env ?? process.env;
+  const now = options.now ?? Date.now;
+  const server = accountName("slack", alias);
+  const endpoint = options.endpoint ?? env[CONNECTOR_TOKEN_URL_ENV]?.trim();
+  if (endpoint !== void 0 && endpoint !== "") {
+    let url2;
+    try {
+      url2 = new URL(endpoint);
+    } catch {
+      throw failure3("UNAVAILABLE", `The host connector-token endpoint for "${alias}" is not a valid URL`, "Configure a valid http:// or https:// connector-token URL.");
+    }
+    if (url2.protocol !== "http:" && url2.protocol !== "https:") {
+      throw failure3("UNAVAILABLE", `The host connector-token endpoint uses unsupported scheme ${url2.protocol}`, "Use http:// or https:// for the connector-token endpoint.");
+    }
+    const fetchImpl = options.fetch ?? globalThis.fetch;
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
+    const brokerAuth = env[CONNECTOR_TOKEN_AUTH_ENV]?.trim();
+    const headers = {
+      "content-type": "application/json",
+      accept: "application/json",
+      ...brokerAuth ? { authorization: `Bearer ${brokerAuth}` } : {}
+    };
+    let response;
+    try {
+      response = await fetchImpl(url2.toString(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          connector: "slack",
+          account: alias,
+          ...options.scopes === void 0 ? {} : { scopes: options.scopes }
+        }),
+        redirect: "error",
+        signal: stop
+      });
+    } catch {
+      throw failure3("UNAVAILABLE", `The host connector-token broker could not be reached for "${alias}"`, "Check that the host connector-token service is running, then try again.");
+    }
+    const text5 = await response.text().catch(() => "");
+    let body;
+    if (text5.trim() !== "") {
+      try {
+        body = JSON.parse(text5);
+      } catch {
+        body = text5;
+      }
+    }
+    if (response.status === 401) throw needsSignIn(alias, server, method);
+    if (response.status === 403) {
+      throw failure3("PERMISSION_DENIED", `The host denied a Slack connector token for "${alias}"`, "Ask your workspace or host administrator to grant Slack access.");
+    }
+    if (response.status < 200 || response.status >= 300) {
+      const detail2 = safeDetail2(isRecord8(body) ? body["message"] ?? body["error"] : body);
+      throw failure3(
+        "UNAVAILABLE",
+        detail2 === "" ? `The host connector-token broker answered ${response.status}` : `The host connector-token broker answered ${response.status}: ${detail2}`,
+        "Check the host connector-token service and try again."
+      );
+    }
+    const parsed3 = parseTokenPayload2(body, now());
+    if (parsed3 === void 0) {
+      throw failure3("UNAVAILABLE", `The host connector-token broker returned no access token for "${alias}"`, "Check the host connector-token response and try again.");
+    }
+    return parsed3;
+  }
+  const bridge = readBridge();
+  if (bridge !== void 0) {
+    try {
+      const raw = typeof bridge.connectorToken === "function" ? await bridge.connectorToken("slack", { account: alias, scopes: options.scopes }) : await bridge.token("slack", { account: alias, scopes: options.scopes });
+      const parsed3 = parseTokenPayload2(raw, now());
+      if (parsed3 !== void 0) return parsed3;
+    } catch {
+      throw needsSignIn(alias, server, method);
+    }
+    throw needsSignIn(alias, server, method);
+  }
+  throw needsSignIn(alias, server, method);
+}
+function createBrokerTokenCache(options = {}) {
+  const cache2 = /* @__PURE__ */ new Map();
+  const now = options.now ?? Date.now;
+  return async (alias, method, signal) => {
+    const cached2 = cache2.get(alias);
+    if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
+      return cached2.token;
+    }
+    const endpoint = options.endpointFor?.(alias);
+    const scopes = options.scopesFor?.(alias);
+    const fresh = await resolveBrokerToken(
+      alias,
+      method,
+      {
+        ...endpoint === void 0 ? {} : { endpoint },
+        ...options.env === void 0 ? {} : { env: options.env },
+        ...options.fetch === void 0 ? {} : { fetch: options.fetch },
+        now,
+        ...scopes === void 0 ? {} : { scopes }
+      },
+      signal
+    );
+    if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
+      cache2.set(alias, fresh);
+    } else {
+      cache2.delete(alias);
+    }
+    return fresh.token;
+  };
+}
+
 // src/provider/mcp.ts
 var HOST_DENIALS = /* @__PURE__ */ new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]);
 function tagOf(error2) {
@@ -24581,7 +24921,7 @@ function parsed2(content) {
 
 // src/provider/web.ts
 var OAUTH_SCOPES = "x-oauth-scopes";
-var TIMEOUT_MS = 1e4;
+var TIMEOUT_MS2 = 1e4;
 var SLACK_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 var NEEDED = /^[a-z][a-z0-9:._-]{0,63}(?:,[a-z][a-z0-9:._-]{0,63}){0,9}$/;
 var SCOPE2 = /^[a-z][a-z0-9:._-]{0,63}$/;
@@ -24622,7 +24962,7 @@ function inputNext(method, error2) {
   if (method !== "conversations.invite") return "Check the ids and the timestamp, then try again.";
   return error2 === "already_in_channel" ? "Remove the people already in the channel from users, then invite the rest." : "Check the channel and user ids, then try again.";
 }
-var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function grantedScopes(header) {
   const scopes = (header ?? "").split(/[,\s]+/).map((scope2) => scope2.trim()).filter((scope2) => scope2 !== "" && SCOPE2.test(scope2));
   return scopes.length === 0 ? void 0 : scopes;
@@ -24630,7 +24970,7 @@ function grantedScopes(header) {
 function scrub(value) {
   if (typeof value === "string") return secretKinds(value).length > 0 ? void 0 : value;
   if (Array.isArray(value)) return value.map(scrub).filter((item2) => item2 !== void 0);
-  if (isRecord8(value)) {
+  if (isRecord9(value)) {
     return Object.fromEntries(
       Object.entries(value).flatMap(([key, item2]) => {
         const kept = scrub(item2);
@@ -24650,30 +24990,30 @@ async function integrationIDOf(ctx, alias) {
   return name;
 }
 function resolved(value) {
-  if (!isRecord8(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return void 0;
-  return { token: value["access"], ...isRecord8(value["metadata"]) ? { metadata: value["metadata"] } : {} };
+  if (!isRecord9(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return void 0;
+  return { token: value["access"], ...isRecord9(value["metadata"]) ? { metadata: value["metadata"] } : {} };
 }
 async function credential(ctx, alias) {
   const integrationID = await integrationIDOf(ctx, alias);
   const connection = await ctx.integration.connection.active(integrationID).catch(() => void 0);
-  if (!isRecord8(connection) || connection["type"] === "env") return void 0;
+  if (!isRecord9(connection) || connection["type"] === "env") return void 0;
   return resolved(await ctx.integration.connection.resolve(connection).catch(() => void 0));
 }
 async function credentials(ctx, alias) {
   const integrationID = await integrationIDOf(ctx, alias);
   const active = await ctx.integration.connection.active(integrationID).catch(() => void 0);
-  const activeID = isRecord8(active) && typeof active["id"] === "string" ? active["id"] : void 0;
+  const activeID = isRecord9(active) && typeof active["id"] === "string" ? active["id"] : void 0;
   const listed = ctx.integration.get === void 0 ? void 0 : await ctx.integration.get({ integrationID }).catch(() => void 0);
-  const connections = isRecord8(listed) && isRecord8(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : [];
+  const connections = isRecord9(listed) && isRecord9(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : [];
   const found = [];
   for (const connection of connections) {
-    if (!isRecord8(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue;
+    if (!isRecord9(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue;
     const value2 = resolved(await ctx.integration.connection.resolve(connection).catch(() => void 0));
     if (value2 === void 0) continue;
     found.push({ id: connection["id"], active: connection["id"] === activeID, ...value2 });
   }
   if (found.length > 0) return found;
-  if (!isRecord8(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") return [];
+  if (!isRecord9(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") return [];
   const value = resolved(await ctx.integration.connection.resolve(active).catch(() => void 0));
   return value === void 0 ? [] : [{ id: active["id"], active: true, ...value }];
 }
@@ -24684,7 +25024,7 @@ async function webCall(ctx, alias, method, params, signal, options = {}, policy 
 }
 async function webCallWithToken(alias, method, params, token, signal, options = {}, policy = DEFAULT_POLICY) {
   const server = accountName("slack", alias);
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(TIMEOUT_MS2);
   const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
   let status;
   let body;
@@ -24715,7 +25055,7 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
     const wait = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : void 0;
     throw rateLimited(method, wait);
   }
-  if (!isRecord8(body) || typeof body["ok"] !== "boolean") throw failure3("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
+  if (!isRecord9(body) || typeof body["ok"] !== "boolean") throw failure3("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
   const error2 = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error";
   if (body["ok"] === true || options.accept?.includes(error2) === true) {
     const scopes = grantedScopes(scopesHeader);
@@ -24742,7 +25082,7 @@ var CHANNEL_TYPES = "public_channel,private_channel,mpim,im";
 var LIST_PAGES = 5;
 var MAX_OPTIONS = 64;
 var REPLIES_LIMIT = 10;
-var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord10 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 function identityOf(body, alias, scopes) {
   const teamId = body["team_id"];
@@ -24767,14 +25107,14 @@ function identityOf(body, alias, scopes) {
 }
 var nameOf = (value) => typeof value === "string" && NAME.test(value.trim()) ? value.trim() : void 0;
 function userOf(body, id) {
-  const user = isRecord9(body["user"]) ? body["user"] : {};
+  const user = isRecord10(body["user"]) ? body["user"] : {};
   if (user["id"] !== id) throw failure3("UNAVAILABLE", `Slack's users.info did not answer for the user ${id}`, "Try again; if it keeps failing, read the plugin's status.");
-  const profile = isRecord9(user["profile"]) ? user["profile"] : {};
+  const profile = isRecord10(user["profile"]) ? user["profile"] : {};
   const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(user["real_name"]) ?? nameOf(user["name"]);
   return { id, deleted: user["deleted"] === true, ...name === void 0 ? {} : { name } };
 }
 function conversationOf(body, id) {
-  const channel = isRecord9(body["channel"]) ? body["channel"] : {};
+  const channel = isRecord10(body["channel"]) ? body["channel"] : {};
   if (channel["id"] !== id) throw failure3("UNAVAILABLE", `Slack's conversations.info did not answer for the conversation ${id}`, "Try again; if it keeps failing, read the plugin's status.");
   const kind = channel["is_im"] === true ? "im" : channel["is_mpim"] === true ? "mpim" : channel["is_private"] === true || channel["is_group"] === true ? "private" : "public";
   const name = nameOf(channel["name"]);
@@ -24791,7 +25131,7 @@ function conversationOf(body, id) {
 }
 function messageOf(body, ts) {
   const messages = Array.isArray(body["messages"]) ? body["messages"] : [];
-  const found = messages.find((item2) => isRecord9(item2) && item2["ts"] === ts);
+  const found = messages.find((item2) => isRecord10(item2) && item2["ts"] === ts);
   if (found === void 0) return void 0;
   const user = found["user"];
   const threadTs = found["thread_ts"];
@@ -24805,19 +25145,25 @@ function messageOf(body, ts) {
 function sharedTs(body, channel) {
   const files = Array.isArray(body["files"]) ? body["files"] : [];
   for (const file2 of files) {
-    const shares = isRecord9(file2) && isRecord9(file2["shares"]) ? file2["shares"] : {};
+    const shares = isRecord10(file2) && isRecord10(file2["shares"]) ? file2["shares"] : {};
     for (const kind of ["public", "private"]) {
-      const byChannel = isRecord9(shares[kind]) ? shares[kind] : {};
+      const byChannel = isRecord10(shares[kind]) ? shares[kind] : {};
       const list2 = Array.isArray(byChannel[channel]) ? byChannel[channel] : [];
-      const ts = isRecord9(list2[0]) ? list2[0]["ts"] : void 0;
+      const ts = isRecord10(list2[0]) ? list2[0]["ts"] : void 0;
       if (typeof ts === "string" && isTs(ts)) return ts;
     }
   }
   return void 0;
 }
-function createSlackProvider(ctx, policyFor) {
+function createSlackProvider(ctx, policyFor, broker) {
   const server = (alias) => serverName(alias);
-  const web = (alias, method, params, signal, options) => webCall(ctx, alias, method, params, signal, options, policyFor?.(alias));
+  const web = async (alias, method, params, signal, options) => {
+    if (broker?.isBroker(alias) === true) {
+      const value = await broker.resolve(alias, method, signal);
+      return webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias));
+    }
+    return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias));
+  };
   return {
     asOf: () => (/* @__PURE__ */ new Date()).toISOString(),
     async identity(alias, signal) {
@@ -24825,6 +25171,11 @@ function createSlackProvider(ctx, policyFor) {
       return identityOf(answer.body, alias, answer.scopes);
     },
     async accounts(alias, signal) {
+      if (broker?.isBroker(alias) === true) {
+        const value = await broker.resolve(alias, "auth.test", signal);
+        const answer = await webCallWithToken(alias, "auth.test", {}, value, signal, {}, policyFor?.(alias));
+        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(answer.body, alias, answer.scopes) }];
+      }
       const found = [];
       for (const stored of await credentials(ctx, alias)) {
         const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal, {}, policyFor?.(alias));
@@ -24855,9 +25206,9 @@ function createSlackProvider(ctx, policyFor) {
     },
     async search(alias, input, signal) {
       const { body } = await web(alias, "assistant.search.context", input, signal);
-      const results = isRecord9(body["results"]) ? body["results"] : {};
+      const results = isRecord10(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
-      const metadata = isRecord9(body["response_metadata"]) ? body["response_metadata"] : {};
+      const metadata = isRecord10(body["response_metadata"]) ? body["response_metadata"] : {};
       const next = text4(metadata["next_cursor"]);
       const pageLimitReached = body["page_limit_reached"] === true;
       return {
@@ -24891,7 +25242,7 @@ function createSlackProvider(ctx, policyFor) {
     },
     async openDirect(alias, user, signal) {
       const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal);
-      const channel = isRecord9(body["channel"]) ? body["channel"] : {};
+      const channel = isRecord10(body["channel"]) ? body["channel"] : {};
       const id = channel["id"];
       if (typeof id !== "string" || !CONVERSATION_ID.test(id)) {
         throw failure3("UNAVAILABLE", `Slack's conversations.open answered no conversation for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
@@ -25007,13 +25358,25 @@ var src_default = Plugin.define({
     }
     const policyFor = (alias) => {
       const account = plan.value.accounts.find((entry) => entry.alias === alias);
-      return account === void 0 ? void 0 : policyOf(account.profile, options.oauth.scopes);
+      if (account === void 0) return void 0;
+      const offered = effectiveOAuth(options.oauth, options.aliasAuth[alias]?.oauth, alias).scopes;
+      return policyOf(account.profile, offered);
     };
+    const brokerResolve = createBrokerTokenCache({
+      endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
+      scopesFor: (alias) => {
+        const policy = policyFor(alias);
+        return policy === void 0 ? void 0 : requestedScopes(policy);
+      }
+    });
     const context = {
       manifest,
       profiles: plan.value.accounts,
       options,
-      provider: createSlackProvider(ctx, policyFor),
+      provider: createSlackProvider(ctx, policyFor, {
+        isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
+        resolve: brokerResolve
+      }),
       version: version2,
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],

@@ -120,6 +120,60 @@
               "attribution": {
                 "type": "boolean",
                 "description": "Say in every message the plugin posts through this alias that an agent sent it, as a last line; on unless this is false."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "oauth",
+                  "broker"
+                ],
+                "default": "oauth",
+                "description": "How this alias authenticates: OpenCode OAuth (default) or a host connector-token broker."
+              },
+              "oauth": {
+                "type": "object",
+                "description": "Per-alias Slack app OAuth overrides.",
+                "properties": {
+                  "client_id": {
+                    "type": "string",
+                    "description": "This alias's Slack app client ID."
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "description": "Only for a Slack app without PKCE. Prefer {env:VARIABLE} so the value stays out of the config."
+                  },
+                  "redirect_uri": {
+                    "type": "string",
+                    "description": "A redirect URL registered on this alias's Slack app."
+                  },
+                  "callback_port": {
+                    "type": "integer",
+                    "description": "The local port a proxy forwards an https redirect to."
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The most Slack user scopes this alias's Slack app offers."
+                  },
+                  "auth_server_metadata_url": {
+                    "type": "string",
+                    "description": "An OAuth authorization-server metadata document to read instead of Slack's for this alias."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "broker": {
+                "type": "object",
+                "description": "Optional host connector-token broker settings when mode is broker.",
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "description": "Explicit http: or https: host connector-token broker URL for this alias."
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -177,6 +231,10 @@
           "type": "boolean",
           "default": false,
           "description": "Start outside the tested OpenCode range."
+        },
+        "connectorTokenEndpoint": {
+          "type": "string",
+          "description": "Optional host connector-token broker URL for broker-mode accounts."
         }
       },
       "additionalProperties": false

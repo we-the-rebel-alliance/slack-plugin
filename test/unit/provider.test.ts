@@ -5,6 +5,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createSlackProvider, identityOf } from "../../src/provider/slack.ts"
+import { createBrokerTokenCache } from "../../src/provider/broker.ts"
 import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
 import { callTool } from "../../src/provider/mcp.ts"
 import { credential, credentials, webCall, type WebContext } from "../../src/provider/web.ts"
@@ -436,4 +437,57 @@ test("a provider failure is the contract's failure", () => {
   assert.throws(() => {
     throw failure("TOO_LARGE", "a page over the limit", "Read less.")
   }, /TOO_LARGE: a page over the limit\. Next step: Read less\./)
+})
+
+test("broker token cache resolves short-lived tokens from the host endpoint and refreshes near expiry", async () => {
+  let nowMs = 1_000_000
+  let brokerCalls = 0
+  let slackAuthHeader = ""
+  const token1 = ["xoxp", "broker", "first"].join("-")
+  const token2 = ["xoxp", "broker", "second"].join("-")
+  const stub = (async (url: string, init: RequestInit) => {
+    if (url === "http://127.0.0.1:4099/connector-tokens") {
+      brokerCalls += 1
+      const token = brokerCalls === 1 ? token1 : token2
+      return {
+        status: 200,
+        text: async () => JSON.stringify({ accessToken: token, expiresAt: Math.floor((nowMs + 120_000) / 1000) }),
+      }
+    }
+    slackAuthHeader = (init.headers as Record<string, string>)["authorization"] ?? ""
+    return {
+      status: 200,
+      headers: { get: () => "channels:read,users:read" },
+      json: async () => ({ ok: true, team_id: "T0AACORP01", team: "Corp", user_id: "U0AACORP01", user: "Ada" }),
+    }
+  }) as unknown as typeof globalThis.fetch
+
+  const getToken = createBrokerTokenCache({
+    endpointFor: () => "http://127.0.0.1:4099/connector-tokens",
+    scopesFor: () => ["channels:read", "users:read"],
+    fetch: stub,
+    now: () => nowMs,
+  })
+  const provider = createSlackProvider(
+    { ...webContext({ connected: false }), tool: { list: async () => [] } } as never,
+    () => policyOf(undefined, DEFAULT_SCOPES),
+    { isBroker: (alias) => alias === "corp", resolve: getToken },
+  )
+
+  const id1 = await withFetch(stub, () => provider.identity("corp"))
+  assert.equal(id1.teamId, "T0AACORP01")
+  assert.equal(slackAuthHeader, `Bearer ${token1}`)
+  assert.equal(brokerCalls, 1)
+
+  // Still cached 30s later (> 30s margin remaining)
+  nowMs += 30_000
+  const accounts = await withFetch(stub, () => provider.accounts("corp"))
+  assert.equal(accounts[0]?.credentialID, "broker:corp")
+  assert.equal(brokerCalls, 1)
+
+  // Within 30s of expiry -> refreshes from broker
+  nowMs += 70_000
+  await withFetch(stub, () => provider.identity("corp"))
+  assert.equal(brokerCalls, 2)
+  assert.equal(slackAuthHeader, `Bearer ${token2}`)
 })

@@ -26,6 +26,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `oauth` | object | none | The Slack app the sign-ins use. Set client_id here, or paste it in /connect under "Slack app client ID". |
 | `events` | object | none | What the workspace source reads when a call names no channels. A private channel's history needs groups:history, which is not a default scope. |
 | `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
+| `connectorTokenEndpoint` | string | none | Optional host connector-token broker URL for broker-mode accounts. |
 <!-- /generated:configuration -->
 
 ## Nested options
@@ -42,6 +43,10 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `accounts.<alias>.access` | `read` \| `write` | `"write"` | What that alias's sign-in asks Slack for: Read-only or Read and write. |
 | `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The most user scopes that alias's sign-in may ask for. |
 | `accounts.<alias>.attribution` | boolean | `true` | Say in every message the plugin posts through that alias that an agent sent it, as a last line. Set it to `false` to turn the line off for that alias alone. |
+| `accounts.<alias>.mode` | `oauth` \| `broker` | `"oauth"` | Use OpenCode OAuth (`"oauth"`) or a host connector-token broker (`"broker"`). |
+| `accounts.<alias>.oauth` | object | inherits `oauth` | Per-alias `client_id`, `client_secret`, `redirect_uri`, `callback_port`, `scopes` and `auth_server_metadata_url` overrides. |
+| `accounts.<alias>.broker.endpoint` | string | `connectorTokenEndpoint` | Explicit `http:` or `https:` host connector-token broker URL for a `"broker"` alias. |
+| `connectorTokenEndpoint` | string | none | Default host connector-token broker URL for `"broker"` aliases. |
 
 ## The Slack app
 

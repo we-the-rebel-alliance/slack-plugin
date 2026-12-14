@@ -118,3 +118,149 @@ test("registering with a client ID asks for one server per alias", async () => {
   assert.deepEqual(registration.accounts.map((account) => account.alias), ["work", "personal"])
   assert.deepEqual(registration.problems, [])
 })
+
+test("per-alias oauth overrides and hosted https redirect_uri apply independently without global client_id", async () => {
+  const opts = readOptions({
+    accounts: {
+      org: {
+        oauth: {
+          client_id: "org.client",
+          redirect_uri: "https://vm.example.test/oauth/slack/callback",
+          callback_port: 8765,
+          auth_server_metadata_url: "https://auth.example.test/slack/.well-known/oauth-authorization-server",
+          scopes: ["channels:read", "users:read"],
+        },
+      },
+      personal: {
+        oauth: {
+          client_id: "personal.client",
+          redirect_uri: "http://[::1]:9090/callback",
+        },
+      },
+    },
+  })
+  const servers = new Map<string, Record<string, unknown>>()
+  const ctx = {
+    options: {
+      accounts: {
+        org: {
+          oauth: {
+            client_id: "org.client",
+            redirect_uri: "https://vm.example.test/oauth/slack/callback",
+            callback_port: 8765,
+            auth_server_metadata_url: "https://auth.example.test/slack/.well-known/oauth-authorization-server",
+            scopes: ["channels:read", "users:read"],
+          },
+        },
+        personal: {
+          oauth: {
+            client_id: "personal.client",
+            redirect_uri: "http://[::1]:9090/callback",
+          },
+        },
+      },
+    },
+    integration: { transform: async () => undefined },
+    mcp: {
+      transform: async (callback: (editor: { set(name: string, cfg: Record<string, unknown>): void }) => void) => {
+        callback({ set: (name, cfg) => void servers.set(name, cfg) })
+      },
+    },
+  }
+  const registration = await registerSlackAccounts(ctx as never, manifest, opts, { problem: "no global client ID" })
+  assert.deepEqual(registration.problems, [])
+  assert.deepEqual(servers.get("slack-org"), {
+    type: "remote",
+    url: "https://mcp.slack.com/mcp",
+    oauth: {
+      client_id: "org.client",
+      redirect_uri: "https://vm.example.test/oauth/slack/callback",
+      callback_port: 8765,
+      scope: "channels:read users:read",
+      auth_server_metadata_url: "https://auth.example.test/slack/.well-known/oauth-authorization-server",
+    },
+  })
+  assert.deepEqual(servers.get("slack-personal"), {
+    type: "remote",
+    url: "https://mcp.slack.com/mcp",
+    oauth: {
+      client_id: "personal.client",
+      redirect_uri: "http://[::1]:9090/callback",
+      scope: DEFAULT_SCOPES.join(" "),
+    },
+  })
+})
+
+test("broker mode registers without a local client_id, using metadata URL when set or oauth: false otherwise", async () => {
+  const opts = readOptions({
+    connectorTokenEndpoint: "https://broker.example.test/connector-tokens",
+    accounts: {
+      corp: {
+        mode: "broker",
+        oauth: {
+          auth_server_metadata_url: "https://broker.example.test/slack/metadata",
+          redirect_uri: "https://vm.example.test/oauth/slack",
+          callback_port: 8765,
+        },
+      },
+      webonly: {
+        mode: "broker",
+        broker: { endpoint: "http://127.0.0.1:4099/connector-tokens" },
+      },
+    },
+  })
+  const servers = new Map<string, Record<string, unknown>>()
+  const ctx = {
+    options: {
+      connectorTokenEndpoint: "https://broker.example.test/connector-tokens",
+      accounts: {
+        corp: {
+          mode: "broker",
+          oauth: {
+            auth_server_metadata_url: "https://broker.example.test/slack/metadata",
+            redirect_uri: "https://vm.example.test/oauth/slack",
+            callback_port: 8765,
+          },
+        },
+        webonly: {
+          mode: "broker",
+          broker: { endpoint: "http://127.0.0.1:4099/connector-tokens" },
+        },
+      },
+    },
+    integration: { transform: async () => undefined },
+    mcp: {
+      transform: async (callback: (editor: { set(name: string, cfg: Record<string, unknown>): void }) => void) => {
+        callback({ set: (name, cfg) => void servers.set(name, cfg) })
+      },
+    },
+  }
+  const registration = await registerSlackAccounts(ctx as never, manifest, opts, { problem: "no global client ID" })
+  assert.deepEqual(registration.problems, [])
+  assert.deepEqual(servers.get("slack-corp"), {
+    type: "remote",
+    url: "https://mcp.slack.com/mcp",
+    oauth: {
+      redirect_uri: "https://vm.example.test/oauth/slack",
+      callback_port: 8765,
+      scope: DEFAULT_SCOPES.join(" "),
+      auth_server_metadata_url: "https://broker.example.test/slack/metadata",
+    },
+  })
+  assert.deepEqual(servers.get("slack-webonly"), {
+    type: "remote",
+    url: "https://mcp.slack.com/mcp",
+    oauth: false,
+  })
+})
+
+test("invalid per-alias oauth redirect pairing and broker options without broker mode are refused", () => {
+  assert.throws(
+    () => readOptions({ accounts: { org: { oauth: { redirect_uri: "https://vm.example.test/cb" } } } }),
+    /OPTIONS_INVALID:.*callback_port/,
+  )
+  assert.throws(
+    () => readOptions({ accounts: { org: { broker: { endpoint: "https://broker.example.test/t" } } } }),
+    /OPTIONS_INVALID:.*mode is "broker"/,
+  )
+})

@@ -2,16 +2,15 @@
  * The plugin's accounts: one Slack workspace per alias, held by the `mcp` mechanism (contract §5).
  *
  * Each alias gets one vendor MCP server at Slack's endpoint, named `slack` for `default` and `slack-<alias>` otherwise;
- * OpenCode keys each server's OAuth separately, so two workspaces never share a token. One Slack app signs them all in:
- * its client ID lives in the global `slack-app` integration, or in `options.oauth.client_id`.
- *
- * Without a client ID no server is registered: the servers are registered once at setup, so a person who pastes the ID
- * later restarts OpenCode. Status names the missing ID and the next step.
+ * OpenCode keys each server's OAuth separately, so two workspaces never share a token. An alias may use:
+ * - its own `accounts.<alias>.oauth` Slack app settings,
+ * - the global `options.oauth` or `/connect` "Slack app client ID" entry, or
+ * - `mode: "broker"`, where the host supplies short-lived tokens without storing a client secret or refresh token in the VM.
  */
 import type { Plugin } from "@opencode/plugin"
-import { accountName, registerAccounts, type AccountProfile, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountName, accountsOf, registerAccounts, type AccountProfile, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { SlackOptions } from "./options.ts"
+import { effectiveOAuth, type OAuthOptions, type SlackOptions } from "./options.ts"
 import { MCP_SERVER_URL } from "./provider/endpoints.ts"
 import { policyOf, requestedScopes } from "./scopes.ts"
 
@@ -84,41 +83,99 @@ export async function resolveClient(integration: Pick<Plugin.Context["integratio
   return { client: { id, ...(secret === "" ? {} : { secret }) } }
 }
 
+function oauthForAlias(options: SlackOptions, alias: string, globalClient?: ClientState["client"], useOptionsClient = true): { readonly mode: "oauth" | "broker"; readonly oauth: OAuthOptions } {
+  const aliasAuth = options.aliasAuth[alias]
+  const mode = aliasAuth?.mode ?? "oauth"
+  const merged = effectiveOAuth(options.oauth, aliasAuth?.oauth, alias)
+  const aliasHasClient = aliasAuth?.oauth?.clientId !== undefined
+  if (aliasHasClient) {
+    return { mode, oauth: merged }
+  }
+  if (globalClient !== undefined) {
+    return {
+      mode,
+      oauth: {
+        ...merged,
+        clientId: globalClient.id,
+        ...(globalClient.secret === undefined ? {} : { clientSecret: globalClient.secret }),
+      },
+    }
+  }
+  if (useOptionsClient && merged.clientId !== undefined) {
+    return { mode, oauth: merged }
+  }
+  const { clientId: _id, clientSecret: _s, ...withoutClient } = merged
+  return { mode, oauth: withoutClient }
+}
+
 /**
- * One alias's server: Slack's MCP endpoint with that alias's OAuth, the plugin's redirect and the scopes the person's
- * choice asks for. It is named once, here, and an alias's server keeps its own sign-in.
+ * One alias's server: Slack's MCP endpoint with that alias's OAuth (or `oauth: false` in broker mode without an OAuth
+ * metadata server), the alias/plugin redirect and the scopes the person's choice asks for.
  */
-export function serverConfig(options: SlackOptions, profile: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> {
+export function serverConfig(options: SlackOptions, profile: Readonly<Record<string, unknown>> | undefined, alias = "default"): Record<string, unknown> {
+  const { mode, oauth: effective } = oauthForAlias(options, alias)
+  if (mode === "broker" && effective.authServerMetadataUrl === undefined && effective.clientId === undefined) {
+    return { type: "remote", url: MCP_SERVER_URL, oauth: false }
+  }
   const oauth: Record<string, unknown> = {
-    ...(options.oauth.clientId === undefined ? {} : { client_id: options.oauth.clientId }),
-    ...(options.oauth.clientSecret === undefined ? {} : { client_secret: options.oauth.clientSecret }),
-    redirect_uri: options.oauth.redirectUri,
-    ...(options.oauth.callbackPort === undefined ? {} : { callback_port: options.oauth.callbackPort }),
-    scope: requestedScopes(policyOf(profile, options.oauth.scopes)).join(" "),
-    ...(options.oauth.authServerMetadataUrl === undefined ? {} : { auth_server_metadata_url: options.oauth.authServerMetadataUrl }),
+    ...(effective.clientId === undefined ? {} : { client_id: effective.clientId }),
+    ...(effective.clientSecret === undefined ? {} : { client_secret: effective.clientSecret }),
+    redirect_uri: effective.redirectUri,
+    ...(effective.callbackPort === undefined ? {} : { callback_port: effective.callbackPort }),
+    scope: requestedScopes(policyOf(profile, effective.scopes)).join(" "),
+    ...(effective.authServerMetadataUrl === undefined ? {} : { auth_server_metadata_url: effective.authServerMetadataUrl }),
   }
   return { type: "remote", url: MCP_SERVER_URL, oauth }
 }
 
 /**
- * Register one Slack server per alias. Without a client ID nothing is registered: a server with no OAuth client cannot
- * sign in, and status names the missing ID instead. What registering could not do is kept for status.
+ * Register one Slack server per alias. An alias using `oauth` mode requires either its own `accounts.<alias>.oauth.client_id`,
+ * `options.oauth.client_id`, or the `/connect` entry; an alias using `mode: "broker"` does not require a local client ID.
  */
 export async function registerSlackAccounts(ctx: Pick<Plugin.Context, "integration" | "mcp" | "options">, manifest: Manifest, options: SlackOptions, client: ClientState): Promise<AccountsRegistration> {
-  if (client.client === undefined) {
-    return { mechanism: "mcp", accounts: [], problems: [client.problem ?? "no Slack app client ID is set"] }
+  const profilesMap = accountProfiles(ctx)
+  const plan = accountsOf(manifest, { accounts: profilesMap })
+  if (!plan.ok) {
+    return { mechanism: "mcp", accounts: [], problems: plan.problems }
   }
-  const { id, secret } = client.client
-  const settings = {
-    ...options,
-    oauth: { ...options.oauth, clientId: id, ...(secret === undefined ? {} : { clientSecret: secret }) },
+
+  const problems: string[] = []
+  const resolvedConfigs = new Map<string, Record<string, unknown>>()
+  const registerable: Record<string, Readonly<Record<string, unknown>>> = {}
+
+  for (const account of plan.value.accounts) {
+    const { mode, oauth: effective } = oauthForAlias(options, account.alias, client.client, false)
+    if (mode === "oauth" && effective.clientId === undefined) {
+      const problem = client.problem ?? `no Slack app client ID is set for account "${account.alias}"`
+      if (!problems.includes(problem)) problems.push(problem)
+      continue
+    }
+    const perAliasOptions: SlackOptions = {
+      ...options,
+      oauth: effective,
+      aliasAuth: {
+        ...options.aliasAuth,
+        [account.alias]: { ...(options.aliasAuth[account.alias] ?? { mode }), mode, oauth: effective },
+      },
+    }
+    resolvedConfigs.set(account.alias, serverConfig(perAliasOptions, account.profile, account.alias))
+    registerable[account.alias] = account.profile ?? {}
   }
+
+  if (resolvedConfigs.size === 0) {
+    return { mechanism: "mcp", accounts: [], problems }
+  }
+
   const registration = await registerAccounts(ctx, {
     manifest,
-    options: { accounts: accountProfiles(ctx) },
-    server: (account: AccountProfile) => serverConfig(settings, account.profile),
+    options: Object.keys(profilesMap).length === 0 ? {} : { accounts: registerable },
+    server: (account: AccountProfile) => resolvedConfigs.get(account.alias) ?? serverConfig(options, account.profile, account.alias),
   })
-  return registration
+  return {
+    mechanism: registration.mechanism,
+    accounts: registration.accounts,
+    problems: [...problems, ...registration.problems],
+  }
 }
 
 /** The `accounts` option as it was configured: `registerAccounts` reads the aliases and profiles from it. */
