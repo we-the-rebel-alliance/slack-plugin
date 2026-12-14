@@ -11,6 +11,9 @@ Accounts are held by the **mcp** mechanism: the vendor's MCP server holds them.
 | `access` | `read` \| `write` | no |
 | `scopes` | array | no |
 | `attribution` | boolean | no |
+| `mode` | `oauth` \| `broker` | no |
+| `oauth` | object | no |
+| `broker` | object | no |
 <!-- /generated:accounts -->
 
 ## Sign-in, one workspace at a time

@@ -15,6 +15,7 @@ import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contra
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { SlackIdentity } from "../provider/types.ts"
+import { effectiveOAuth } from "../options.ts"
 import { policyOf, shortfallsFor } from "../scopes.ts"
 import type { HandlerContext } from "./index.ts"
 
@@ -46,7 +47,8 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
   for (const profile of context.profiles) {
     try {
       const identity = await context.provider.identity(profile.alias, options.signal)
-      const shortfalls = identity.scopes === undefined ? [] : shortfallsFor(policyOf(profile.profile, context.options.oauth.scopes), identity.scopes)
+      const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes
+      const shortfalls = identity.scopes === undefined ? [] : shortfallsFor(policyOf(profile.profile, offered), identity.scopes)
       signals[profile.alias] = {
         state: "ready",
         owner: ownerOf(identity),

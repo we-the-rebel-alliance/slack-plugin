@@ -15,9 +15,10 @@ import { registerAppIntegration, registerSlackAccounts, resolveClient } from "./
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
 import { manifest, version } from "./manifest.ts"
-import { readOptions } from "./options.ts"
+import { readOptions, effectiveOAuth } from "./options.ts"
+import { createBrokerTokenCache } from "./provider/broker.ts"
 import { createSlackProvider } from "./provider/slack.ts"
-import { policyOf, type ScopePolicy } from "./scopes.ts"
+import { policyOf, requestedScopes, type ScopePolicy } from "./scopes.ts"
 import { registerSkills } from "./skills.ts"
 
 export default Plugin.define({
@@ -39,13 +40,26 @@ export default Plugin.define({
     }
     const policyFor = (alias: string): ScopePolicy | undefined => {
       const account = plan.value.accounts.find((entry) => entry.alias === alias)
-      return account === undefined ? undefined : policyOf(account.profile, options.oauth.scopes)
+      if (account === undefined) return undefined
+      const offered = effectiveOAuth(options.oauth, options.aliasAuth[alias]?.oauth, alias).scopes
+      return policyOf(account.profile, offered)
     }
+    const brokerCache = createBrokerTokenCache({
+      endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
+      scopesFor: (alias) => {
+        const policy = policyFor(alias)
+        return policy === undefined ? undefined : requestedScopes(policy)
+      },
+    })
     const context: HandlerContext = {
       manifest,
       profiles: plan.value.accounts,
       options,
-      provider: createSlackProvider(ctx, policyFor),
+      provider: createSlackProvider(ctx, policyFor, {
+        isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
+        resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+        invalidate: (alias) => brokerCache.invalidate(alias),
+      }),
       version,
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],

@@ -3,11 +3,12 @@
  * Every method takes the alias, so a call for `work` can only reach `slack-work`.
  */
 import type { Plugin } from "@opencode/plugin"
+import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { serverName } from "../accounts.ts"
 import { failure } from "../errors.ts"
 import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
 import { callTool } from "./mcp.ts"
-import { credentials, webCall, webCallWithToken, type WebCallOptions } from "./web.ts"
+import { credentials, webCall, webCallWithToken, type SlackApiMethod, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
 import type {
   ChannelOption,
@@ -127,14 +128,35 @@ function sharedTs(body: Readonly<Record<string, unknown>>, channel: string): str
   return undefined
 }
 
+/** Optional host connector-token resolver for `mode: "broker"` aliases. */
+export interface BrokerAccess {
+  isBroker(alias: string): boolean
+  resolve(alias: string, method: SlackApiMethod, signal?: AbortSignal): Promise<string>
+  invalidate?(alias: string): void
+}
+
 /** A fresh provider over one plugin context, with each alias's scope policy for a refusal's shortfall. */
 export function createSlackProvider(
   ctx: Pick<Plugin.Context, "tool" | "mcp" | "integration">,
   policyFor?: (alias: string) => ScopePolicy | undefined,
+  broker?: BrokerAccess,
 ): SlackProvider {
   const server = (alias: string) => serverName(alias)
-  const web = (alias: string, method: Parameters<typeof webCall>[2], params: Readonly<Record<string, string>>, signal?: AbortSignal, options?: WebCallOptions) =>
-    webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
+  const callBroker = async (alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, signal?: AbortSignal, options?: WebCallOptions) => {
+    const value = await broker!.resolve(alias, method, signal)
+    try {
+      return await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias))
+    } catch (error) {
+      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") broker!.invalidate?.(alias)
+      throw error
+    }
+  }
+  const web = async (alias: string, method: Parameters<typeof webCall>[2], params: Readonly<Record<string, string>>, signal?: AbortSignal, options?: WebCallOptions) => {
+    if (broker?.isBroker(alias) === true) {
+      return callBroker(alias, method, params, signal, options)
+    }
+    return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
+  }
   return {
     asOf: () => new Date().toISOString(),
 
@@ -144,6 +166,10 @@ export function createSlackProvider(
     },
 
     async accounts(alias, signal): Promise<readonly SignedInAccount[]> {
+      if (broker?.isBroker(alias) === true) {
+        const answer = await callBroker(alias, "auth.test", {}, signal)
+        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(answer.body, alias, answer.scopes) }]
+      }
       const found: SignedInAccount[] = []
       for (const stored of await credentials(ctx, alias)) {
         const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal, {}, policyFor?.(alias))

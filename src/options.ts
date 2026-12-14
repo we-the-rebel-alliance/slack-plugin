@@ -2,12 +2,13 @@
  * The plugin's own options, checked once at setup.
  *
  * `access`, `accounts` and `allowUntestedHost` are the contract's: the register applies the first, `accounts` reads
- * the second and `assertHost` the third. This module reads what only Slack knows: the app's OAuth settings and the
- * channel ids a read may use when a call names none. A bad value refuses setup with `OPTIONS_INVALID` and a next step.
+ * the second and `assertHost` the third. This module reads what only Slack knows: the app's OAuth settings (global and
+ * per-alias), optional broker settings, and the channel ids a read may use when a call names none. A bad value refuses
+ * setup with `OPTIONS_INVALID` and a next step.
  */
 import { DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, MAX_CHANNELS, CHANNEL_ID } from "./defaults.ts"
 
-/** The Slack app every alias signs in with. */
+/** The Slack app an alias signs in with. */
 export interface OAuthOptions {
   /** The app's client ID; `/connect`'s "Slack app client ID" entry sets it otherwise. */
   readonly clientId?: string
@@ -22,19 +23,43 @@ export interface OAuthOptions {
   readonly authServerMetadataUrl?: string
 }
 
+/** Per-alias OAuth overrides (`accounts.<alias>.oauth`). */
+export interface OAuthOverride {
+  readonly clientId?: string
+  readonly clientSecret?: string
+  readonly redirectUri?: string
+  readonly callbackPort?: number
+  readonly scopes?: readonly string[]
+  readonly authServerMetadataUrl?: string
+}
+
+/** How one alias authenticates: OpenCode OAuth or host connector-token broker. */
+export type AccountAuthMode = "oauth" | "broker"
+
+/** Parsed per-alias auth settings from `accounts.<alias>`. */
+export interface AliasAuthSettings {
+  readonly mode: AccountAuthMode
+  readonly oauth?: OAuthOverride
+  readonly brokerEndpoint?: string
+}
+
 /** The options the plugin reads itself. */
 export interface SlackOptions {
   readonly oauth: OAuthOptions
   /** The channel and direct-message ids a read uses when its call names none. */
   readonly channels: readonly string[]
+  readonly connectorTokenEndpoint?: string
+  readonly aliasAuth: Readonly<Record<string, AliasAuthSettings>>
 }
 
 const NO_SPACES = /^\S+$/
 const SCOPE = /^[a-z][a-z0-9:._-]{0,63}$/
 /** Longer than any metadata address a host serves, and short enough to refuse a pasted document. */
 const MAX_METADATA_URL_LENGTH = 2048
-const TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events"]
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
+const TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events", "connectorTokenEndpoint"]
 const OAUTH_KEYS = ["client_id", "redirect_uri", "callback_port", "scopes", "client_secret", "auth_server_metadata_url"]
+const BROKER_KEYS = ["endpoint"]
 const EVENTS_KEYS = ["channels"]
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -56,7 +81,7 @@ function redirectProblem(value: string): string | undefined {
     return "must be a valid URL"
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return "must use http: or https:"
-  if (url.protocol === "http:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") return "must use the host localhost or 127.0.0.1 with http:"
+  if (url.protocol === "http:" && !LOOPBACK_HOSTS.has(url.hostname)) return "must use the host localhost, 127.0.0.1 or [::1] with http:"
   if (url.protocol === "http:" && url.port === "") return "must include an explicit port with http:"
   if (url.username !== "" || url.password !== "") return "must not include credentials"
   if (value.includes("?") || value.includes("#")) return "must not include a query or fragment"
@@ -79,6 +104,21 @@ function metadataUrlProblem(value: string): string | undefined {
   return undefined
 }
 
+/** A host broker endpoint: `http:` or `https:`, with no credentials or fragment. */
+function brokerUrlProblem(value: string): string | undefined {
+  if (value.length > MAX_METADATA_URL_LENGTH) return `must be at most ${MAX_METADATA_URL_LENGTH} characters`
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return "must be a valid URL"
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "must use http: or https:"
+  if (url.username !== "" || url.password !== "") return "must not include credentials"
+  if (value.includes("#")) return "must not include a fragment"
+  return undefined
+}
+
 const isPort = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535
 
 /** The user scopes a list names, or the problem with it. */
@@ -89,6 +129,136 @@ export function scopeListProblem(value: unknown): string | undefined {
   return undefined
 }
 
+function parseOAuthBlock(raw: unknown, prefix: string, checkConsistency: boolean): OAuthOverride {
+  if (!isRecord(raw)) throw invalid(prefix, "is not an object", `Set ${prefix} to an object such as { "client_id": "…" }.`)
+  const unknown = Object.keys(raw).find((key) => !OAUTH_KEYS.includes(key))
+  if (unknown !== undefined) throw invalid(`${prefix}.${unknown}`, "is not an oauth option", `Remove it. Supported oauth options are ${OAUTH_KEYS.join(", ")}.`)
+
+  const clientId = raw["client_id"]
+  if (clientId !== undefined && (typeof clientId !== "string" || !NO_SPACES.test(clientId))) {
+    throw invalid(`${prefix}.client_id`, "must be a non-empty string without spaces", "Copy the client ID from the Basic Information page of the Slack app.")
+  }
+  const redirectUri = raw["redirect_uri"]
+  if (redirectUri !== undefined) {
+    const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri) : "must be a string"
+    if (typeof redirectUri !== "string" || redirectError !== undefined) {
+      throw invalid(`${prefix}.redirect_uri`, redirectError ?? "must be a string", `Use a URL registered on the Slack app, such as ${DEFAULT_REDIRECT_URI}.`)
+    }
+  }
+  const callbackPort = raw["callback_port"]
+  if (callbackPort !== undefined && !isPort(callbackPort)) {
+    throw invalid(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.")
+  }
+  if (checkConsistency && redirectUri !== undefined) {
+    checkRedirectPair(redirectUri as string, callbackPort as number | undefined, prefix)
+  }
+
+  const scopes = raw["scopes"]
+  if (scopes !== undefined) {
+    const problem = scopeListProblem(scopes)
+    if (problem !== undefined) throw invalid(`${prefix}.scopes`, problem, `List Slack user scopes, for example ${JSON.stringify(DEFAULT_SCOPES)}.`)
+  }
+  const clientSecret = raw["client_secret"]
+  if (clientSecret !== undefined && (typeof clientSecret !== "string" || clientSecret === "")) {
+    throw invalid(`${prefix}.client_secret`, "must be a non-empty string", "Set it to {env:SLACK_CLIENT_SECRET} and export that variable, or remove it to use PKCE.")
+  }
+  const metadataUrl = raw["auth_server_metadata_url"]
+  const metadataProblem = metadataUrl === undefined ? undefined : typeof metadataUrl === "string" ? metadataUrlProblem(metadataUrl) : "must be a string"
+  if (metadataProblem !== undefined) {
+    throw invalid(`${prefix}.auth_server_metadata_url`, metadataProblem, "Set it to the https: address of your host's own OAuth metadata document, or remove it to use Slack's.")
+  }
+
+  const cs = clientSecret
+  return {
+    ...(clientId === undefined ? {} : { clientId: clientId as string }),
+    ...(cs === undefined ? {} : { clientSecret: cs as string }),
+    ...(redirectUri === undefined ? {} : { redirectUri: redirectUri as string }),
+    ...(callbackPort === undefined ? {} : { callbackPort: callbackPort as number }),
+    ...(scopes === undefined ? {} : { scopes: [...(scopes as readonly string[])] }),
+    ...(metadataUrl === undefined ? {} : { authServerMetadataUrl: metadataUrl as string }),
+  }
+}
+
+function checkRedirectPair(redirectUri: string, callbackPort: number | undefined, prefix: string): void {
+  const hosted = new URL(redirectUri).protocol === "https:"
+  if (callbackPort !== undefined && !hosted) {
+    throw invalid(`${prefix}.callback_port`, "applies only to an https: redirect_uri", "Remove it: with a loopback redirect, OpenCode listens on that URL's port.")
+  }
+  if (callbackPort === undefined && hosted) {
+    throw invalid(`${prefix}.callback_port`, "must be set with an https: redirect_uri", "Set it to the local port your proxy forwards the redirect to.")
+  }
+}
+
+/** Merge global `options.oauth` with an alias's `accounts.<alias>.oauth` override and check redirect consistency. */
+export function effectiveOAuth(globalOAuth: OAuthOptions, aliasOAuth: OAuthOverride | undefined, alias: string): OAuthOptions {
+  if (aliasOAuth === undefined) return globalOAuth
+  const redirectUri = aliasOAuth.redirectUri ?? globalOAuth.redirectUri
+  let callbackPort: number | undefined
+  if (aliasOAuth.callbackPort !== undefined) {
+    callbackPort = aliasOAuth.callbackPort
+  } else if (aliasOAuth.redirectUri !== undefined && new URL(aliasOAuth.redirectUri).protocol === "http:") {
+    callbackPort = undefined
+  } else {
+    callbackPort = globalOAuth.callbackPort
+  }
+  checkRedirectPair(redirectUri, callbackPort, `accounts.${alias}.oauth`)
+  const clientId = aliasOAuth.clientId ?? globalOAuth.clientId
+  const clientSecret = aliasOAuth.clientSecret ?? (aliasOAuth.clientId !== undefined ? undefined : globalOAuth.clientSecret)
+  const authServerMetadataUrl = aliasOAuth.authServerMetadataUrl ?? globalOAuth.authServerMetadataUrl
+  return {
+    ...(clientId === undefined ? {} : { clientId }),
+    ...(clientSecret === undefined ? {} : { clientSecret }),
+    redirectUri,
+    ...(callbackPort === undefined ? {} : { callbackPort }),
+    scopes: aliasOAuth.scopes ?? globalOAuth.scopes,
+    ...(authServerMetadataUrl === undefined ? {} : { authServerMetadataUrl }),
+  }
+}
+
+function parseAliasAuth(profile: unknown, alias: string, globalOAuth: OAuthOptions): AliasAuthSettings {
+  if (!isRecord(profile)) return { mode: "oauth" }
+  const modeRaw = profile["mode"]
+  let mode: AccountAuthMode = "oauth"
+  if (modeRaw !== undefined) {
+    if (modeRaw !== "oauth" && modeRaw !== "broker") {
+      throw invalid(`accounts.${alias}.mode`, 'must be "oauth" or "broker"', 'Set mode to "oauth" or "broker".')
+    }
+    mode = modeRaw
+  }
+  let oauth: OAuthOverride | undefined
+  if (profile["oauth"] !== undefined) {
+    oauth = parseOAuthBlock(profile["oauth"], `accounts.${alias}.oauth`, false)
+    effectiveOAuth(globalOAuth, oauth, alias)
+  }
+  let brokerEndpoint: string | undefined
+  if (profile["broker"] !== undefined) {
+    if (mode !== "broker") {
+      throw invalid(`accounts.${alias}.broker`, 'applies only when mode is "broker"', 'Set mode to "broker" or remove broker.')
+    }
+    const rawBroker = profile["broker"]
+    if (!isRecord(rawBroker)) {
+      throw invalid(`accounts.${alias}.broker`, "is not an object", `Set accounts.${alias}.broker to { "endpoint": "https://..." }.`)
+    }
+    const unknown = Object.keys(rawBroker).find((key) => !BROKER_KEYS.includes(key))
+    if (unknown !== undefined) {
+      throw invalid(`accounts.${alias}.broker.${unknown}`, "is not a broker option", `Remove it. Supported keys are ${BROKER_KEYS.join(", ")}.`)
+    }
+    const endpoint = rawBroker["endpoint"]
+    if (endpoint !== undefined) {
+      const problem = typeof endpoint === "string" ? brokerUrlProblem(endpoint) : "must be a string"
+      if (typeof endpoint !== "string" || problem !== undefined) {
+        throw invalid(`accounts.${alias}.broker.endpoint`, problem ?? "must be a string", "Set endpoint to a valid http: or https: broker URL.")
+      }
+      brokerEndpoint = endpoint.trim()
+    }
+  }
+  return {
+    mode,
+    ...(oauth === undefined ? {} : { oauth }),
+    ...(brokerEndpoint === undefined ? {} : { brokerEndpoint }),
+  }
+}
+
 /** Read and check the plugin's own options; a problem is an `OPTIONS_INVALID` error with a next step. */
 export function readOptions(raw: unknown): SlackOptions {
   const options = raw ?? {}
@@ -96,38 +266,35 @@ export function readOptions(raw: unknown): SlackOptions {
   const unknown = Object.keys(options).find((key) => !TOP_KEYS.includes(key))
   if (unknown !== undefined) throw invalid(unknown, "is not an option this plugin declares", `Remove it. The plugin's options are ${TOP_KEYS.join(", ")}.`)
 
-  const oauth = options["oauth"] ?? {}
-  if (!isRecord(oauth)) throw invalid("oauth", "is not an object", 'Set oauth to an object such as { "client_id": "…" }.')
-  const unknownOAuth = Object.keys(oauth).find((key) => !OAUTH_KEYS.includes(key))
-  if (unknownOAuth !== undefined) throw invalid(`oauth.${unknownOAuth}`, "is not an oauth option", `Remove it. Supported oauth options are ${OAUTH_KEYS.join(", ")}.`)
-
-  const clientId = oauth["client_id"]
-  if (clientId !== undefined && (typeof clientId !== "string" || !NO_SPACES.test(clientId))) {
-    throw invalid("oauth.client_id", "must be a non-empty string without spaces", "Copy the client ID from the Basic Information page of the Slack app.")
+  const oauthRaw = parseOAuthBlock(options["oauth"] ?? {}, "oauth", false)
+  const redirectUri = oauthRaw.redirectUri ?? DEFAULT_REDIRECT_URI
+  checkRedirectPair(redirectUri, oauthRaw.callbackPort, "oauth")
+  const globalOAuth: OAuthOptions = {
+    ...(oauthRaw.clientId === undefined ? {} : { clientId: oauthRaw.clientId }),
+    ...(oauthRaw.clientSecret === undefined ? {} : { clientSecret: oauthRaw.clientSecret }),
+    redirectUri,
+    ...(oauthRaw.callbackPort === undefined ? {} : { callbackPort: oauthRaw.callbackPort }),
+    scopes: oauthRaw.scopes ?? DEFAULT_SCOPES,
+    ...(oauthRaw.authServerMetadataUrl === undefined ? {} : { authServerMetadataUrl: oauthRaw.authServerMetadataUrl }),
   }
-  const redirectUri = oauth["redirect_uri"] ?? DEFAULT_REDIRECT_URI
-  const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri) : "must be a string"
-  if (typeof redirectUri !== "string" || redirectError !== undefined) {
-    throw invalid("oauth.redirect_uri", redirectError ?? "must be a string", `Use a URL registered on the Slack app, such as ${DEFAULT_REDIRECT_URI}.`)
-  }
-  const hosted = new URL(redirectUri).protocol === "https:"
-  const callbackPort = oauth["callback_port"]
-  if (callbackPort !== undefined && !isPort(callbackPort)) throw invalid("oauth.callback_port", "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.")
-  if (callbackPort !== undefined && !hosted) throw invalid("oauth.callback_port", "applies only to an https: oauth.redirect_uri", "Remove it: with a loopback redirect, OpenCode listens on that URL's port.")
-  if (callbackPort === undefined && hosted) throw invalid("oauth.callback_port", "must be set with an https: oauth.redirect_uri", "Set it to the local port your proxy forwards the redirect to.")
 
-  const scopes = oauth["scopes"] ?? DEFAULT_SCOPES
-  const scopesProblem = scopeListProblem(scopes)
-  if (scopesProblem !== undefined) throw invalid("oauth.scopes", scopesProblem, `List Slack user scopes, for example ${JSON.stringify(DEFAULT_SCOPES)}.`)
-
-  const clientSecret = oauth["client_secret"]
-  if (clientSecret !== undefined && (typeof clientSecret !== "string" || clientSecret === "")) {
-    throw invalid("oauth.client_secret", "must be a non-empty string", "Set it to {env:SLACK_CLIENT_SECRET} and export that variable, or remove it to use PKCE.")
+  let connectorTokenEndpoint: string | undefined
+  if (options["connectorTokenEndpoint"] !== undefined) {
+    const rawEndpoint = options["connectorTokenEndpoint"]
+    const problem = typeof rawEndpoint === "string" ? brokerUrlProblem(rawEndpoint) : "must be a string"
+    if (typeof rawEndpoint !== "string" || problem !== undefined) {
+      throw invalid("connectorTokenEndpoint", problem ?? "must be a string", "Set connectorTokenEndpoint to a valid http: or https: host broker URL.")
+    }
+    connectorTokenEndpoint = rawEndpoint.trim()
   }
-  const metadataUrl = oauth["auth_server_metadata_url"]
-  const metadataProblem = metadataUrl === undefined ? undefined : typeof metadataUrl === "string" ? metadataUrlProblem(metadataUrl) : "must be a string"
-  if (metadataProblem !== undefined) {
-    throw invalid("oauth.auth_server_metadata_url", metadataProblem, "Set it to the https: address of your host's own OAuth metadata document, or remove it to use Slack's.")
+
+  const aliasAuth: Record<string, AliasAuthSettings> = {}
+  const rawAccounts = options["accounts"]
+  if (rawAccounts !== undefined) {
+    if (!isRecord(rawAccounts)) throw invalid("accounts", "is not an object", "Set accounts to a map of alias to profile.")
+    for (const [alias, profile] of Object.entries(rawAccounts)) {
+      aliasAuth[alias] = parseAliasAuth(profile, alias, globalOAuth)
+    }
   }
 
   const events = options["events"] ?? {}
@@ -142,14 +309,9 @@ export function readOptions(raw: unknown): SlackOptions {
   if (channels.length > MAX_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_CHANNELS} ids`, `Keep the ${MAX_CHANNELS} channels and direct messages that matter most.`)
 
   return {
-    oauth: {
-      ...(clientId === undefined ? {} : { clientId }),
-      redirectUri,
-      ...(callbackPort === undefined ? {} : { callbackPort }),
-      scopes: [...(scopes as readonly string[])],
-      ...(clientSecret === undefined ? {} : { clientSecret }),
-      ...(metadataUrl === undefined ? {} : { authServerMetadataUrl: metadataUrl as string }),
-    },
+    oauth: globalOAuth,
     channels: [...(channels as readonly string[])],
+    ...(connectorTokenEndpoint === undefined ? {} : { connectorTokenEndpoint }),
+    aliasAuth,
   }
 }
