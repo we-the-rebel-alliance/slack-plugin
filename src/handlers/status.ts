@@ -7,9 +7,10 @@
  * A ready account carries a shortfall for each default scope its sign-in does not hold: the person's sign-in choice may
  * allow it (sign in again), this deployment's settings may not, or the Slack app's administrator must add it. Every
  * answer's account list also goes to the contract's account recorder, which writes one event for each alias whose
- * state changed since the last read (contract §19).
+ * state changed since the last read (contract §19). The call's `traceparent` and `tracestate` travel with the record, so
+ * an `account.*@1` event continues the host's trace instead of starting one.
  */
-import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountSignal, type Shortfall, type StatusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountStatuses, redactReason, STATUS_SCHEMA, statusAnswer, type AccountSignal, type AccountTelemetryTrace, type Shortfall, type StatusAnswer } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -33,12 +34,18 @@ export function ownerOf(identity: SlackIdentity): {
   }
 }
 
+/** What a status read carries from its call: the abort signal, and the W3C trace the account events continue. */
+export interface StatusOptions {
+  readonly signal?: AbortSignal
+  readonly trace?: AccountTelemetryTrace
+}
+
 /** The status answer from the context and the unguarded-agent result, for the method and the command. */
-export async function statusOf(context: HandlerContext, unguardedAgents: UnguardedAgentsResult, signal?: AbortSignal): Promise<StatusAnswer> {
+export async function statusOf(context: HandlerContext, unguardedAgents: UnguardedAgentsResult, options: StatusOptions = {}): Promise<StatusAnswer> {
   const signals: Record<string, AccountSignal> = {}
   for (const profile of context.profiles) {
     try {
-      const identity = await context.provider.identity(profile.alias, signal)
+      const identity = await context.provider.identity(profile.alias, options.signal)
       const shortfalls = identity.scopes === undefined ? [] : shortfallsFor(policyOf(profile.profile, context.options.oauth.scopes), identity.scopes)
       signals[profile.alias] = {
         state: "ready",
@@ -51,7 +58,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     }
   }
   const accounts = accountStatuses(context.profiles, signals)
-  context.accountEvents.record(accounts)
+  context.accountEvents.record(accounts, options.trace)
   return statusAnswer({
     manifest: context.manifest,
     version: context.version,
@@ -100,7 +107,10 @@ export function statusHandler(context: HandlerContext): MethodHandler {
     input: EMPTY_INPUT,
     output: STATUS_SCHEMA,
     async run(_input, call) {
-      return statusOf(context, await call.unguardedAgents(), call.signal)
+      return statusOf(context, await call.unguardedAgents(), {
+        signal: call.signal,
+        trace: { traceparent: call.traceparent, ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }) },
+      })
     },
   }
 }

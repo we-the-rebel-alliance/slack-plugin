@@ -19,6 +19,8 @@ const logPath = (): string => join(TEMP, `events-${++logs}.jsonl`)
 interface Line {
   readonly type: string
   readonly subjects?: Readonly<Record<string, string>>
+  readonly traceparent?: string
+  readonly tracestate?: string
   readonly data: Readonly<Record<string, unknown>>
 }
 
@@ -66,4 +68,20 @@ test("a status whose accounts have not changed writes no event", async () => {
     ["work", "account.signed_in@1"],
     ["personal", "account.signed_in@1"],
   ])
+})
+
+test("a status read carries the call's trace into every account event", async () => {
+  const path = logPath()
+  const table = handlersWith(createFakeProvider(), [], testAccountEvents(path))
+  const traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+  const tracestate = "congo=t61rcWkgMzE"
+
+  await table["status"]!.run({}, callFor("default", { traceparent, tracestate }))
+
+  const written = events(path)
+  assert.equal(written.length, 2, "both accounts signed in")
+  for (const event of written) {
+    assert.equal(event.traceparent, traceparent, "the event continues the call's trace")
+    assert.equal(event.tracestate, tracestate, "the event carries the call's tracestate")
+  }
 })

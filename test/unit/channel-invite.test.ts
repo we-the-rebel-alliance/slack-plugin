@@ -182,17 +182,17 @@ test("through the contract's act door, slack.channel-invite previews the channel
   assert.deepEqual(outcome.called, ["plan_channel_invite"], "the preview never calls the commit")
 })
 
-test("through the register, channel_invite takes only the planId once, and invites exactly the planned people", async () => {
+test("through the register, channel_invite takes only the planId, invites exactly the planned people, and replays the first result", async () => {
   const fake = createFakeProvider()
   const plugin = await registered(fake)
   try {
     const preview = (await plugin.call("plan_channel_invite", { account: "work", channel: WORK_PUBLIC, users: [KAI] })) as { readonly planId: string }
     const receipt = await plugin.call("channel_invite", { planId: preview.planId })
     assert.deepEqual(receipt, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI], trust: "untrusted" })
-    await assert.rejects(() => plugin.call("channel_invite", { planId: preview.planId }), /PLAN_USED:/)
+    assert.deepEqual(await plugin.call("channel_invite", { planId: preview.planId }), receipt, "a plan that already completed answers its first result")
     await assert.rejects(() => plugin.call("channel_invite", { planId: "plan_never_issued" }), /PLAN_INVALID:/)
-    assert.deepEqual(fake.invites, [{ alias: "work", channel: WORK_PUBLIC, users: [KAI] }])
-    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_channel_invite", "slack.channel_invite"])
+    assert.deepEqual(fake.invites, [{ alias: "work", channel: WORK_PUBLIC, users: [KAI] }], "the commit invites once")
+    assert.deepEqual(plugin.asked.map((ask) => ask.action), ["slack.plan_channel_invite", "slack.channel_invite", "slack.channel_invite"], "the replay asks again and the register answers it from the record")
   } finally {
     await plugin.dispose()
   }

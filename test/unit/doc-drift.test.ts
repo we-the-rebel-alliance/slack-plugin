@@ -79,12 +79,12 @@ test("the manifest declares one tested OpenCode release, inside its range", () =
 
 test("the host comparison reads the patch release, not only the minor", () => {
   // A release the old major-and-minor test waved through: below the floor, and equal to the ceiling it must refuse.
-  assert.ok(!atLeast([2, 4, 0], [2, 4, 1]), "2.4.0 is below a floor of 2.4.1")
-  assert.ok(atLeast([2, 4, 1], [2, 4, 1]), "2.4.1 is at its own floor")
-  assert.ok(atLeast([2, 4, 5], [2, 4, 1]), "2.4.5 is at or above a floor of 2.4.1")
+  assert.ok(!atLeast([2, 4, 4], [2, 4, 5]), "2.4.4 is below a floor of 2.4.5")
+  assert.ok(atLeast([2, 4, 5], [2, 4, 5]), "2.4.5 is at its own floor")
+  assert.ok(atLeast([2, 5, 1], [2, 4, 5]), "2.5.1 is at or above a floor of 2.4.5")
   // The range is half-open, so the tested release must be below its ceiling and the ceiling itself refused.
-  assert.ok(!atLeast([2, 4, 5], [2, 4, 6]), "2.4.5 is below a ceiling of 2.4.6")
-  assert.ok(atLeast([2, 4, 6], [2, 4, 6]), "2.4.6 is not below a ceiling of 2.4.6, so the ceiling refuses it")
+  assert.ok(!atLeast([2, 5, 1], [2, 6, 0]), "2.5.1 is below a ceiling of 2.6.0")
+  assert.ok(atLeast([2, 6, 0], [2, 6, 0]), "2.6.0 is not below a ceiling of 2.6.0, so the ceiling refuses it")
 })
 
 // The major and minor a 2.4 release carries: an OpenCode release a page names, while a tool's own version, such as

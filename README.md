@@ -1,9 +1,39 @@
 # Slack plugin for OpenCode
 
-[![ci](https://github.com/we-the-rebel-alliance/slack-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/we-the-rebel-alliance/slack-plugin/actions/workflows/ci.yml)
-[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg?logo=materialformkdocs&logoColor=white)](https://we-the-rebel-alliance.github.io/slack-plugin/)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/slack-plugin?label=release&logo=github)](https://github.com/we-the-rebel-alliance/slack-plugin/releases/latest)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+<!-- header:start -->
+<!-- header:meta {"title":"Slack","tagline_1":"Slack in OpenCode.","tagline_2":"Messages, threads, channels, canvases and files.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
+[![ci](https://github.com/we-the-rebel-alliance/slack-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/slack-plugin/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/slack-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/slack-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/slack-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+ ____  _            _
+/ ___|| | __ _  ___| | __
+\___ \| |/ _` |/ __| |/ /
+ ___) | | (_| | (__|   <
+|____/|_|\__,_|\___|_|\_\
+
+   Slack in OpenCode.
+   Messages, threads, channels, canvases and files.
+```
+
+<div align="center">
+
+**Slack in OpenCode. Messages, threads, channels, canvases and files.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/slack-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/slack-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 Slack's messages, threads, channels, people, canvases, lists and files in OpenCode, through Slack's own MCP server and
 its Web API. Each account alias is one workspace with its own sign-in, so an agent can work in several workspaces at
@@ -39,9 +69,9 @@ for the teams whose agents read and change their Slack content.
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.5.0`, pinned by tag in `package.json` and by commit
-  `998140ecede77730e394dbde4dbdbc5fdb253557` in `package-lock.json`; OpenCode `>=2.4.1 <2.5.0`, with
-  `@opencode/plugin` and `@opencode/sdk` `2.4.5`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.6.0`, pinned by tag in `package.json` and by commit
+  `b3af392c48abf670a85706b13230af0db119d63e` in `package-lock.json`; OpenCode `>=2.4.5 <2.6.0`, with
+  `@opencode/plugin` and `@opencode/sdk` `2.5.1`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
   Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it, the family's managed host and a person's OpenCode; not `deploy`, which
   pins no plugin.
@@ -72,10 +102,10 @@ for the teams whose agents read and change their Slack content.
 
 ## 30-second start
 
-OpenCode `>=2.4.1 <2.5.0`, and a Slack workspace.
+OpenCode `>=2.4.5 <2.6.0`, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.6
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -224,7 +254,7 @@ MIT. See [LICENSE](LICENSE).
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

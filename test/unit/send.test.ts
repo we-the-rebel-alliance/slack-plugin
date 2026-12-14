@@ -203,7 +203,7 @@ test("send refuses a plan from another workspace, and a plan plan_send did not a
   assert.deepEqual(fake.posts, [])
 })
 
-test("through the register, send takes only the planId, spends it once, and refuses an unknown one", async () => {
+test("through the register, send takes only the planId, posts once, and replays the first result", async () => {
   const fake = createFakeProvider()
   const plugin = await registered(fake)
   try {
@@ -212,12 +212,12 @@ test("through the register, send takes only the planId, spends it once, and refu
     await assert.rejects(() => plugin.call("send", { planId: "plan_nobody_made" }), /PLAN_INVALID: there is no plan/)
     const receipt = (await plugin.call("send", { planId: preview.planId })) as Record<string, unknown>
     assert.equal(receipt["channel_id"], "D0AAKAI001")
-    await assert.rejects(() => plugin.call("send", { planId: preview.planId }), /PLAN_USED:/)
-    assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AAKAI001", text: POSTED_TEXT }] satisfies Posted[])
+    assert.deepEqual(await plugin.call("send", { planId: preview.planId }), receipt, "a plan that already completed answers its first result")
+    assert.deepEqual(fake.posts, [{ alias: "work", channel: "D0AAKAI001", text: POSTED_TEXT }] satisfies Posted[], "the commit posts once")
     assert.deepEqual(
       plugin.asked.map((ask) => ask.action),
-      ["slack.plan_send", "slack.send"],
-      "the person is asked before the post",
+      ["slack.plan_send", "slack.send", "slack.send"],
+      "the person is asked before the post, and the replay asks again and is answered from the record",
     )
   } finally {
     await plugin.dispose()
