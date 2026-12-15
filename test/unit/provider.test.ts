@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { createSlackProvider, identityOf } from "../../src/provider/slack.ts"
 import { CONNECTOR_TOKEN_AUTH_ENV, CONNECTOR_TOKEN_SYMBOL, CONNECTOR_TOKEN_URL_ENV, createBrokerTokenCache, resolveBrokerToken } from "../../src/provider/broker.ts"
 import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
@@ -462,10 +463,11 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
     }
   }) as unknown as typeof globalThis.fetch
 
+  let activeFetch: typeof globalThis.fetch = stub
   const brokerCache = createBrokerTokenCache({
     endpointFor: () => "http://127.0.0.1:4099/connector-tokens",
     scopesFor: () => ["channels:read", "users:read"],
-    fetch: stub,
+    fetch: ((url: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => activeFetch(url, init)) as typeof globalThis.fetch,
     now: () => nowMs,
   })
   const provider = createSlackProvider(
@@ -473,7 +475,7 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
     () => policyOf(undefined, DEFAULT_SCOPES),
     {
       isBroker: (alias) => alias === "corp",
-      resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+      resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
       invalidate: (alias) => brokerCache.invalidate(alias),
     },
   )
@@ -495,10 +497,44 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
   assert.equal(brokerCalls, 2)
   assert.equal(slackAuthHeader, `Bearer ${t2}`)
 
-  // An early Slack auth refusal evicts the cached broker token immediately
-  const failStub = (async (url: string) => {
+  // An early Slack auth refusal evicts the cached token, retries once with forceRefresh: true, and recovers if the fresh token succeeds
+  const recoveredCalls: boolean[] = []
+  let slackAttempts = 0
+  const recoverStub = (async (url: string, init: RequestInit) => {
     if (url === "http://127.0.0.1:4099/connector-tokens") {
       brokerCalls += 1
+      const body = JSON.parse(String(init.body ?? "{}")) as { forceRefresh?: boolean }
+      recoveredCalls.push(body.forceRefresh === true)
+      return {
+        status: 200,
+        text: async () => JSON.stringify({ accessToken: t1, expiresAt: Math.floor((nowMs + 120_000) / 1000) }),
+      }
+    }
+    slackAttempts += 1
+    if (slackAttempts === 1) {
+      return { status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "token_expired" }) }
+    }
+    slackAuthHeader = (init.headers as Record<string, string>)["authorization"] ?? ""
+    return {
+      status: 200,
+      headers: { get: () => "channels:read,users:read" },
+      json: async () => ({ ok: true, team_id: "T0AACORP01", team: "Corp", user_id: "U0AACORP01", user: "Ada" }),
+    }
+  }) as unknown as typeof globalThis.fetch
+  activeFetch = recoverStub
+  const recovered = await withFetch(recoverStub, () => provider.identity("corp"))
+  assert.equal(recovered.teamId, "T0AACORP01")
+  assert.equal(slackAuthHeader, `Bearer ${t1}`)
+  assert.deepEqual(recoveredCalls, [true])
+  assert.equal(brokerCalls, 3)
+
+  // When Slack keeps refusing after the single forceRefresh retry, callBroker surfaces broker remediation without /connect
+  const failForceFlags: boolean[] = []
+  const failStub = (async (url: string, init: RequestInit) => {
+    if (url === "http://127.0.0.1:4099/connector-tokens") {
+      brokerCalls += 1
+      const body = JSON.parse(String(init.body ?? "{}")) as { forceRefresh?: boolean }
+      failForceFlags.push(body.forceRefresh === true)
       return {
         status: 200,
         text: async () => JSON.stringify({ accessToken: t1, expiresAt: Math.floor((nowMs + 120_000) / 1000) }),
@@ -510,12 +546,23 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
       json: async () => ({ ok: false, error: "token_revoked" }),
     }
   }) as unknown as typeof globalThis.fetch
-  await assert.rejects(() => withFetch(failStub, () => provider.identity("corp")), /NEEDS_SIGN_IN:/)
-  await assert.rejects(() => withFetch(failStub, () => provider.identity("corp")), /NEEDS_SIGN_IN:/)
-  assert.equal(brokerCalls, 3, "evicted token must trigger a fresh broker fetch on the next call")
+  activeFetch = failStub
+  await assert.rejects(
+    () => withFetch(failStub, () => provider.identity("corp")),
+    (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN" && !error.message.includes("/connect") && error.message.includes("workspace connector settings"),
+  )
+  assert.deepEqual(failForceFlags, [true], "cached refusal triggers one forceRefresh retry")
+  assert.equal(brokerCalls, 4)
+
+  await assert.rejects(
+    () => withFetch(failStub, () => provider.identity("corp")),
+    (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN" && !error.message.includes("/connect"),
+  )
+  assert.deepEqual(failForceFlags, [true, true, true], "evicted token requires fresh fetch and retries once with forceRefresh: true")
+  assert.equal(brokerCalls, 6)
 })
 
-test("broker resolver supports env fallback, globalThis bridge, and maps 401/403/5xx cleanly", async () => {
+test("broker resolver supports env fallback, globalThis bridge, preserves sign-in URLs on NEEDS_SIGN_IN, and maps 401/403/5xx cleanly", async () => {
   const ev = ["xoxp", "env", "ok"].join("-")
   const bv = ["xoxp", "bridge", "ok"].join("-")
   const ba = ["broker", "auth", "hdr"].join("-")
@@ -539,6 +586,36 @@ test("broker resolver supports env fallback, globalThis bridge, and maps 401/403
   try {
     const fromBridge = await resolveBrokerToken("corp", "auth.test", { env: {} })
     assert.equal(fromBridge.token, bv)
+
+    // Bridge returning not_connected / NEEDS_SIGN_IN with a host sign-in URL must preserve what and next verbatim (no /connect)
+    const seenForce: unknown[] = []
+    ;(globalThis as Record<symbol, unknown>)[sym] = {
+      connectorToken: async (_kind: string, opts?: Record<string, unknown>) => {
+        seenForce.push(opts?.["forceRefresh"])
+        return {
+          ok: false,
+          code: "NEEDS_SIGN_IN",
+          what: "not_connected: Slack workspace is not connected for corp",
+          next: "Open https://id.example.test/v1/connectors/slack/authorize?account=corp to authorise Slack.",
+        }
+      },
+    }
+    await assert.rejects(
+      () => resolveBrokerToken("corp", "auth.test", { env: {} }),
+      (error: unknown) =>
+        error instanceof SourceError &&
+        error.code === "NEEDS_SIGN_IN" &&
+        error.message.includes("not_connected: Slack workspace is not connected for corp") &&
+        error.message.includes("https://id.example.test/v1/connectors/slack/authorize?account=corp") &&
+        !error.message.includes("/connect ") &&
+        !error.message.includes("Run /connect"),
+    )
+
+    // Cache invalidate(alias) forces forceRefresh: true on next resolve
+    const invCache = createBrokerTokenCache({ env: {} })
+    invCache.invalidate("corp")
+    await assert.rejects(() => invCache.resolve("corp", "auth.test"), /NEEDS_SIGN_IN:/)
+    assert.deepEqual(seenForce, [undefined, true])
   } finally {
     if (prevBridge === undefined) delete (globalThis as Record<symbol, unknown>)[sym]
     else (globalThis as Record<symbol, unknown>)[sym] = prevBridge
@@ -546,7 +623,7 @@ test("broker resolver supports env fallback, globalThis bridge, and maps 401/403
 
   await assert.rejects(
     () => resolveBrokerToken("corp", "auth.test", { endpoint: "http://127.0.0.1:4099/t", env: {}, fetch: (async () => ({ status: 401, text: async () => "" })) as never }),
-    /NEEDS_SIGN_IN:/,
+    (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN" && !error.message.includes("/connect"),
   )
   await assert.rejects(
     () => resolveBrokerToken("corp", "auth.test", { endpoint: "http://127.0.0.1:4099/t", env: {}, fetch: (async () => ({ status: 403, text: async () => "" })) as never }),
@@ -557,16 +634,19 @@ test("broker resolver supports env fallback, globalThis bridge, and maps 401/403
     /UNAVAILABLE:.*502/,
   )
 
-  // When host bridge and endpoint are both absent, mode: "broker" refuses cleanly with NEEDS_SIGN_IN and never falls back to ctx.integration
+  // When host bridge and endpoint are both absent, mode: "broker" refuses cleanly with NEEDS_SIGN_IN (no /connect) and never falls back to ctx.integration
   const absentCache = createBrokerTokenCache({ env: {} })
   const brokerProvider = createSlackProvider(
     { ...webContext({ connected: true }), tool: { list: async () => [] } } as never,
     () => policyOf(undefined, DEFAULT_SCOPES),
     {
       isBroker: (alias) => alias === "corp",
-      resolve: (alias, method, signal) => absentCache.resolve(alias, method, signal),
+      resolve: (alias, method, signal, callOptions) => absentCache.resolve(alias, method, signal, callOptions),
       invalidate: (alias) => absentCache.invalidate(alias),
     },
   )
-  await assert.rejects(() => brokerProvider.identity("corp"), /NEEDS_SIGN_IN:/)
+  await assert.rejects(
+    () => brokerProvider.identity("corp"),
+    (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN" && !error.message.includes("/connect"),
+  )
 })

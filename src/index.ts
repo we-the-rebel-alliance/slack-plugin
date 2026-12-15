@@ -59,7 +59,7 @@ export default Plugin.define({
       options,
       provider: createSlackProvider(ctx, policyFor, {
         isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
-        resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+        resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
         invalidate: (alias) => brokerCache.invalidate(alias),
       }),
       version,

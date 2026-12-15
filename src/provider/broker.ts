@@ -7,14 +7,13 @@
  * host connector bridge is absent and never falls back to `opencode.db`. Tokens are kept only in memory until
  * `expiresAt - 30s` and evicted immediately on `NEEDS_SIGN_IN`.
  */
-import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import {
   CONNECTOR_TOKEN_AUTH_ENV,
   CONNECTOR_TOKEN_URL_ENV,
   connectorToken,
   DEFAULT_CONNECTOR_TOKEN_SYMBOL,
 } from "@we-the-rebel-alliance/plugin-contract/credentials"
-import { failure, needsSignIn } from "../errors.ts"
+import { failure } from "../errors.ts"
 
 export const CONNECTOR_TOKEN_SYMBOL = DEFAULT_CONNECTOR_TOKEN_SYMBOL
 export { CONNECTOR_TOKEN_AUTH_ENV, CONNECTOR_TOKEN_URL_ENV }
@@ -55,7 +54,6 @@ export async function resolveBrokerToken(
   signal?: AbortSignal,
 ): Promise<BrokerToken> {
   const now = options.now ?? Date.now
-  const server = accountName("slack", alias)
   const kind = options.kind ?? "slack"
   const scope = options.scopes !== undefined && options.scopes.length > 0 ? options.scopes.join(" ") : undefined
 
@@ -72,7 +70,14 @@ export async function resolveBrokerToken(
   })
 
   if (!result.ok) {
-    if (result.code === "NEEDS_SIGN_IN") throw needsSignIn(alias, server, method)
+    if (result.code === "NEEDS_SIGN_IN") {
+      const what = result.what.trim() !== "" ? result.what : `${method} has no usable Slack sign-in for the account "${alias}"`
+      const next =
+        result.next.trim() !== ""
+          ? result.next
+          : `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`
+      throw failure(result.code, what, next)
+    }
     throw failure(result.code, result.what, result.next)
   }
 
@@ -83,7 +88,7 @@ export async function resolveBrokerToken(
 }
 
 export interface BrokerTokenCache {
-  resolve(alias: string, method: string, signal?: AbortSignal): Promise<string>
+  resolve(alias: string, method: string, signal?: AbortSignal, options?: { readonly forceRefresh?: boolean }): Promise<string>
   invalidate(alias: string): void
 }
 
@@ -98,12 +103,19 @@ export function createBrokerTokenCache(options: {
   readonly now?: () => number
 } = {}): BrokerTokenCache {
   const cache = new Map<string, BrokerToken>()
+  const invalidated = new Set<string>()
   const now = options.now ?? Date.now
   return {
-    async resolve(alias, method, signal) {
-      const cached = cache.get(alias)
-      if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) {
-        return cached.token
+    async resolve(alias, method, signal, callOptions) {
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(alias)
+      if (forceRefresh) {
+        cache.delete(alias)
+        invalidated.delete(alias)
+      } else {
+        const cached = cache.get(alias)
+        if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) {
+          return cached.token
+        }
       }
       const endpoint = options.endpointFor?.(alias)
       const orgId = options.orgIdFor?.(alias)
@@ -118,6 +130,7 @@ export function createBrokerTokenCache(options: {
           ...(endpoint === undefined ? {} : { endpoint }),
           ...(options.env === undefined ? {} : { env: options.env }),
           ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+          ...(forceRefresh ? { forceRefresh: true } : {}),
           now,
           ...(scopes === undefined ? {} : { scopes }),
         },
@@ -132,6 +145,7 @@ export function createBrokerTokenCache(options: {
     },
     invalidate(alias) {
       cache.delete(alias)
+      invalidated.add(alias)
     },
   }
 }

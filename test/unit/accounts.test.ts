@@ -403,7 +403,7 @@ test("broker mode parses orgId/connectorKind, uses connectorToken bridge, and pe
     })
     const provider = createSlackProvider(ctx as never, () => policyOf(undefined, opts.oauth.scopes), {
       isBroker: (alias) => opts.aliasAuth[alias]?.mode === "broker",
-      resolve: (alias, method, signal) => cache.resolve(alias, method, signal),
+      resolve: (alias, method, signal, callOptions) => cache.resolve(alias, method, signal, callOptions),
       invalidate: (alias) => cache.invalidate(alias),
     })
     const id = await provider.identity("corp")

@@ -131,8 +131,16 @@ function sharedTs(body: Readonly<Record<string, unknown>>, channel: string): str
 /** Optional host connector-token resolver for `mode: "broker"` aliases. */
 export interface BrokerAccess {
   isBroker(alias: string): boolean
-  resolve(alias: string, method: SlackApiMethod, signal?: AbortSignal): Promise<string>
+  resolve(alias: string, method: SlackApiMethod, signal?: AbortSignal, options?: { readonly forceRefresh?: boolean }): Promise<string>
   invalidate?(alias: string): void
+}
+
+function brokerSignInFailure(alias: string, method: SlackApiMethod): SourceError {
+  return failure(
+    "NEEDS_SIGN_IN",
+    `${method} was refused by Slack for the broker account "${alias}"`,
+    `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`,
+  )
 }
 
 /** A fresh provider over one plugin context, with each alias's scope policy for a refusal's shortfall. */
@@ -147,7 +155,19 @@ export function createSlackProvider(
     try {
       return await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias))
     } catch (error) {
-      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") broker!.invalidate?.(alias)
+      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") {
+        broker!.invalidate?.(alias)
+        const refreshed = await broker!.resolve(alias, method, signal, { forceRefresh: true })
+        try {
+          return await webCallWithToken(alias, method, params, refreshed, signal, options, policyFor?.(alias))
+        } catch (retryError) {
+          if (retryError instanceof SourceError && retryError.code === "NEEDS_SIGN_IN") {
+            broker!.invalidate?.(alias)
+            throw brokerSignInFailure(alias, method)
+          }
+          throw retryError
+        }
+      }
       throw error
     }
   }
