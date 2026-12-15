@@ -41,6 +41,8 @@ export interface AliasAuthSettings {
   readonly mode: AccountAuthMode
   readonly oauth?: OAuthOverride
   readonly brokerEndpoint?: string
+  readonly brokerOrgId?: string
+  readonly brokerConnectorKind?: string
 }
 
 /** The options the plugin reads itself. */
@@ -54,12 +56,13 @@ export interface SlackOptions {
 
 const NO_SPACES = /^\S+$/
 const SCOPE = /^[a-z][a-z0-9:._-]{0,63}$/
+const CONNECTOR_KIND = /^[a-z0-9][a-z0-9_-]{0,63}$/
 /** Longer than any metadata address a host serves, and short enough to refuse a pasted document. */
 const MAX_METADATA_URL_LENGTH = 2048
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
 const TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events", "connectorTokenEndpoint"]
 const OAUTH_KEYS = ["client_id", "redirect_uri", "callback_port", "scopes", "client_secret", "auth_server_metadata_url"]
-const BROKER_KEYS = ["endpoint"]
+const BROKER_KEYS = ["endpoint", "orgId", "connectorKind"]
 const EVENTS_KEYS = ["channels"]
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -231,6 +234,8 @@ function parseAliasAuth(profile: unknown, alias: string, globalOAuth: OAuthOptio
     effectiveOAuth(globalOAuth, oauth, alias)
   }
   let brokerEndpoint: string | undefined
+  let brokerOrgId: string | undefined
+  let brokerConnectorKind: string | undefined
   if (profile["broker"] !== undefined) {
     if (mode !== "broker") {
       throw invalid(`accounts.${alias}.broker`, 'applies only when mode is "broker"', 'Set mode to "broker" or remove broker.')
@@ -251,11 +256,27 @@ function parseAliasAuth(profile: unknown, alias: string, globalOAuth: OAuthOptio
       }
       brokerEndpoint = endpoint.trim()
     }
+    const orgIdRaw = rawBroker["orgId"]
+    if (orgIdRaw !== undefined) {
+      if (typeof orgIdRaw !== "string" || orgIdRaw.trim() === "") {
+        throw invalid(`accounts.${alias}.broker.orgId`, "must be a non-empty string", "Set orgId to the organisation identifier or remove it.")
+      }
+      brokerOrgId = orgIdRaw.trim()
+    }
+    const kindRaw = rawBroker["connectorKind"]
+    if (kindRaw !== undefined) {
+      if (typeof kindRaw !== "string" || !CONNECTOR_KIND.test(kindRaw)) {
+        throw invalid(`accounts.${alias}.broker.connectorKind`, "must be a lowercase connector kind such as slack", "Set connectorKind to slack or remove it.")
+      }
+      brokerConnectorKind = kindRaw
+    }
   }
   return {
     mode,
     ...(oauth === undefined ? {} : { oauth }),
     ...(brokerEndpoint === undefined ? {} : { brokerEndpoint }),
+    ...(brokerOrgId === undefined ? {} : { brokerOrgId }),
+    ...(brokerConnectorKind === undefined ? {} : { brokerConnectorKind }),
   }
 }
 

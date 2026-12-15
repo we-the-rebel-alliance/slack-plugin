@@ -556,4 +556,17 @@ test("broker resolver supports env fallback, globalThis bridge, and maps 401/403
     () => resolveBrokerToken("corp", "auth.test", { endpoint: "http://127.0.0.1:4099/t", env: {}, fetch: (async () => ({ status: 502, text: async () => "bad gateway" })) as never }),
     /UNAVAILABLE:.*502/,
   )
+
+  // When host bridge and endpoint are both absent, mode: "broker" refuses cleanly with NEEDS_SIGN_IN and never falls back to ctx.integration
+  const absentCache = createBrokerTokenCache({ env: {} })
+  const brokerProvider = createSlackProvider(
+    { ...webContext({ connected: true }), tool: { list: async () => [] } } as never,
+    () => policyOf(undefined, DEFAULT_SCOPES),
+    {
+      isBroker: (alias) => alias === "corp",
+      resolve: (alias, method, signal) => absentCache.resolve(alias, method, signal),
+      invalidate: (alias) => absentCache.invalidate(alias),
+    },
+  )
+  await assert.rejects(() => brokerProvider.identity("corp"), /NEEDS_SIGN_IN:/)
 })

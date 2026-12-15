@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.6",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.7",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -46,6 +46,8 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `accounts.<alias>.mode` | `oauth` \| `broker` | `"oauth"` | Use OpenCode OAuth (`"oauth"`) or a host connector-token broker (`"broker"`). |
 | `accounts.<alias>.oauth` | object | inherits `oauth` | Per-alias `client_id`, `client_secret`, `redirect_uri`, `callback_port`, `scopes` and `auth_server_metadata_url` overrides. |
 | `accounts.<alias>.broker.endpoint` | string | `connectorTokenEndpoint` | Explicit `http:` or `https:` host connector-token broker URL for a `"broker"` alias. |
+| `accounts.<alias>.broker.orgId` | string | none | Optional organisation identifier forwarded to `connectorToken`. |
+| `accounts.<alias>.broker.connectorKind` | string | `"slack"` | Connector kind passed to `connectorToken`. |
 | `connectorTokenEndpoint` | string | none | Default host connector-token broker URL for `"broker"` aliases. |
 
 ## The Slack app

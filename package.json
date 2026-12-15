@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/slack-plugin",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "private": true,
   "description": "OpenCode plugin for Slack: search and read messages, threads, channels, people, canvases, lists and files, with several workspaces at once",
   "keywords": [
@@ -171,6 +171,17 @@
                   "endpoint": {
                     "type": "string",
                     "description": "Explicit http: or https: host connector-token broker URL for this alias."
+                  },
+                  "orgId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Optional organisation identifier forwarded to connectorToken."
+                  },
+                  "connectorKind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "default": "slack",
+                    "description": "Connector kind passed to connectorToken (default: slack)."
                   }
                 },
                 "additionalProperties": false
@@ -1037,7 +1048,7 @@
     "@opencode/plugin": "2.5.1",
     "@opencode/sdk": "2.5.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.7.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

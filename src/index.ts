@@ -46,6 +46,8 @@ export default Plugin.define({
     }
     const brokerCache = createBrokerTokenCache({
       endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
+      orgIdFor: (alias) => options.aliasAuth[alias]?.brokerOrgId,
+      kindFor: (alias) => options.aliasAuth[alias]?.brokerConnectorKind,
       scopesFor: (alias) => {
         const policy = policyFor(alias)
         return policy === undefined ? undefined : requestedScopes(policy)
