@@ -322,12 +322,12 @@ test("broker mode parses orgId/connectorKind, uses connectorToken bridge, and pe
     accounts: {
       corp: {
         mode: "broker",
-        broker: { orgId: "org_prosus", connectorKind: "slack" },
+        broker: { orgId: "org_acme", connectorKind: "slack" },
       },
     },
   }
   const opts = readOptions(rawOptions)
-  assert.equal(opts.aliasAuth["corp"]?.brokerOrgId, "org_prosus")
+  assert.equal(opts.aliasAuth["corp"]?.brokerOrgId, "org_acme")
   assert.equal(opts.aliasAuth["corp"]?.brokerConnectorKind, "slack")
   assert.throws(() => readOptions({ accounts: { corp: { mode: "broker", broker: { connectorKind: "Bad!" } } } }), /OPTIONS_INVALID:/)
   assert.throws(() => readOptions({ accounts: { corp: { mode: "broker", broker: { orgId: "   " } } } }), /OPTIONS_INVALID:/)
@@ -352,7 +352,7 @@ test("broker mode parses orgId/connectorKind, uses connectorToken bridge, and pe
   store[sym] = Object.freeze({
     connectorToken: async (kind: string, callOpts?: unknown) => {
       seenBridge.push({ kind, opts: callOpts })
-      return { accessToken: tok, expiresIn: 600, orgId: "org_prosus" }
+      return { accessToken: tok, expiresIn: 600, orgId: "org_acme" }
     },
   })
 
@@ -360,7 +360,7 @@ test("broker mode parses orgId/connectorKind, uses connectorToken bridge, and pe
   globalThis.fetch = (async () => ({
     status: 200,
     headers: { get: () => "channels:read,users:read" },
-    json: async () => ({ ok: true, team_id: "T0AACORP01", team: "Prosus", user_id: "U0AACORP01", user: "Ada" }),
+    json: async () => ({ ok: true, team_id: "T0AACORP01", team: "Acme", user_id: "U0AACORP01", user: "Ada" }),
   })) as unknown as typeof globalThis.fetch
 
   try {
@@ -409,7 +409,7 @@ test("broker mode parses orgId/connectorKind, uses connectorToken bridge, and pe
     const id = await provider.identity("corp")
     assert.equal(id.teamId, "T0AACORP01")
     assert.equal(seenBridge[0]?.kind, "slack")
-    assert.equal((seenBridge[0]?.opts as Record<string, unknown>)["orgId"], "org_prosus")
+    assert.equal((seenBridge[0]?.opts as Record<string, unknown>)["orgId"], "org_acme")
     assert.equal((seenBridge[0]?.opts as Record<string, unknown>)["account"], "corp")
     assert.deepEqual(integrationTouched, [], "broker mode must never read or mutate OpenCode integration store")
 
