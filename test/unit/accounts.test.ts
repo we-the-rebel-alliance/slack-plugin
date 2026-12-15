@@ -3,12 +3,18 @@
  * client ID. Nothing here needs a real host: two transforms and a connection store are enough.
  */
 import assert from "node:assert/strict"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { DEFAULT_CONNECTOR_TOKEN_SYMBOL } from "@we-the-rebel-alliance/plugin-contract/credentials"
 import { APP_INTEGRATION_ID, registerAppIntegration, registerSlackAccounts, resolveClient, serverConfig, serverName } from "../../src/accounts.ts"
 import { DEFAULT_SCOPES, READ_SCOPES, WRITE_SCOPES } from "../../src/defaults.ts"
 import { manifest } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
+import { createBrokerTokenCache } from "../../src/provider/broker.ts"
+import { createSlackProvider } from "../../src/provider/slack.ts"
 import { policyOf, requestedScopes } from "../../src/scopes.ts"
 
 const OPTIONS = readOptions({ accounts: { work: {}, personal: { scopes: ["channels:read"] } }, oauth: { client_id: "1234.5678", scopes: ["channels:read", "users:read"] } })
@@ -309,4 +315,125 @@ test("mixed oauth and broker accounts never leak global client_id or client_secr
   assert.equal(corpMetaOauth["client_id"], undefined)
   assert.equal(corpMetaOauth["client_secret"], undefined)
   assert.equal(corpMetaOauth["auth_server_metadata_url"], "https://broker.example.test/slack/meta")
+})
+
+test("broker mode parses orgId/connectorKind, uses connectorToken bridge, and persists zero secrets on disk", async () => {
+  const rawOptions = {
+    accounts: {
+      corp: {
+        mode: "broker",
+        broker: { orgId: "org_acme", connectorKind: "slack" },
+      },
+    },
+  }
+  const opts = readOptions(rawOptions)
+  assert.equal(opts.aliasAuth["corp"]?.brokerOrgId, "org_acme")
+  assert.equal(opts.aliasAuth["corp"]?.brokerConnectorKind, "slack")
+  assert.throws(() => readOptions({ accounts: { corp: { mode: "broker", broker: { connectorKind: "Bad!" } } } }), /OPTIONS_INVALID:/)
+  assert.throws(() => readOptions({ accounts: { corp: { mode: "broker", broker: { orgId: "   " } } } }), /OPTIONS_INVALID:/)
+
+  const tmpBase = process.env["TMPDIR"] ?? tmpdir()
+  mkdirSync(tmpBase, { recursive: true })
+  const sandbox = mkdtempSync(join(tmpBase, "slack-broker-zero-"))
+  const prevHome = process.env["HOME"]
+  const prevXdgData = process.env["XDG_DATA_HOME"]
+  const prevXdgConfig = process.env["XDG_CONFIG_HOME"]
+  process.env["HOME"] = sandbox
+  process.env["XDG_DATA_HOME"] = join(sandbox, "data")
+  process.env["XDG_CONFIG_HOME"] = join(sandbox, "config")
+  mkdirSync(process.env["XDG_DATA_HOME"], { recursive: true })
+  mkdirSync(process.env["XDG_CONFIG_HOME"], { recursive: true })
+
+  const sym = Symbol.for(DEFAULT_CONNECTOR_TOKEN_SYMBOL)
+  const store = globalThis as unknown as Record<symbol, unknown>
+  const prevBridge = store[sym]
+  const tok = ["xoxp", "ephemeral", "600s"].join("-")
+  const seenBridge: { kind: string; opts: unknown }[] = []
+  store[sym] = Object.freeze({
+    connectorToken: async (kind: string, callOpts?: unknown) => {
+      seenBridge.push({ kind, opts: callOpts })
+      return { accessToken: tok, expiresIn: 600, orgId: "org_acme" }
+    },
+  })
+
+  const prevFetch = globalThis.fetch
+  globalThis.fetch = (async () => ({
+    status: 200,
+    headers: { get: () => "channels:read,users:read" },
+    json: async () => ({ ok: true, team_id: "T0AACORP01", team: "Acme", user_id: "U0AACORP01", user: "Ada" }),
+  })) as unknown as typeof globalThis.fetch
+
+  try {
+    const servers = new Map<string, Record<string, unknown>>()
+    const integrationTouched: string[] = []
+    const ctx = {
+      options: rawOptions,
+      tool: { list: async () => [] },
+      integration: {
+        transform: async () => {
+          integrationTouched.push("transform")
+        },
+        connection: {
+          active: async () => {
+            integrationTouched.push("active")
+            return undefined
+          },
+          resolve: async () => {
+            integrationTouched.push("resolve")
+            return undefined
+          },
+        },
+      },
+      mcp: {
+        list: async () => ({ data: [] }),
+        transform: async (callback: (editor: { set(name: string, cfg: Record<string, unknown>): void }) => void) => {
+          callback({ set: (name, cfg) => void servers.set(name, cfg) })
+        },
+      },
+    }
+    const reg = await registerSlackAccounts(ctx as never, manifest, opts, { problem: "no global client ID" })
+    assert.deepEqual(reg.problems, [])
+    assert.deepEqual(servers.get("slack-corp"), { type: "remote", url: "https://mcp.slack.com/mcp", oauth: false })
+
+    const cache = createBrokerTokenCache({
+      endpointFor: (alias) => opts.aliasAuth[alias]?.brokerEndpoint ?? opts.connectorTokenEndpoint,
+      orgIdFor: (alias) => opts.aliasAuth[alias]?.brokerOrgId,
+      kindFor: (alias) => opts.aliasAuth[alias]?.brokerConnectorKind,
+      scopesFor: (_alias) => requestedScopes(policyOf(undefined, opts.oauth.scopes)),
+    })
+    const provider = createSlackProvider(ctx as never, () => policyOf(undefined, opts.oauth.scopes), {
+      isBroker: (alias) => opts.aliasAuth[alias]?.mode === "broker",
+      resolve: (alias, method, signal) => cache.resolve(alias, method, signal),
+      invalidate: (alias) => cache.invalidate(alias),
+    })
+    const id = await provider.identity("corp")
+    assert.equal(id.teamId, "T0AACORP01")
+    assert.equal(seenBridge[0]?.kind, "slack")
+    assert.equal((seenBridge[0]?.opts as Record<string, unknown>)["orgId"], "org_acme")
+    assert.equal((seenBridge[0]?.opts as Record<string, unknown>)["account"], "corp")
+    assert.deepEqual(integrationTouched, [], "broker mode must never read or mutate OpenCode integration store")
+
+    const walkFiles = (dir: string): string[] => {
+      if (!existsSync(dir)) return []
+      return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? walkFiles(join(dir, entry.name)) : [join(dir, entry.name)],
+      )
+    }
+    for (const file of walkFiles(sandbox)) {
+      const content = readFileSync(file, "utf8")
+      assert.equal(content.includes(tok), false, `${file} persisted broker access token`)
+      assert.equal(/clientSecret|client_secret|refresh_token/.test(content), false, `${file} persisted OAuth secret`)
+    }
+  } finally {
+    globalThis.fetch = prevFetch
+    if (prevBridge === undefined) delete store[sym]
+    else store[sym] = prevBridge
+    if (prevHome === undefined) delete process.env["HOME"]
+    else process.env["HOME"] = prevHome
+    if (prevXdgData === undefined) delete process.env["XDG_DATA_HOME"]
+    else process.env["XDG_DATA_HOME"] = prevXdgData
+    if (prevXdgConfig === undefined) delete process.env["XDG_CONFIG_HOME"]
+    else process.env["XDG_CONFIG_HOME"] = prevXdgConfig
+    rmSync(sandbox, { recursive: true, force: true })
+  }
 })

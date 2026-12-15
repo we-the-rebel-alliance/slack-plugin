@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.7 (2026-12-15)
+
+Adopts `@we-the-rebel-alliance/plugin-contract` `v0.7.0` (`5d923a0523b0aed03313f5882d7735cef458f382`) and wires Wave A host-brokered `connectorToken("slack", ...)` authentication for `mode: "broker"` accounts:
+
+- **Host connector-token broker (`mode: "broker"`):** `src/provider/broker.ts` resolves short-lived Slack access tokens through `plugin-contract`'s `connectorToken(kind, options)` (`Symbol.for("opencode.plugin.connectorToken")` or `OPENCODE_CONNECTOR_TOKEN_URL`) with optional `accounts.<alias>.broker.orgId` and `connectorKind`, zero `clientSecret` / `refresh_token` persistence in `opencode.db` / `opencode.json` / disk, and clean `NEEDS_SIGN_IN` refusal when the host bridge is absent.
+- **Per-alias OAuth & hosted redirects:** preserves standalone personal OAuth and per-alias `accounts.<alias>.oauth` overrides (`client_id`, `client_secret`, `redirect_uri`, `callback_port`, `scopes`, `auth_server_metadata_url`).
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `NOTICE`, `fixtures/conformance.json`, and this changelog name version `0.0.7`.
+
 ## 0.0.6 (2026-12-14)
 
 Moves the plugin to OpenCode 2.5.1 and plugin-contract v0.6.0, and adopts the organisation's repository standards check.
