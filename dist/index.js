@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.7. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.8. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -25557,7 +25557,6 @@ function normalizeExpiryMs(expiresAt, expiresIn, nowMs) {
 }
 async function resolveBrokerToken(alias, method, options = {}, signal) {
   const now = options.now ?? Date.now;
-  const server = accountName("slack", alias);
   const kind = options.kind ?? "slack";
   const scope2 = options.scopes !== void 0 && options.scopes.length > 0 ? options.scopes.join(" ") : void 0;
   const result = await connectorToken(kind, {
@@ -25572,7 +25571,11 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
     ...signal === void 0 ? {} : { signal }
   });
   if (!result.ok) {
-    if (result.code === "NEEDS_SIGN_IN") throw needsSignIn(alias, server, method);
+    if (result.code === "NEEDS_SIGN_IN") {
+      const what = result.what.trim() !== "" ? result.what : `${method} has no usable Slack sign-in for the account "${alias}"`;
+      const next = result.next.trim() !== "" ? result.next : `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`;
+      throw failure3(result.code, what, next);
+    }
     throw failure3(result.code, result.what, result.next);
   }
   const expiresAtMs = normalizeExpiryMs(result.value.expiresAt, result.value.expiresIn, now());
@@ -25580,12 +25583,19 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
 }
 function createBrokerTokenCache(options = {}) {
   const cache2 = /* @__PURE__ */ new Map();
+  const invalidated = /* @__PURE__ */ new Set();
   const now = options.now ?? Date.now;
   return {
-    async resolve(alias, method, signal) {
-      const cached2 = cache2.get(alias);
-      if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
-        return cached2.token;
+    async resolve(alias, method, signal, callOptions) {
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(alias);
+      if (forceRefresh) {
+        cache2.delete(alias);
+        invalidated.delete(alias);
+      } else {
+        const cached2 = cache2.get(alias);
+        if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
+          return cached2.token;
+        }
       }
       const endpoint = options.endpointFor?.(alias);
       const orgId = options.orgIdFor?.(alias);
@@ -25600,6 +25610,7 @@ function createBrokerTokenCache(options = {}) {
           ...endpoint === void 0 ? {} : { endpoint },
           ...options.env === void 0 ? {} : { env: options.env },
           ...options.fetch === void 0 ? {} : { fetch: options.fetch },
+          ...forceRefresh ? { forceRefresh: true } : {},
           now,
           ...scopes === void 0 ? {} : { scopes }
         },
@@ -25614,6 +25625,7 @@ function createBrokerTokenCache(options = {}) {
     },
     invalidate(alias) {
       cache2.delete(alias);
+      invalidated.add(alias);
     }
   };
 }
@@ -25916,6 +25928,13 @@ function sharedTs(body, channel) {
   }
   return void 0;
 }
+function brokerSignInFailure(alias, method) {
+  return failure3(
+    "NEEDS_SIGN_IN",
+    `${method} was refused by Slack for the broker account "${alias}"`,
+    `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`
+  );
+}
 function createSlackProvider(ctx, policyFor, broker) {
   const server = (alias) => serverName(alias);
   const callBroker = async (alias, method, params, signal, options) => {
@@ -25923,7 +25942,19 @@ function createSlackProvider(ctx, policyFor, broker) {
     try {
       return await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias));
     } catch (error2) {
-      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") broker.invalidate?.(alias);
+      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") {
+        broker.invalidate?.(alias);
+        const refreshed = await broker.resolve(alias, method, signal, { forceRefresh: true });
+        try {
+          return await webCallWithToken(alias, method, params, refreshed, signal, options, policyFor?.(alias));
+        } catch (retryError) {
+          if (retryError instanceof SourceError && retryError.code === "NEEDS_SIGN_IN") {
+            broker.invalidate?.(alias);
+            throw brokerSignInFailure(alias, method);
+          }
+          throw retryError;
+        }
+      }
       throw error2;
     }
   };
@@ -26145,7 +26176,7 @@ var src_default = Plugin.define({
       options,
       provider: createSlackProvider(ctx, policyFor, {
         isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
-        resolve: (alias, method, signal) => brokerCache.resolve(alias, method, signal),
+        resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
         invalidate: (alias) => brokerCache.invalidate(alias)
       }),
       version: version2,

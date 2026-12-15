@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.8 (2026-12-15)
+
+Hardens `mode: "broker"` error guidance and single-retry token refresh:
+
+- **Preserved host sign-in guidance:** `src/provider/broker.ts` preserves `result.what` and `result.next` (including host-supplied sign-in URLs) when `connectorToken` returns `NEEDS_SIGN_IN`, falling back to workspace connector settings guidance instead of `/connect` (`oauth: false`).
+- **Broker retry on Slack auth refusal:** `src/provider/slack.ts` (`callBroker`) and `src/provider/broker.ts` (`createBrokerTokenCache`) evict the cached token and perform one `forceRefresh: true` retry via `connectorToken` when Slack returns `invalid_auth`, `token_expired`, or `token_revoked` (or after `invalidate(alias)`), and throw broker remediation instead of `/connect` if the retry is still refused.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, and this changelog name version `0.0.8`.
+
 ## 0.0.7 (2026-12-15)
 
 Adopts `@we-the-rebel-alliance/plugin-contract` `v0.7.0` (`5d923a0523b0aed03313f5882d7735cef458f382`) and wires Wave A host-brokered `connectorToken("slack", ...)` authentication for `mode: "broker"` accounts:

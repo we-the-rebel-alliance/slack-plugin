@@ -11,7 +11,7 @@ List each workspace as an alias in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.7",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.8",
       "options": { "accounts": { "work": { "access": "write" }, "personal": { "access": "read" } } }
     }
   ]
