@@ -1039,6 +1039,13 @@
     ],
     "events": {
       "changed": {}
+    },
+    "x-memory2": {
+      "capture_kind": {
+        "slack.workspace": "slack",
+        "slack.mentions": "slack",
+        "slack.direct": "slack"
+      }
     }
   },
   "overrides": {
