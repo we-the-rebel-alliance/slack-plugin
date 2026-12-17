@@ -540,6 +540,7 @@
       {
         "id": "slack.workspace",
         "kind": "events",
+        "category": "chat",
         "reads": "message",
         "method": "events_list",
         "input": {
@@ -592,6 +593,7 @@
       {
         "id": "slack.mentions",
         "kind": "events",
+        "category": "chat",
         "reads": "message",
         "method": "mentions_list",
         "input": {
@@ -620,6 +622,7 @@
       {
         "id": "slack.direct",
         "kind": "events",
+        "category": "chat",
         "reads": "message",
         "method": "direct_list",
         "input": {
@@ -1071,18 +1074,11 @@
             },
             "revoked": {
               "type": "boolean"
-            },
-            "trust": {
-              "type": "string",
-              "enum": [
-                "untrusted"
-              ]
             }
           },
           "required": [
             "account",
-            "revoked",
-            "trust"
+            "revoked"
           ],
           "additionalProperties": false
         }
@@ -1090,13 +1086,6 @@
     ],
     "events": {
       "changed": {}
-    },
-    "x-memory2": {
-      "capture_kind": {
-        "slack.workspace": "slack",
-        "slack.mentions": "slack",
-        "slack.direct": "slack"
-      }
     }
   },
   "overrides": {

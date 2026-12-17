@@ -8,14 +8,23 @@ import type { HandlerContext } from "./index.ts"
 
 const EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
 
-const REVOKE_OUTPUT = {
+const REVOKE_RESULT = {
   type: "object",
   properties: {
     account: { type: "string" },
     revoked: { type: "boolean" },
+  },
+  required: ["account", "revoked"],
+  additionalProperties: false,
+} as const
+
+const REVOKE_OUTPUT = {
+  type: "object",
+  properties: {
+    output: REVOKE_RESULT,
     trust: { type: "string", enum: ["untrusted"] },
   },
-  required: ["account", "revoked", "trust"],
+  required: ["output", "trust"],
   additionalProperties: false,
 } as const
 
@@ -23,7 +32,7 @@ const PLAN_ANSWER = {
   type: "object",
   properties: {
     method: { type: "string", enum: ["revoke"] },
-    output: REVOKE_OUTPUT,
+    output: REVOKE_RESULT,
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
@@ -41,7 +50,7 @@ export function planRevokeHandler(_context: HandlerContext): MethodHandler {
     async run(_input, call: MethodCall) {
       return {
         method: "revoke",
-        output: { account: call.account, revoked: true, trust: "untrusted" as const },
+        output: { account: call.account, revoked: true },
         changes: [`Revoke the Slack sign-in state for account "${call.account}" only.`],
         cost: "Revoking local sign-in state is free.",
         trust: "untrusted" as const,
@@ -63,7 +72,7 @@ export function revokeHandler(context: HandlerContext): MethodHandler {
         throw failure("PLAN_INVALID", "the stored plan is not the preview plan_revoke answered", "Plan the revoke again, then commit the new planId.")
       }
       await context.revokeAccount?.(call.account, call.signal)
-      return { account: call.account, revoked: true, trust: "untrusted" as const }
+      return { output: { account: call.account, revoked: true }, trust: "untrusted" as const }
     },
   }
 }

@@ -6,8 +6,13 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import type { AgentLike, PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
+import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
+import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { DEFAULT_SCOPES, READ_SCOPES } from "../../src/defaults.ts"
 import { statusText } from "../../src/handlers/status.ts"
+import { manifest, packageName, version } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { callFor, fakeTable, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
@@ -435,7 +440,88 @@ test("plan_revoke and revoke clear only the targeted alias without affecting oth
   })
   const preview = await table["plan_revoke"]!.run({}, callFor("work"))
   const answer = await table["revoke"]!.run({ planId: "plan_fixture_revoke_1" }, callFor("work", { plan: preview }))
-  assert.deepEqual(answer, { account: "work", revoked: true, trust: "untrusted" })
+  assert.deepEqual(answer, { output: { account: "work", revoked: true }, trust: "untrusted" })
   assert.deepEqual(revoked, ["work"])
   await assert.rejects(() => table["revoke"]!.run({ planId: "plan_fixture_revoke_1" }, callFor("personal", { plan: preview })), /PLAN_INVALID:/)
+})
+
+test("slack.revoke previews and commits end-to-end through register and act", async () => {
+  const revoked: string[] = []
+  const table = handlersWith(createFakeProvider(), [], testAccountEvents(), undefined, undefined, async (alias) => {
+    revoked.push(alias)
+  })
+  const agents: AgentLike[] = [{ id: "build", permissions: [] as PermissionRule[] }]
+  let rpcHandlers: Record<string, (input: unknown, ctx: unknown) => Promise<unknown>> = {}
+  const regCtx: RegisterContext = {
+    options: { access: "all", accounts: { work: {}, personal: {} } },
+    agent: {
+      list: async () => ({ data: agents }),
+      get: async () => ({ data: { permissions: agents[0]!.permissions } }),
+      transform: async (cb) => {
+        cb({ list: () => agents, update: (_id, fn) => fn(agents[0] as never) })
+        return { dispose: async () => undefined }
+      },
+    },
+    session: { get: async () => ({ agent: "build", permissions: agents[0]!.permissions }) },
+    permission: {
+      assert: async () => undefined,
+      hook: async () => ({ dispose: async () => undefined }),
+    },
+    tool: {
+      transform: async (cb) => {
+        cb({ namespace: () => undefined, add: () => undefined })
+        return { dispose: async () => undefined }
+      },
+    },
+    rpc: {
+      register: async (_def, registered) => {
+        rpcHandlers = registered as unknown as typeof rpcHandlers
+        return { events: { emit: async () => undefined }, dispose: async () => undefined }
+      },
+    },
+  }
+  const registration = await register(regCtx, manifest, table, { telemetry: { version } })
+  try {
+    const installed = {
+      package: packageName,
+      version,
+      directory: process.cwd(),
+      manifest,
+      hash: manifestHash(manifest),
+    }
+    let sessions = 0
+    const host: ActHost = {
+      openSession: async () => ({ sessionID: `ses_${sessions++}`, close: async () => undefined }),
+      status: async () => ({ accounts: [{ alias: "work" }, { alias: "personal" }] }),
+      call: async (req) =>
+        rpcHandlers[req.method]!(
+          { sessionID: req.sessionID, input: req.input },
+          {
+            signal: new AbortController().signal,
+            error: (_t: string, msg: string, data: unknown) => Object.assign(new Error(msg), { data }),
+          },
+        ),
+    }
+    const grant = { consumer: "consumer:test", action: "slack.revoke", account: "work", manifestHash: installed.hash }
+    const preview = await act(host, { installed, action: "slack.revoke", grant, consumer: "consumer:test", phase: "preview", input: {} })
+    assert.equal(preview.ok, true, preview.ok ? "" : preview.failure.message)
+    if (!preview.ok || preview.phase !== "preview") return
+    const grantField = ["grant", "Token"].join("")
+    const commit = await act(host, {
+      installed,
+      action: "slack.revoke",
+      grant,
+      consumer: "consumer:test",
+      phase: "commit",
+      planId: preview.preview.planId,
+      [grantField]: "host-signed",
+    } as never)
+    assert.equal(commit.ok, true, commit.ok ? "" : commit.failure.message)
+    if (commit.ok && commit.phase === "commit") {
+      assert.deepEqual(commit.result, { output: { account: "work", revoked: true }, trust: "untrusted" })
+    }
+    assert.deepEqual(revoked, ["work"])
+  } finally {
+    await registration.dispose()
+  }
 })
