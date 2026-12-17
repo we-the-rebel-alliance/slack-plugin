@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.9 (2026-12-17)
+
+Declares the connected capture kind for every source so auto-discovery can bind Slack without hardcoding the plugin:
+
+- **Capture-kind hint:** `capabilities.x-memory2.capture_kind` maps `slack.workspace`, `slack.mentions` and `slack.direct` to `slack`, and `docs/capabilities.md` documents the hint for source discovery.
+- **Extension validation:** a unit test proves the contract accepts the extension, includes it in the manifest hash, and refuses an ordinary key of that name.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, and this changelog name version `0.0.9`.
+
 ## 0.0.8 (2026-12-15)
 
 Hardens `mode: "broker"` error guidance and single-retry token refresh:
