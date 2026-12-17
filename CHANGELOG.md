@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.10 (2026-12-17)
+
+Adopts plugin-contract v0.8.0 neutral source categories and removes the deprecated `x-memory2` capture-kind extension:
+
+- **Source categories:** `capabilities.sources` declares `category: "chat"` on `slack.workspace`, `slack.mentions` and `slack.direct`, and no longer carries `x-memory2.capture_kind`; `docs/capabilities.md` and `test/unit/source-category.test.ts` pin the new manifest.
+- **Contract pin:** `@we-the-rebel-alliance/plugin-contract` moves to the released `v0.8.0` tag, which names commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`.
+- Also includes the multi-account reconciliation and `slack.revoke` output alignment merged on master for v0.8.0.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, install pins, and this changelog name version `0.0.10`.
+
 ## 0.0.9 (2026-12-17)
 
 Declares the connected capture kind for every source so auto-discovery can bind Slack without hardcoding the plugin:
