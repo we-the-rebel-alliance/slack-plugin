@@ -74,8 +74,15 @@ export function callFor(account: string, options: { readonly bus?: Bus; readonly
 }
 
 /** The handler table over a fake provider, with its own account log unless the test names one. */
-export function handlersWith(provider: SlackProvider, problems: readonly string[] = [], accountEvents: AccountTelemetry = testAccountEvents(), profiles: readonly AccountProfile[] = PROFILES, options: SlackOptions = OPTIONS): HandlerTable {
-  return createHandlers({ manifest, profiles, options, provider, version, hostVersion: "2.5.1", problems, accountEvents })
+export function handlersWith(
+  provider: SlackProvider,
+  problems: readonly string[] = [],
+  accountEvents: AccountTelemetry = testAccountEvents(),
+  profiles: readonly AccountProfile[] = PROFILES,
+  options: SlackOptions = OPTIONS,
+  revokeAccount?: (alias: string, signal?: AbortSignal) => Promise<void>,
+): HandlerTable {
+  return createHandlers({ manifest, profiles, options, provider, version, hostVersion: "2.5.1", problems, accountEvents, revokeAccount })
 }
 
 /** The table over the default fake. */

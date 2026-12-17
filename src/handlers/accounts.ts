@@ -20,6 +20,7 @@ const ACCOUNTS_SCHEMA = {
       items: {
         type: "object",
         properties: {
+          account: { type: "string", minLength: 1 },
           credentialID: { type: "string", minLength: 1 },
           teamId: { type: "string", minLength: 1 },
           team: { type: "string", minLength: 1 },
@@ -28,7 +29,7 @@ const ACCOUNTS_SCHEMA = {
           enterpriseId: { type: "string", minLength: 1 },
           active: { type: "boolean" },
         },
-        required: ["credentialID", "teamId", "userId", "active"],
+        required: ["account", "credentialID", "teamId", "userId", "active"],
         additionalProperties: false,
       },
     },
@@ -40,7 +41,7 @@ const ACCOUNTS_SCHEMA = {
 /** The accounts handler: one `auth.test` per credential, without changing which one is active. */
 export function accountsHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "List every signed-in Slack account by its OpenCode credential id, with the workspace and user names Slack gives and which credential is active.",
+    description: "List every signed-in Slack account by its alias and OpenCode credential id, with the workspace and user names Slack gives and which credential is active.",
     input: EMPTY_INPUT,
     output: ACCOUNTS_SCHEMA,
     async run(_input, call) {
@@ -55,6 +56,7 @@ export function accountsHandler(context: HandlerContext): MethodHandler {
         }
         for (const account of signedIn) {
           accounts.push({
+            account: profile.alias,
             credentialID: account.credentialID,
             teamId: account.identity.teamId,
             ...(account.identity.teamName === undefined ? {} : { team: account.identity.teamName }),

@@ -16,7 +16,7 @@ import { createHost } from "@we-the-rebel-alliance/plugin-contract/kit"
 const REPO = new URL("../..", import.meta.url).pathname
 const PACKAGE = "@we-the-rebel-alliance/slack-plugin"
 const VERSION = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { readonly version: string }).version
-const OWN_METHODS = ["status", "accounts_list", "probe", "events_list", "thread_read", "channels_list", "mentions_list", "direct_list", "direct_thread_read", "plan_reply", "reply", "plan_send", "send", "plan_delete", "delete", "plan_mark_read", "mark_read", "plan_channel_invite", "channel_invite"]
+const OWN_METHODS = ["status", "accounts_list", "probe", "events_list", "thread_read", "channels_list", "mentions_list", "direct_list", "direct_thread_read", "plan_reply", "reply", "plan_send", "send", "plan_delete", "delete", "plan_mark_read", "mark_read", "plan_channel_invite", "channel_invite", "plan_revoke", "revoke"]
 
 function run(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: "utf8", env: { ...process.env, npm_config_update_notifier: "false" } })

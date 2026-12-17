@@ -26,6 +26,8 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `mark_read` | write | optional | `conversations.mark` |
 | `plan_channel_invite` | read | optional | none |
 | `channel_invite` | share | optional | `conversations.invite` |
+| `plan_revoke` | read | optional | none |
+| `revoke` | write | optional | none |
 | `mcp:slack_add_list_record` | write | optional | none |
 | `mcp:slack_add_reaction` | write | optional | none |
 | `mcp:slack_complete_file_upload` | send | optional | none |
@@ -71,6 +73,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `slack.delete` | irreversible | `plan_delete` | `delete` |
 | `slack.mark-read` | local | `plan_mark_read` | `mark_read` |
 | `slack.channel-invite` | notify | `plan_channel_invite` | `channel_invite` |
+| `slack.revoke` | local | `plan_revoke` | `revoke` |
 
 ### Bus events
 

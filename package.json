@@ -410,6 +410,17 @@
         "commits": "plan_channel_invite",
         "effect": "ask"
       },
+      "plan_revoke": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "revoke": {
+        "class": "write",
+        "accounts": "optional",
+        "commits": "plan_revoke",
+        "effect": "ask"
+      },
       "mcp:slack_add_list_record": {
         "class": "write",
         "accounts": "optional"
@@ -1035,6 +1046,46 @@
           ],
           "additionalProperties": false
         }
+      },
+      {
+        "id": "slack.revoke",
+        "effect": "local",
+        "preview": "plan_revoke",
+        "commit": "revoke",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            }
+          },
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "revoked": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "revoked",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
       }
     ],
     "events": {
@@ -1055,7 +1106,7 @@
     "@opencode/plugin": "2.5.1",
     "@opencode/sdk": "2.5.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.7.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"
