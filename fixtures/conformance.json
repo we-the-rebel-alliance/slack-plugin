@@ -1235,6 +1235,30 @@
           "trust": "untrusted"
         }
       }
+    },
+    {
+      "id": "slack.revoke",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "revoked": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Revoke the Slack sign-in state for account \"work\" only."
+          ],
+          "cost": "Revoking local sign-in state is free.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "revoked": true,
+          "trust": "untrusted"
+        }
+      }
     }
   ],
   "rpc": {
@@ -1259,7 +1283,8 @@
       },
       "plan_delete": {
         "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"
-      }
+      },
+      "plan_revoke": {}
     },
     "calls": [
       {

@@ -121,6 +121,8 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const markReadCommit = await run("mark_read", { planId: "plan_fixture_mark_read_1" }, "work", markReadPreview)
   const invitePreview = await run("plan_channel_invite", INVITE)
   const inviteCommit = await run("channel_invite", { planId: "plan_fixture_invite_1" }, "work", invitePreview)
+  const revokePreview = await run("plan_revoke", {})
+  const revokeCommit = await run("revoke", { planId: "plan_fixture_revoke_1" }, "work", revokePreview)
   // The personal sign-in holds only the read scopes, so its status shows what a Read and write sign-in would add.
   const statusTable = handlersWith(createFakeProvider({ asOf: AS_OF, scopes: { personal: READ_SCOPES } }))
   const status = await statusTable["status"]!.run({}, callFor("default"))
@@ -222,6 +224,7 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       { id: "slack.delete", preview: { answer: previewOf(deletePreview) }, commit: { answer: deleteCommit } },
       { id: "slack.mark-read", preview: { answer: previewOf(markReadPreview) }, commit: { answer: markReadCommit } },
       { id: "slack.channel-invite", preview: { answer: previewOf(invitePreview) }, commit: { answer: inviteCommit } },
+      { id: "slack.revoke", preview: { answer: previewOf(revokePreview) }, commit: { answer: revokeCommit } },
     ],
     rpc: {
       inputs: {
@@ -230,6 +233,7 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         plan_channel_invite: INVITE,
         plan_send: { to: SEND_TO, text: SEND_TEXT },
         plan_delete: { permalink: DELETE_PERMALINK },
+        plan_revoke: {},
       },
       calls: [{ method: "mark_read", ask: "denied", expect: { code: "PERMISSION_DENIED" } }],
     },

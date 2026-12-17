@@ -1,0 +1,69 @@
+/**
+ * `plan_revoke` and `revoke`: per-alias revocation of cached broker tokens and MCP OAuth connection state,
+ * without touching `slack-app` or any other workspace alias.
+ */
+import { COMMIT_INPUT, type MethodCall, type MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { failure } from "../errors.ts"
+import type { HandlerContext } from "./index.ts"
+
+const EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: false } as const
+
+const REVOKE_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    revoked: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["account", "revoked", "trust"],
+  additionalProperties: false,
+} as const
+
+const PLAN_ANSWER = {
+  type: "object",
+  properties: {
+    method: { type: "string", enum: ["revoke"] },
+    output: REVOKE_OUTPUT,
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    cost: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] },
+  },
+  required: ["method", "output", "changes", "cost", "trust"],
+  additionalProperties: false,
+} as const
+
+/** Preview revoking one Slack workspace alias. */
+export function planRevokeHandler(_context: HandlerContext): MethodHandler {
+  return {
+    description: "Preview revoking the Slack sign-in state for one workspace account alias.",
+    input: EMPTY_INPUT,
+    output: PLAN_ANSWER,
+    async run(_input, call: MethodCall) {
+      return {
+        method: "revoke",
+        output: { account: call.account, revoked: true, trust: "untrusted" as const },
+        changes: [`Revoke the Slack sign-in state for account "${call.account}" only.`],
+        cost: "Revoking local sign-in state is free.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** Commit revoking one Slack workspace alias: clears broker token cache and marks that alias's connection as needing sign-in. */
+export function revokeHandler(context: HandlerContext): MethodHandler {
+  return {
+    description: "Revoke the Slack sign-in state for one workspace account alias after preview confirmation.",
+    input: COMMIT_INPUT,
+    output: REVOKE_OUTPUT,
+    async run(_input, call: MethodCall) {
+      const plan = typeof call.plan === "object" && call.plan !== null && !Array.isArray(call.plan) ? (call.plan as Record<string, unknown>) : {}
+      const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? (plan["output"] as Record<string, unknown>) : {}
+      if (plan["method"] !== "revoke" || output["account"] !== call.account) {
+        throw failure("PLAN_INVALID", "the stored plan is not the preview plan_revoke answered", "Plan the revoke again, then commit the new planId.")
+      }
+      await context.revokeAccount?.(call.account, call.signal)
+      return { account: call.account, revoked: true, trust: "untrusted" as const }
+    },
+  }
+}

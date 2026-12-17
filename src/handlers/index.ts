@@ -19,6 +19,7 @@ import { markReadHandler, planMarkReadHandler } from "./mark-read.ts"
 import { mentionsListHandler } from "./mentions-list.ts"
 import { probeHandler } from "./probe.ts"
 import { planReplyHandler, replyHandler } from "./reply.ts"
+import { planRevokeHandler, revokeHandler } from "./revoke.ts"
 import { planSendHandler, sendHandler } from "./send.ts"
 import { statusHandler } from "./status.ts"
 import { directThreadReadHandler, threadReadHandler } from "./thread-read.ts"
@@ -37,6 +38,8 @@ export interface HandlerContext {
   readonly problems: readonly string[]
   /** The contract's account recorder, built once in setup: every status list goes to it, one event per changed alias. */
   readonly accountEvents: AccountTelemetry
+  /** Optional hook to revoke one alias's session/broker state without affecting `slack-app` or other aliases. */
+  readonly revokeAccount?: ((alias: string, signal?: AbortSignal) => Promise<void>) | undefined
 }
 
 /** Every handler, by the method name the manifest declares. */
@@ -61,5 +64,7 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     mark_read: markReadHandler(context),
     plan_channel_invite: planChannelInviteHandler(context),
     channel_invite: channelInviteHandler(context),
+    plan_revoke: planRevokeHandler(context),
+    revoke: revokeHandler(context),
   }
 }

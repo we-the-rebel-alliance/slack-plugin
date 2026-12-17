@@ -366,13 +366,13 @@ test("status text names each account's Slack user and workspace", async () => {
   assert.match(text, /^- personal: ready \(Ana Silva \(personal\), Home\)$/m)
 })
 
-test("accounts_list names every signed-in account by credential id, workspace and user", async () => {
+test("accounts_list names every signed-in account by alias, credential id, workspace and user", async () => {
   const answer = (await fakeTable()["accounts_list"]!.run({}, callFor("default"))) as {
-    accounts: { credentialID: string; teamId: string; team?: string; userId: string; user?: string; enterpriseId?: string; active: boolean }[]
+    accounts: { account: string; credentialID: string; teamId: string; team?: string; userId: string; user?: string; enterpriseId?: string; active: boolean }[]
   }
   assert.deepEqual(answer.accounts, [
-    { credentialID: "cred-work", teamId: "T0AAWORK01", team: "Acme", userId: "U0AAANA001", user: "Ana Silva", active: true },
-    { credentialID: "cred-personal", teamId: "T0BBPERS01", team: "Home", userId: "U0BBANA002", user: "Ana Silva (personal)", active: true },
+    { account: "work", credentialID: "cred-work", teamId: "T0AAWORK01", team: "Acme", userId: "U0AAANA001", user: "Ana Silva", active: true },
+    { account: "personal", credentialID: "cred-personal", teamId: "T0BBPERS01", team: "Home", userId: "U0BBANA002", user: "Ana Silva (personal)", active: true },
   ])
 })
 
@@ -426,4 +426,16 @@ test("probe names the enterprise organization on a grid", async () => {
     { id: "slack-team:T0AAWORK01", label: "Acme" },
     { id: "slack-enterprise:E0AAENT001", label: "Acme Grid" },
   ])
+})
+
+test("plan_revoke and revoke clear only the targeted alias without affecting other aliases", async () => {
+  const revoked: string[] = []
+  const table = handlersWith(createFakeProvider(), [], testAccountEvents(), undefined, undefined, async (alias) => {
+    revoked.push(alias)
+  })
+  const preview = await table["plan_revoke"]!.run({}, callFor("work"))
+  const answer = await table["revoke"]!.run({ planId: "plan_fixture_revoke_1" }, callFor("work", { plan: preview }))
+  assert.deepEqual(answer, { account: "work", revoked: true, trust: "untrusted" })
+  assert.deepEqual(revoked, ["work"])
+  await assert.rejects(() => table["revoke"]!.run({ planId: "plan_fixture_revoke_1" }, callFor("personal", { plan: preview })), /PLAN_INVALID:/)
 })

@@ -341,8 +341,8 @@ test("the repository names the release it carries: the package, the contract and
   assert.equal(pkg.version, "0.0.9")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.7.0",
-    "package.json does not pin plugin-contract v0.7.0",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
+    "package.json does not pin plugin-contract v0.8.0",
   )
   assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.5.1", "package.json does not pin the OpenCode plugin at 2.5.1")
   assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.5.1", "package.json does not pin the OpenCode sdk at 2.5.1")
@@ -351,9 +351,9 @@ test("the repository names the release it carries: the package, the contract and
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "5d923a0523b0aed03313f5882d7735cef458f382",
+      "97fdf34a7deb0aebacf364b94174312a9ed41eff",
     ),
-    "package-lock.json does not resolve plugin-contract to the v0.7.0 commit",
+    "package-lock.json does not resolve plugin-contract to the v0.8.0 commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/, "package-lock.json records a dependency over ssh")
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })

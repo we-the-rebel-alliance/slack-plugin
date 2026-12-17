@@ -69,8 +69,8 @@ for the teams whose agents read and change their Slack content.
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.7.0`, pinned by tag in `package.json` and by commit
-  `5d923a0523b0aed03313f5882d7735cef458f382` in `package-lock.json`; OpenCode `>=2.4.5 <2.6.0`, with
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.0`, pinned by tag in `package.json` and by commit
+  `97fdf34a7deb0aebacf364b94174312a9ed41eff` in `package-lock.json`; OpenCode `>=2.4.5 <2.6.0`, with
   `@opencode/plugin` and `@opencode/sdk` `2.5.1`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
   Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it, the family's managed host and a person's OpenCode; not `deploy`, which
@@ -182,6 +182,8 @@ MIT. See [LICENSE](LICENSE).
 | `mark_read` | write | optional | `conversations.mark` |
 | `plan_channel_invite` | read | optional | none |
 | `channel_invite` | share | optional | `conversations.invite` |
+| `plan_revoke` | read | optional | none |
+| `revoke` | write | optional | none |
 | `mcp:slack_add_list_record` | write | optional | none |
 | `mcp:slack_add_reaction` | write | optional | none |
 | `mcp:slack_complete_file_upload` | send | optional | none |
@@ -227,6 +229,7 @@ MIT. See [LICENSE](LICENSE).
 | `slack.delete` | irreversible | `plan_delete` | `delete` |
 | `slack.mark-read` | local | `plan_mark_read` | `mark_read` |
 | `slack.channel-invite` | notify | `plan_channel_invite` | `channel_invite` |
+| `slack.revoke` | local | `plan_revoke` | `revoke` |
 
 ### Bus events
 

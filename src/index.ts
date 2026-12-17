@@ -11,7 +11,7 @@ import { Plugin } from "@opencode/plugin"
 import { accessLevel, rulesFor, unguardedAgents, type UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
 import { accountsOf, createAccountTelemetry, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { registerAppIntegration, registerSlackAccounts, resolveClient } from "./accounts.ts"
+import { registerAppIntegration, registerSlackAccounts, resolveClient, serverName, type ClientState } from "./accounts.ts"
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
 import { manifest, version } from "./manifest.ts"
@@ -27,9 +27,6 @@ export default Plugin.define({
     assertHost(ctx, manifest)
     const options = readOptions(ctx.options)
     const skills = await registerSkills(ctx)
-    await registerAppIntegration(ctx.integration)
-    const client = await resolveClient(ctx.integration, options)
-    const accounts = await registerSlackAccounts(ctx, manifest, options, client)
     const plan = accountsOf(manifest, ctx.options ?? {})
     if (!plan.ok) {
       throw new Error(`OPTIONS_INVALID: ${plan.problems.join("; ")}. Next step: fix the plugin's accounts option.`)
@@ -38,6 +35,22 @@ export default Plugin.define({
     if (!level.ok) {
       throw new Error(`OPTIONS_INVALID: ${level.problems.join("; ")}. Next step: set access to all, ask-changes or read-only.`)
     }
+    const needsGlobalApp =
+      options.oauth.clientId === undefined &&
+      plan.value.accounts.some((entry) => {
+        const auth = options.aliasAuth[entry.alias]
+        return (auth?.mode ?? "oauth") === "oauth" && auth?.oauth?.clientId === undefined
+      })
+    let client: ClientState
+    if (needsGlobalApp) {
+      await registerAppIntegration(ctx.integration)
+      client = await resolveClient(ctx.integration, options)
+    } else if (options.oauth.clientId !== undefined) {
+      client = { client: { id: options.oauth.clientId, ...(options.oauth.clientSecret === undefined ? {} : { secret: options.oauth.clientSecret }) } }
+    } else {
+      client = {}
+    }
+    const accounts = await registerSlackAccounts(ctx, manifest, options, client)
     const policyFor = (alias: string): ScopePolicy | undefined => {
       const account = plan.value.accounts.find((entry) => entry.alias === alias)
       if (account === undefined) return undefined
@@ -66,6 +79,25 @@ export default Plugin.define({
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],
       accountEvents: createAccountTelemetry(manifest, { version }),
+      revokeAccount: async (alias, _signal) => {
+        if (options.aliasAuth[alias]?.mode === "broker") {
+          brokerCache.invalidate(alias)
+          return
+        }
+        const server = serverName(alias)
+        const mcpListed = await ctx.mcp.list().catch(() => undefined)
+        const entry = mcpListed?.data.find((item) => item.name === server)
+        const integrationID = typeof entry?.integrationID === "string" && entry.integrationID.trim() !== "" ? entry.integrationID : server
+        const connection = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+        if (connection === undefined) return
+        await ctx.integration.connection
+          .status({
+            integrationID,
+            connection,
+            status: { status: "needs_auth", message: "Slack sign-in revoked for this workspace alias. Sign in again." },
+          })
+          .catch(() => undefined)
+      },
     }
     const registration = await register(ctx, manifest, createHandlers(context), { telemetry: { version } })
     // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
