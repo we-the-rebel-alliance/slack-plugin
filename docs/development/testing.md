@@ -30,7 +30,7 @@ can carry it.
 | `test/unit/actions.test.ts` | every write the plugin owns is an action commit, every preview is a read-only plan, and every action input property has a title |
 | `test/unit/attribution.test.ts` | the agent line every send and reply posts, the alias that turns it off, and the commit that posts the planned text |
 | `test/unit/channel-invite.test.ts` | the `slack.channel-invite` declaration and preview, public and private invites, the single already-there case and the refused mixed list, the other refusals, a refused plan, the act door and the read-only denial |
-| `test/unit/contract-pin.test.ts` | the contract is pinned to one release tag, and the lockfile, the NOTICE and the two contract pages name the same release |
+| `test/unit/contract-pin.test.ts` | the contract is pinned to one release tag or exact release commit, and the lockfile, the NOTICE and the two contract pages name the same release |
 | `test/unit/dependencies.test.ts` | the lockfile resolves every cross-spawn at 7.1.0 or later, and the manifest's override holds it there |
 | `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, and the one delete |
 | `test/unit/direct-list.test.ts` | the `slack.direct` source: direct and group messages, mentions and own replies, the 45-second lookback cursor and `self: true` |
@@ -47,7 +47,7 @@ can carry it.
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
 | `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
 | `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
-| `test/unit/source-capture-kind.test.ts` | the `x-memory2` capture-kind extension covers every declared source, survives validation and hashing, and an ordinary key of that name is refused |
+| `test/unit/source-capture-kind.test.ts` | the host-neutral `chat` source category covers every declared source, validates and hashes, resolves deterministically and fails closed on ambiguous or unmatched sources without any `x-memory2` extension |
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
 | `test/pack/pack.test.ts` | the packed tarball's file set and its start in the real embedded host |
 | `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.5.1 host |

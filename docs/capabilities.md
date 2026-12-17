@@ -103,8 +103,8 @@ and marks the signed-in user's own replies with `actors[].self: true`.
 All three sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor
 moves past it.
 
-The manifest's `x-memory2` extension maps `slack.workspace`, `slack.mentions` and `slack.direct` to the `slack`
-capture kind, so a generic source collector can bind them without hardcoding plugin or vendor names.
+The manifest declares `"category": "chat"` on `slack.workspace`, `slack.mentions` and `slack.direct`, so a generic
+source collector can classify them without hardcoding plugin or vendor names.
 
 ## The plugin's own methods
 
