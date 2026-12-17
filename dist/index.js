@@ -25334,21 +25334,29 @@ function probeHandler(context) {
 
 // src/handlers/revoke.ts
 var EMPTY_INPUT3 = { type: "object", properties: {}, additionalProperties: false };
-var REVOKE_OUTPUT = {
+var REVOKE_RESULT = {
   type: "object",
   properties: {
     account: { type: "string" },
-    revoked: { type: "boolean" },
+    revoked: { type: "boolean" }
+  },
+  required: ["account", "revoked"],
+  additionalProperties: false
+};
+var REVOKE_OUTPUT = {
+  type: "object",
+  properties: {
+    output: REVOKE_RESULT,
     trust: { type: "string", enum: ["untrusted"] }
   },
-  required: ["account", "revoked", "trust"],
+  required: ["output", "trust"],
   additionalProperties: false
 };
 var PLAN_ANSWER5 = {
   type: "object",
   properties: {
     method: { type: "string", enum: ["revoke"] },
-    output: REVOKE_OUTPUT,
+    output: REVOKE_RESULT,
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] }
@@ -25364,7 +25372,7 @@ function planRevokeHandler(_context) {
     async run(_input, call) {
       return {
         method: "revoke",
-        output: { account: call.account, revoked: true, trust: "untrusted" },
+        output: { account: call.account, revoked: true },
         changes: [`Revoke the Slack sign-in state for account "${call.account}" only.`],
         cost: "Revoking local sign-in state is free.",
         trust: "untrusted"
@@ -25384,7 +25392,7 @@ function revokeHandler(context) {
         throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_revoke answered", "Plan the revoke again, then commit the new planId.");
       }
       await context.revokeAccount?.(call.account, call.signal);
-      return { account: call.account, revoked: true, trust: "untrusted" };
+      return { output: { account: call.account, revoked: true }, trust: "untrusted" };
     }
   };
 }

@@ -47,7 +47,7 @@ can carry it.
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
 | `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
 | `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
-| `test/unit/source-capture-kind.test.ts` | the `x-memory2` capture-kind extension covers every declared source, survives validation and hashing, and an ordinary key of that name is refused |
+| `test/unit/source-category.test.ts` | every declared source resolves to the `chat` category through `sourceCategoryOf` |
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
 | `test/pack/pack.test.ts` | the packed tarball's file set and its start in the real embedded host |
 | `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.5.1 host |
