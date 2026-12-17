@@ -105,7 +105,7 @@ for the teams whose agents read and change their Slack content.
 OpenCode `>=2.4.5 <2.6.0`, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.9
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
