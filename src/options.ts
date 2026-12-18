@@ -15,6 +15,12 @@ export interface OAuthOptions {
   /** Only for an app without PKCE. */
   readonly clientSecret?: string
   readonly redirectUri: string
+  /**
+   * Where the redirect came from: the install's own settings (`oauth`, an alias's `oauth`, or the environment), or the
+   * plugin's default loopback address. A default redirect is left off an OAuth metadata sign-in, so OpenCode can use
+   * the server's client ID metadata document instead.
+   */
+  readonly redirectSource: "configured" | "default"
   /** The local port a proxy forwards an `https:` redirect to. */
   readonly callbackPort?: number
   /** The most user scopes a sign-in may ask for unless the alias's profile names its own ceiling. */
@@ -74,9 +80,11 @@ function invalid(field: string, message: string, next: string): Error {
 
 /**
  * A loopback `http:` redirect, where OpenCode listens on the URL's own port, or an `https:` one that a proxy forwards
- * to OpenCode's listener on `callback_port`. Both need a path, which the listener matches.
+ * to OpenCode's listener on `callback_port`. The path is the one the listener matches, so a redirect without one is
+ * refused; a bare host with a `callback_port` is allowed, because a reverse proxy that strips the path still forwards
+ * the callback to the listener.
  */
-function redirectProblem(value: string): string | undefined {
+function redirectProblem(value: string, callbackPort?: number): string | undefined {
   let url: URL
   try {
     url = new URL(value)
@@ -88,7 +96,7 @@ function redirectProblem(value: string): string | undefined {
   if (url.protocol === "http:" && url.port === "") return "must include an explicit port with http:"
   if (url.username !== "" || url.password !== "") return "must not include credentials"
   if (value.includes("?") || value.includes("#")) return "must not include a query or fragment"
-  if (url.pathname === "/") return "must include a path, such as /callback"
+  if (url.pathname === "/" && callbackPort === undefined) return "must include a path, such as /callback, or a callback_port with a proxy that strips it"
   return undefined
 }
 
@@ -141,19 +149,20 @@ function parseOAuthBlock(raw: unknown, prefix: string, checkConsistency: boolean
   if (clientId !== undefined && (typeof clientId !== "string" || !NO_SPACES.test(clientId))) {
     throw invalid(`${prefix}.client_id`, "must be a non-empty string without spaces", "Copy the client ID from the Basic Information page of the Slack app.")
   }
+  const rawPort = raw["callback_port"]
+  if (rawPort !== undefined && !isPort(rawPort)) {
+    throw invalid(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.")
+  }
+  const port = rawPort as number | undefined
   const redirectUri = raw["redirect_uri"]
   if (redirectUri !== undefined) {
-    const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri) : "must be a string"
+    const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri, port) : "must be a string"
     if (typeof redirectUri !== "string" || redirectError !== undefined) {
       throw invalid(`${prefix}.redirect_uri`, redirectError ?? "must be a string", `Use a URL registered on the Slack app, such as ${DEFAULT_REDIRECT_URI}.`)
     }
   }
-  const callbackPort = raw["callback_port"]
-  if (callbackPort !== undefined && !isPort(callbackPort)) {
-    throw invalid(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.")
-  }
   if (checkConsistency && redirectUri !== undefined) {
-    checkRedirectPair(redirectUri as string, callbackPort as number | undefined, prefix)
+    checkRedirectPair(redirectUri as string, port, prefix)
   }
 
   const scopes = raw["scopes"]
@@ -176,7 +185,7 @@ function parseOAuthBlock(raw: unknown, prefix: string, checkConsistency: boolean
     ...(clientId === undefined ? {} : { clientId: clientId as string }),
     ...(cs === undefined ? {} : { clientSecret: cs as string }),
     ...(redirectUri === undefined ? {} : { redirectUri: redirectUri as string }),
-    ...(callbackPort === undefined ? {} : { callbackPort: callbackPort as number }),
+    ...(port === undefined ? {} : { callbackPort: port }),
     ...(scopes === undefined ? {} : { scopes: [...(scopes as readonly string[])] }),
     ...(metadataUrl === undefined ? {} : { authServerMetadataUrl: metadataUrl as string }),
   }
@@ -190,6 +199,42 @@ function checkRedirectPair(redirectUri: string, callbackPort: number | undefined
   if (callbackPort === undefined && hosted) {
     throw invalid(`${prefix}.callback_port`, "must be set with an https: redirect_uri", "Set it to the local port your proxy forwards the redirect to.")
   }
+}
+
+/** The environment variables a host sets instead of writing `oauth.redirect_uri` and `oauth.callback_port` in a file. */
+export const OAUTH_REDIRECT_ENV = "SLACK_OAUTH_REDIRECT_URI"
+export const OAUTH_PORT_ENV = "SLACK_OAUTH_CALLBACK_PORT"
+
+/**
+ * The redirect an environment pair names, or undefined when neither variable is set. Both must be set together: a URI
+ * without the local port, or a port without the URI that a proxy forwards, is half a redirect, so it is refused rather
+ * than half-applied.
+ *
+ * The pair exists for a hosted deployment: an `https:` address a reverse proxy serves, and the local port that address
+ * forwards to. A loopback `http:` redirect already carries its own port in the URI and needs no pair, so it is refused
+ * here with that reason rather than a generic one.
+ */
+function redirectFromEnv(env: Readonly<Record<string, string | undefined>>): { readonly redirectUri: string; readonly callbackPort: number } | undefined {
+  const uri = env[OAUTH_REDIRECT_ENV]?.trim() ?? ""
+  const portText = env[OAUTH_PORT_ENV]?.trim() ?? ""
+  if (uri === "" && portText === "") return undefined
+  const next = `Set both ${OAUTH_REDIRECT_ENV} and ${OAUTH_PORT_ENV}, or unset both.`
+  if (uri === "") throw invalid("", `is not a usable redirect: ${OAUTH_REDIRECT_ENV} is empty while ${OAUTH_PORT_ENV} is set`, next)
+  if (portText === "") throw invalid("", `is not a usable redirect: ${OAUTH_PORT_ENV} is empty while ${OAUTH_REDIRECT_ENV} is set`, next)
+  const port = /^\d{1,5}$/u.test(portText) ? Number(portText) : undefined
+  if (port === undefined || !isPort(port)) throw invalid("", `is not a usable redirect: ${OAUTH_PORT_ENV} must be a port from 1 to 65535`, next)
+  const problem = redirectProblem(uri, port)
+  if (problem !== undefined) {
+    throw invalid("", `is not a usable redirect: ${OAUTH_REDIRECT_ENV} ${problem}`, next)
+  }
+  if (new URL(uri).protocol !== "https:") {
+    throw invalid(
+      "",
+      `is not a usable redirect: ${OAUTH_REDIRECT_ENV} must be an https: address, because the pair names a proxy's public address and the local port it forwards to`,
+      `Set ${OAUTH_REDIRECT_ENV} to the https: address your proxy serves, or unset both variables and set oauth.redirect_uri to your loopback http: address, which carries its own port.`,
+    )
+  }
+  return { redirectUri: uri, callbackPort: port }
 }
 
 /** Merge global `options.oauth` with an alias's `accounts.<alias>.oauth` override and check redirect consistency. */
@@ -212,6 +257,7 @@ export function effectiveOAuth(globalOAuth: OAuthOptions, aliasOAuth: OAuthOverr
     ...(clientId === undefined ? {} : { clientId }),
     ...(clientSecret === undefined ? {} : { clientSecret }),
     redirectUri,
+    redirectSource: aliasOAuth.redirectUri === undefined && aliasOAuth.callbackPort === undefined ? globalOAuth.redirectSource : "configured",
     ...(callbackPort === undefined ? {} : { callbackPort }),
     scopes: aliasOAuth.scopes ?? globalOAuth.scopes,
     ...(authServerMetadataUrl === undefined ? {} : { authServerMetadataUrl }),
@@ -281,20 +327,25 @@ function parseAliasAuth(profile: unknown, alias: string, globalOAuth: OAuthOptio
 }
 
 /** Read and check the plugin's own options; a problem is an `OPTIONS_INVALID` error with a next step. */
-export function readOptions(raw: unknown): SlackOptions {
+export function readOptions(raw: unknown, env: Readonly<Record<string, string | undefined>> = process.env): SlackOptions {
   const options = raw ?? {}
   if (!isRecord(options)) throw invalid("", "is not an object", "Set the plugin's options to an object, or remove them.")
   const unknown = Object.keys(options).find((key) => !TOP_KEYS.includes(key))
   if (unknown !== undefined) throw invalid(unknown, "is not an option this plugin declares", `Remove it. The plugin's options are ${TOP_KEYS.join(", ")}.`)
 
   const oauthRaw = parseOAuthBlock(options["oauth"] ?? {}, "oauth", false)
-  const redirectUri = oauthRaw.redirectUri ?? DEFAULT_REDIRECT_URI
-  checkRedirectPair(redirectUri, oauthRaw.callbackPort, "oauth")
+  // The redirect order: this install's `oauth`, then the environment pair, then the plugin's loopback default.
+  const configuredRedirect =
+    oauthRaw.redirectUri === undefined && oauthRaw.callbackPort === undefined ? redirectFromEnv(env) : undefined
+  const redirectUri = oauthRaw.redirectUri ?? configuredRedirect?.redirectUri ?? DEFAULT_REDIRECT_URI
+  const callbackPort = oauthRaw.callbackPort ?? configuredRedirect?.callbackPort
+  checkRedirectPair(redirectUri, callbackPort, "oauth")
   const globalOAuth: OAuthOptions = {
     ...(oauthRaw.clientId === undefined ? {} : { clientId: oauthRaw.clientId }),
     ...(oauthRaw.clientSecret === undefined ? {} : { clientSecret: oauthRaw.clientSecret }),
     redirectUri,
-    ...(oauthRaw.callbackPort === undefined ? {} : { callbackPort: oauthRaw.callbackPort }),
+    redirectSource: oauthRaw.redirectUri === undefined && configuredRedirect === undefined ? "default" : "configured",
+    ...(callbackPort === undefined ? {} : { callbackPort }),
     scopes: oauthRaw.scopes ?? DEFAULT_SCOPES,
     ...(oauthRaw.authServerMetadataUrl === undefined ? {} : { authServerMetadataUrl: oauthRaw.authServerMetadataUrl }),
   }

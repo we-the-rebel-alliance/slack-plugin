@@ -114,6 +114,11 @@ client ID**, then restart OpenCode. Run `/connect` again, choose `slack`, and si
 for `tools.slack.status`; it reports each alias, its state and one next step.
 [Installation](docs/getting-started/installation.md) has every step.
 
+A host that serves OpenCode behind an HTTPS proxy sets `oauth.redirect_uri` and `oauth.callback_port`, or the
+`SLACK_OAUTH_REDIRECT_URI` and `SLACK_OAUTH_CALLBACK_PORT` environment pair, so the browser is redirected to the host
+and the callback reaches the local listener. [Configuration](docs/configuration.md#a-hosted-sign-in-behind-a-reverse-proxy)
+has the details.
+
 ## Documentation
 
 The site is at **https://we-the-rebel-alliance.github.io/slack-plugin/**.
