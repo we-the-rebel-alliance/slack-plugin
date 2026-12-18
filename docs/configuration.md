@@ -59,6 +59,39 @@ URLs: the loopback default `http://localhost:8765/callback`, or an `https:` addr
 with `oauth.callback_port` naming the local port. `oauth.scopes` is the most a sign-in may ask for; a profile's own
 `scopes` list is that alias's ceiling.
 
+## A hosted sign-in behind a reverse proxy
+
+OpenCode listens on this machine, so a browser elsewhere cannot reach `http://localhost:8765/callback`. A host that
+serves OpenCode behind an HTTPS proxy sets the address the browser is redirected to, and the local port that address
+forwards to:
+
+```json
+{
+  "oauth": {
+    "redirect_uri": "https://vm.example.test/oauth/slack/callback",
+    "callback_port": 8765
+  }
+}
+```
+
+The redirect may be an `https:` address with a `callback_port`, or a loopback `http:` address on its own. A bare host
+such as `https://vm.example.test/` is accepted only when `callback_port` is set, because a proxy that strips the path
+still forwards the callback to the listener. Credentials, a query and a fragment are refused.
+
+An environment pair fills the same two settings for a managed deployment, so they need not be written in a file:
+
+| Variable | Holds |
+|---|---|
+| `SLACK_OAUTH_REDIRECT_URI` | The address the browser is redirected to, an `https:` URL or a loopback `http:` one. |
+| `SLACK_OAUTH_CALLBACK_PORT` | The local port that address forwards to, from 1 to 65535. |
+
+Both variables must be set together; a half pair is refused rather than half-applied. Precedence is
+`accounts.<alias>.oauth`, then top-level `oauth`, then the environment pair, then the plugin's loopback default. An
+alias that sets `auth_server_metadata_url` and no redirect of its own leaves the callback to that server's discovery, so
+a client ID metadata document stays available. A Slack sign-in always carries the plugin's loopback redirect, because
+Slack publishes no client metadata document and no registration endpoint, so a sign-in without a redirect has nowhere
+to return to.
+
 The app's scopes must include every scope a sign-in asks for. The default list reads public and private messages,
 direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
 private channel write scopes (`channels:write`, `groups:write`) that create a channel, invite people to it and mark it

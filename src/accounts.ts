@@ -115,16 +115,24 @@ function oauthForAlias(options: SlackOptions, alias: string, globalClient?: Clie
 /**
  * One alias's server: Slack's MCP endpoint with that alias's OAuth (or `oauth: false` in broker mode without an OAuth
  * metadata server), the alias/plugin redirect and the scopes the person's choice asks for.
+ *
+ * `redirect_uri` is left off when the alias signs in through an `auth_server_metadata_url` and the person set no
+ * redirect, so that server's own discovery, including a client ID metadata document, decides the callback. A Slack
+ * sign-in keeps the plugin's documented loopback redirect, because Slack's authorization server publishes no client
+ * metadata document and no registration endpoint, so a sign-in without a redirect has nowhere to return to.
+ * `callback_port` is forwarded only when the person set it.
  */
 export function serverConfig(options: SlackOptions, profile: Readonly<Record<string, unknown>> | undefined, alias = "default"): Record<string, unknown> {
   const { mode, oauth: effective } = oauthForAlias(options, alias)
   if (mode === "broker" && effective.authServerMetadataUrl === undefined && effective.clientId === undefined) {
     return { type: "remote", url: MCP_SERVER_URL, oauth: false }
   }
+  // Discovery owns the callback only where a metadata document was named and the person set no redirect of their own.
+  const discoveryOwnsRedirect = effective.redirectSource === "default" && effective.authServerMetadataUrl !== undefined
   const oauth: Record<string, unknown> = {
     ...(effective.clientId === undefined ? {} : { client_id: effective.clientId }),
     ...(effective.clientSecret === undefined ? {} : { client_secret: effective.clientSecret }),
-    redirect_uri: effective.redirectUri,
+    ...(discoveryOwnsRedirect ? {} : { redirect_uri: effective.redirectUri }),
     ...(effective.callbackPort === undefined ? {} : { callback_port: effective.callbackPort }),
     scope: requestedScopes(policyOf(profile, effective.scopes)).join(" "),
     ...(effective.authServerMetadataUrl === undefined ? {} : { auth_server_metadata_url: effective.authServerMetadataUrl }),

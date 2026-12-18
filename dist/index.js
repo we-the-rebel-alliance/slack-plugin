@@ -23365,7 +23365,7 @@ var isRecord = (value) => typeof value === "object" && value !== null && !Array.
 function invalid(field, message2, next) {
   return new Error(`OPTIONS_INVALID: options.${field} ${message2}. Next step: ${next}`);
 }
-function redirectProblem(value) {
+function redirectProblem(value, callbackPort) {
   let url2;
   try {
     url2 = new URL(value);
@@ -23377,7 +23377,7 @@ function redirectProblem(value) {
   if (url2.protocol === "http:" && url2.port === "") return "must include an explicit port with http:";
   if (url2.username !== "" || url2.password !== "") return "must not include credentials";
   if (value.includes("?") || value.includes("#")) return "must not include a query or fragment";
-  if (url2.pathname === "/") return "must include a path, such as /callback";
+  if (url2.pathname === "/" && callbackPort === void 0) return "must include a path, such as /callback, or a callback_port with a proxy that strips it";
   return void 0;
 }
 function metadataUrlProblem(value) {
@@ -23421,19 +23421,20 @@ function parseOAuthBlock(raw, prefix, checkConsistency) {
   if (clientId !== void 0 && (typeof clientId !== "string" || !NO_SPACES.test(clientId))) {
     throw invalid(`${prefix}.client_id`, "must be a non-empty string without spaces", "Copy the client ID from the Basic Information page of the Slack app.");
   }
+  const rawPort = raw["callback_port"];
+  if (rawPort !== void 0 && !isPort(rawPort)) {
+    throw invalid(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.");
+  }
+  const port = rawPort;
   const redirectUri = raw["redirect_uri"];
   if (redirectUri !== void 0) {
-    const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri) : "must be a string";
+    const redirectError = typeof redirectUri === "string" ? redirectProblem(redirectUri, port) : "must be a string";
     if (typeof redirectUri !== "string" || redirectError !== void 0) {
       throw invalid(`${prefix}.redirect_uri`, redirectError ?? "must be a string", `Use a URL registered on the Slack app, such as ${DEFAULT_REDIRECT_URI}.`);
     }
   }
-  const callbackPort = raw["callback_port"];
-  if (callbackPort !== void 0 && !isPort(callbackPort)) {
-    throw invalid(`${prefix}.callback_port`, "must be a whole number from 1 to 65535", "Set it to the local port that receives the forwarded callback.");
-  }
   if (checkConsistency && redirectUri !== void 0) {
-    checkRedirectPair(redirectUri, callbackPort, prefix);
+    checkRedirectPair(redirectUri, port, prefix);
   }
   const scopes = raw["scopes"];
   if (scopes !== void 0) {
@@ -23454,7 +23455,7 @@ function parseOAuthBlock(raw, prefix, checkConsistency) {
     ...clientId === void 0 ? {} : { clientId },
     ...cs === void 0 ? {} : { clientSecret: cs },
     ...redirectUri === void 0 ? {} : { redirectUri },
-    ...callbackPort === void 0 ? {} : { callbackPort },
+    ...port === void 0 ? {} : { callbackPort: port },
     ...scopes === void 0 ? {} : { scopes: [...scopes] },
     ...metadataUrl === void 0 ? {} : { authServerMetadataUrl: metadataUrl }
   };
@@ -23467,6 +23468,23 @@ function checkRedirectPair(redirectUri, callbackPort, prefix) {
   if (callbackPort === void 0 && hosted) {
     throw invalid(`${prefix}.callback_port`, "must be set with an https: redirect_uri", "Set it to the local port your proxy forwards the redirect to.");
   }
+}
+var OAUTH_REDIRECT_ENV = "SLACK_OAUTH_REDIRECT_URI";
+var OAUTH_PORT_ENV = "SLACK_OAUTH_CALLBACK_PORT";
+function redirectFromEnv(env) {
+  const uri = env[OAUTH_REDIRECT_ENV]?.trim() ?? "";
+  const portText = env[OAUTH_PORT_ENV]?.trim() ?? "";
+  if (uri === "" && portText === "") return void 0;
+  const next = `Set both ${OAUTH_REDIRECT_ENV} and ${OAUTH_PORT_ENV}, or unset both.`;
+  if (uri === "") throw invalid("", `is not a usable redirect: ${OAUTH_REDIRECT_ENV} is empty while ${OAUTH_PORT_ENV} is set`, next);
+  if (portText === "") throw invalid("", `is not a usable redirect: ${OAUTH_PORT_ENV} is empty while ${OAUTH_REDIRECT_ENV} is set`, next);
+  const port = /^\d{1,5}$/u.test(portText) ? Number(portText) : void 0;
+  if (port === void 0 || !isPort(port)) throw invalid("", `is not a usable redirect: ${OAUTH_PORT_ENV} must be a port from 1 to 65535`, next);
+  const problem = redirectProblem(uri, port);
+  if (problem !== void 0) {
+    throw invalid("", `is not a usable redirect: ${OAUTH_REDIRECT_ENV} ${problem}`, next);
+  }
+  return { redirectUri: uri, callbackPort: port };
 }
 function effectiveOAuth(globalOAuth, aliasOAuth, alias) {
   if (aliasOAuth === void 0) return globalOAuth;
@@ -23487,6 +23505,7 @@ function effectiveOAuth(globalOAuth, aliasOAuth, alias) {
     ...clientId === void 0 ? {} : { clientId },
     ...clientSecret === void 0 ? {} : { clientSecret },
     redirectUri,
+    redirectSource: aliasOAuth.redirectUri === void 0 && aliasOAuth.callbackPort === void 0 ? globalOAuth.redirectSource : "configured",
     ...callbackPort === void 0 ? {} : { callbackPort },
     scopes: aliasOAuth.scopes ?? globalOAuth.scopes,
     ...authServerMetadataUrl === void 0 ? {} : { authServerMetadataUrl }
@@ -23553,19 +23572,22 @@ function parseAliasAuth(profile, alias, globalOAuth) {
     ...brokerConnectorKind === void 0 ? {} : { brokerConnectorKind }
   };
 }
-function readOptions(raw) {
+function readOptions(raw, env = process.env) {
   const options = raw ?? {};
   if (!isRecord(options)) throw invalid("", "is not an object", "Set the plugin's options to an object, or remove them.");
   const unknown2 = Object.keys(options).find((key) => !TOP_KEYS.includes(key));
   if (unknown2 !== void 0) throw invalid(unknown2, "is not an option this plugin declares", `Remove it. The plugin's options are ${TOP_KEYS.join(", ")}.`);
   const oauthRaw = parseOAuthBlock(options["oauth"] ?? {}, "oauth", false);
-  const redirectUri = oauthRaw.redirectUri ?? DEFAULT_REDIRECT_URI;
-  checkRedirectPair(redirectUri, oauthRaw.callbackPort, "oauth");
+  const configuredRedirect = oauthRaw.redirectUri === void 0 && oauthRaw.callbackPort === void 0 ? redirectFromEnv(env) : void 0;
+  const redirectUri = oauthRaw.redirectUri ?? configuredRedirect?.redirectUri ?? DEFAULT_REDIRECT_URI;
+  const callbackPort = oauthRaw.callbackPort ?? configuredRedirect?.callbackPort;
+  checkRedirectPair(redirectUri, callbackPort, "oauth");
   const globalOAuth = {
     ...oauthRaw.clientId === void 0 ? {} : { clientId: oauthRaw.clientId },
     ...oauthRaw.clientSecret === void 0 ? {} : { clientSecret: oauthRaw.clientSecret },
     redirectUri,
-    ...oauthRaw.callbackPort === void 0 ? {} : { callbackPort: oauthRaw.callbackPort },
+    redirectSource: oauthRaw.redirectUri === void 0 && configuredRedirect === void 0 ? "default" : "configured",
+    ...callbackPort === void 0 ? {} : { callbackPort },
     scopes: oauthRaw.scopes ?? DEFAULT_SCOPES,
     ...oauthRaw.authServerMetadataUrl === void 0 ? {} : { authServerMetadataUrl: oauthRaw.authServerMetadataUrl }
   };
@@ -23742,10 +23764,11 @@ function serverConfig(options, profile, alias = "default") {
   if (mode === "broker" && effective.authServerMetadataUrl === void 0 && effective.clientId === void 0) {
     return { type: "remote", url: MCP_SERVER_URL, oauth: false };
   }
+  const discoveryOwnsRedirect = effective.redirectSource === "default" && effective.authServerMetadataUrl !== void 0;
   const oauth = {
     ...effective.clientId === void 0 ? {} : { client_id: effective.clientId },
     ...effective.clientSecret === void 0 ? {} : { client_secret: effective.clientSecret },
-    redirect_uri: effective.redirectUri,
+    ...discoveryOwnsRedirect ? {} : { redirect_uri: effective.redirectUri },
     ...effective.callbackPort === void 0 ? {} : { callback_port: effective.callbackPort },
     scope: requestedScopes(policyOf(profile, effective.scopes)).join(" "),
     ...effective.authServerMetadataUrl === void 0 ? {} : { auth_server_metadata_url: effective.authServerMetadataUrl }
