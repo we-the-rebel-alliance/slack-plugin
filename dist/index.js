@@ -23484,6 +23484,13 @@ function redirectFromEnv(env) {
   if (problem !== void 0) {
     throw invalid("", `is not a usable redirect: ${OAUTH_REDIRECT_ENV} ${problem}`, next);
   }
+  if (new URL(uri).protocol !== "https:") {
+    throw invalid(
+      "",
+      `is not a usable redirect: ${OAUTH_REDIRECT_ENV} must be an https: address, because the pair names a proxy's public address and the local port it forwards to`,
+      `Set ${OAUTH_REDIRECT_ENV} to the https: address your proxy serves, or unset both variables and set oauth.redirect_uri to your loopback http: address, which carries its own port.`
+    );
+  }
   return { redirectUri: uri, callbackPort: port };
 }
 function effectiveOAuth(globalOAuth, aliasOAuth, alias) {
@@ -23791,12 +23798,17 @@ async function registerSlackAccounts(ctx, manifest2, options, client) {
       if (!problems.includes(problem)) problems.push(problem);
       continue;
     }
+    const written = options.aliasAuth[account.alias];
     const perAliasOptions = {
       ...options,
       oauth: effective,
       aliasAuth: {
         ...options.aliasAuth,
-        [account.alias]: { ...options.aliasAuth[account.alias] ?? { mode }, mode, oauth: effective }
+        [account.alias]: {
+          ...written ?? { mode },
+          mode,
+          ...written?.oauth === void 0 ? {} : { oauth: written.oauth }
+        }
       }
     };
     resolvedConfigs.set(account.alias, serverConfig(perAliasOptions, account.profile, account.alias));

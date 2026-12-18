@@ -162,12 +162,20 @@ export async function registerSlackAccounts(ctx: Pick<Plugin.Context, "integrati
       if (!problems.includes(problem)) problems.push(problem)
       continue
     }
+    // Keep the alias's own override as the person wrote it, and carry the merged settings as the global block. Handing
+    // the merged block back as the alias override would give it a `redirectUri` it never had, which `effectiveOAuth`
+    // reads as a configured redirect and so would lose `redirectSource: "default"` and the discovery it stands for.
+    const written = options.aliasAuth[account.alias]
     const perAliasOptions: SlackOptions = {
       ...options,
       oauth: effective,
       aliasAuth: {
         ...options.aliasAuth,
-        [account.alias]: { ...(options.aliasAuth[account.alias] ?? { mode }), mode, oauth: effective },
+        [account.alias]: {
+          ...(written ?? { mode }),
+          mode,
+          ...(written?.oauth === undefined ? {} : { oauth: written.oauth }),
+        },
       },
     }
     resolvedConfigs.set(account.alias, serverConfig(perAliasOptions, account.profile, account.alias))

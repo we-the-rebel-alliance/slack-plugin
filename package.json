@@ -204,11 +204,11 @@
             },
             "redirect_uri": {
               "type": "string",
-              "description": "A redirect URL registered on the Slack app, or a hosted address a reverse proxy forwards to the local listener. Default http://localhost:8765/callback, or SLACK_OAUTH_REDIRECT_URI when that and SLACK_OAUTH_CALLBACK_PORT are set. A bare host, such as https://vm.example.test/, is accepted only with callback_port."
+              "description": "A redirect URL registered on the Slack app, or a hosted https address a reverse proxy forwards to the local listener. Default http://localhost:8765/callback, or SLACK_OAUTH_REDIRECT_URI when that and SLACK_OAUTH_CALLBACK_PORT are set. A bare host, such as https://vm.example.test/, is accepted only with callback_port."
             },
             "callback_port": {
               "type": "integer",
-              "description": "The local port a proxy forwards an https redirect to. Set with a hosted redirect, never without one; SLACK_OAUTH_CALLBACK_PORT fills it when the environment pair is used."
+              "description": "The local port a proxy forwards an https redirect to. Set with a hosted https redirect, never with a loopback address; SLACK_OAUTH_CALLBACK_PORT fills it when the environment pair is used."
             },
             "scopes": {
               "type": "array",

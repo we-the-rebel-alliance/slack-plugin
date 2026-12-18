@@ -7,12 +7,29 @@
  * the callback to that server's discovery, which is what keeps a client ID metadata document available.
  */
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { afterEach, beforeEach, test } from "node:test"
+import { registerSlackAccounts, serverConfig } from "../../src/accounts.ts"
 import { DEFAULT_REDIRECT_URI } from "../../src/defaults.ts"
+import { manifest } from "../../src/manifest.ts"
 import { effectiveOAuth, OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV, readOptions } from "../../src/options.ts"
-import { serverConfig } from "../../src/accounts.ts"
 
 const EMPTY_ENV: Readonly<Record<string, string | undefined>> = {}
+
+// The environment a person's shell happens to carry must never reach these tests: the pair is read from
+// `process.env` by the real setup path, so it is saved, cleared and restored around every test.
+const AMBIENT: Record<string, string | undefined> = {}
+beforeEach(() => {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+    AMBIENT[key] = process.env[key]
+    delete process.env[key]
+  }
+})
+afterEach(() => {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+    if (AMBIENT[key] === undefined) delete process.env[key]
+    else process.env[key] = AMBIENT[key]
+  }
+})
 
 /** An https address carrying a user name and password, assembled here so no committed line reads as a connection string. */
 const withCredentials = (rest: string): string => ["https://", ["user", "pass"].join(":"), "@", rest].join("")
@@ -129,6 +146,19 @@ test("the environment pair must be set together, and a bad half is refused", () 
   assert.throws(() => readOptions({}, envPair(withCredentials("vm.example.test/cb"), "8765")), /must not include credentials/)
 })
 
+test("the environment pair names a proxy's public address, so a loopback http: URI is refused with that reason", () => {
+  // A loopback redirect carries its own port in the URI and needs no pair; the docs say so, and this proves it.
+  assert.throws(
+    () => readOptions({}, envPair("http://127.0.0.1:8765/callback", "8765")),
+    /SLACK_OAUTH_REDIRECT_URI must be an https: address, because the pair names a proxy's public address/,
+  )
+  assert.throws(() => readOptions({}, envPair("http://localhost:8765/callback", "8765")), /must be an https: address/)
+  // The loopback address is still accepted on its own, as an ordinary option, exactly as documented.
+  const loopback = readOptions({ oauth: { redirect_uri: "http://127.0.0.1:8765/callback" } }, EMPTY_ENV)
+  assert.equal(loopback.oauth.redirectUri, "http://127.0.0.1:8765/callback")
+  assert.equal(loopback.oauth.callbackPort, undefined)
+})
+
 test("the environment variables are named for this plugin and carry no secret", () => {
   assert.equal(OAUTH_REDIRECT_ENV, "SLACK_OAUTH_REDIRECT_URI")
   assert.equal(OAUTH_PORT_ENV, "SLACK_OAUTH_CALLBACK_PORT")
@@ -176,4 +206,68 @@ test("a redirect set beside a metadata server is still forwarded, so discovery n
   assert.equal(server.oauth["redirect_uri"], HOSTED)
   assert.equal(server.oauth["callback_port"], 8765)
   assert.equal(server.oauth["auth_server_metadata_url"], metadata)
+})
+
+/** A context whose MCP transform records what the plugin registers, for the real registration path. */
+function registeringContext(accounts: Record<string, unknown>) {
+  const servers = new Map<string, Record<string, unknown>>()
+  return {
+    servers,
+    ctx: {
+      options: { accounts },
+      integration: { transform: async () => undefined },
+      mcp: {
+        transform: async (callback: (editor: { set(name: string, config: Record<string, unknown>): void }) => void) => {
+          callback({ set: (name, config) => void servers.set(name, config) })
+          return { dispose: async () => undefined }
+        },
+      },
+    },
+  }
+}
+
+test("the real registration path keeps discovery when a metadata alias sets no redirect of its own", async () => {
+  // This is the path `setup` takes, not `serverConfig` alone: the merged settings are handed back through
+  // perAliasOptions, and a regression there gave the alias a redirect it never had, losing discovery.
+  const metadata = "https://auth.example.test/slack/.well-known/oauth-authorization-server"
+  const accounts = { hosted: { oauth: { client_id: "hosted.client", auth_server_metadata_url: metadata } } }
+  const { ctx, servers } = registeringContext(accounts)
+  const registration = await registerSlackAccounts(ctx as never, manifest, readOptions({ accounts }, EMPTY_ENV), { problem: "none" })
+  assert.deepEqual(registration.problems, [])
+  const oauth = (servers.get("slack-hosted") as { oauth: Record<string, unknown> }).oauth
+  assert.equal(oauth["redirect_uri"], undefined, "discovery owns the callback, so a client metadata document stays available")
+  assert.equal(oauth["callback_port"], undefined)
+  assert.equal(oauth["auth_server_metadata_url"], metadata)
+  assert.equal(oauth["client_id"], "hosted.client")
+})
+
+test("the real registration path still forwards a redirect the alias does set beside its metadata server", async () => {
+  const metadata = "https://auth.example.test/slack/.well-known/oauth-authorization-server"
+  const accounts = { hosted: { oauth: { client_id: "hosted.client", auth_server_metadata_url: metadata, redirect_uri: HOSTED, callback_port: 8765 } } }
+  const { ctx, servers } = registeringContext(accounts)
+  const registration = await registerSlackAccounts(ctx as never, manifest, readOptions({ accounts }, EMPTY_ENV), { problem: "none" })
+  assert.deepEqual(registration.problems, [])
+  const oauth = (servers.get("slack-hosted") as { oauth: Record<string, unknown> }).oauth
+  assert.equal(oauth["redirect_uri"], HOSTED)
+  assert.equal(oauth["callback_port"], 8765)
+})
+
+test("the real registration path forwards no redirect for a plain alias with no metadata server and no settings", async () => {
+  const { ctx, servers } = registeringContext({ work: {} })
+  const registration = await registerSlackAccounts(ctx as never, manifest, readOptions({ accounts: { work: {} } }, EMPTY_ENV), { client: { id: "1234.5678" } })
+  assert.deepEqual(registration.problems, [])
+  const oauth = (servers.get("slack-work") as { oauth: Record<string, unknown> }).oauth
+  assert.equal(oauth["redirect_uri"], DEFAULT_REDIRECT_URI, "a Slack sign-in keeps its documented loopback redirect")
+  assert.equal(oauth["callback_port"], undefined)
+})
+
+test("the real registration path takes the environment pair for an alias that sets nothing", async () => {
+  process.env[OAUTH_REDIRECT_ENV] = HOSTED
+  process.env[OAUTH_PORT_ENV] = "8787"
+  const { ctx, servers } = registeringContext({ work: {} })
+  const registration = await registerSlackAccounts(ctx as never, manifest, readOptions({ accounts: { work: {} } }), { client: { id: "1234.5678" } })
+  assert.deepEqual(registration.problems, [])
+  const oauth = (servers.get("slack-work") as { oauth: Record<string, unknown> }).oauth
+  assert.equal(oauth["redirect_uri"], HOSTED)
+  assert.equal(oauth["callback_port"], 8787)
 })

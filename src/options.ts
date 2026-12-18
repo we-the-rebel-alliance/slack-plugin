@@ -209,6 +209,10 @@ export const OAUTH_PORT_ENV = "SLACK_OAUTH_CALLBACK_PORT"
  * The redirect an environment pair names, or undefined when neither variable is set. Both must be set together: a URI
  * without the local port, or a port without the URI that a proxy forwards, is half a redirect, so it is refused rather
  * than half-applied.
+ *
+ * The pair exists for a hosted deployment: an `https:` address a reverse proxy serves, and the local port that address
+ * forwards to. A loopback `http:` redirect already carries its own port in the URI and needs no pair, so it is refused
+ * here with that reason rather than a generic one.
  */
 function redirectFromEnv(env: Readonly<Record<string, string | undefined>>): { readonly redirectUri: string; readonly callbackPort: number } | undefined {
   const uri = env[OAUTH_REDIRECT_ENV]?.trim() ?? ""
@@ -222,6 +226,13 @@ function redirectFromEnv(env: Readonly<Record<string, string | undefined>>): { r
   const problem = redirectProblem(uri, port)
   if (problem !== undefined) {
     throw invalid("", `is not a usable redirect: ${OAUTH_REDIRECT_ENV} ${problem}`, next)
+  }
+  if (new URL(uri).protocol !== "https:") {
+    throw invalid(
+      "",
+      `is not a usable redirect: ${OAUTH_REDIRECT_ENV} must be an https: address, because the pair names a proxy's public address and the local port it forwards to`,
+      `Set ${OAUTH_REDIRECT_ENV} to the https: address your proxy serves, or unset both variables and set oauth.redirect_uri to your loopback http: address, which carries its own port.`,
+    )
   }
   return { redirectUri: uri, callbackPort: port }
 }

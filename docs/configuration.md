@@ -82,15 +82,17 @@ An environment pair fills the same two settings for a managed deployment, so the
 
 | Variable | Holds |
 |---|---|
-| `SLACK_OAUTH_REDIRECT_URI` | The address the browser is redirected to, an `https:` URL or a loopback `http:` one. |
+| `SLACK_OAUTH_REDIRECT_URI` | The `https:` address the browser is redirected to, as your proxy serves it. |
 | `SLACK_OAUTH_CALLBACK_PORT` | The local port that address forwards to, from 1 to 65535. |
 
-Both variables must be set together; a half pair is refused rather than half-applied. Precedence is
-`accounts.<alias>.oauth`, then top-level `oauth`, then the environment pair, then the plugin's loopback default. An
-alias that sets `auth_server_metadata_url` and no redirect of its own leaves the callback to that server's discovery, so
-a client ID metadata document stays available. A Slack sign-in always carries the plugin's loopback redirect, because
-Slack publishes no client metadata document and no registration endpoint, so a sign-in without a redirect has nowhere
-to return to.
+Both variables must be set together; a half pair is refused rather than half-applied. The pair names a proxy's public
+address and the local port it forwards to, so `SLACK_OAUTH_REDIRECT_URI` must be an `https:` address: a loopback
+`http:` redirect already carries its own port in the URI and needs no pair, so it is set with `oauth.redirect_uri`
+alone. Precedence is `accounts.<alias>.oauth`, then top-level `oauth`, then the environment pair, then the plugin's
+loopback default. An alias that sets `auth_server_metadata_url` and no redirect of its own leaves the callback to that
+server's discovery, so a client ID metadata document stays available. A Slack sign-in always carries the plugin's
+loopback redirect, because Slack publishes no client metadata document and no registration endpoint, so a sign-in
+without a redirect has nowhere to return to.
 
 The app's scopes must include every scope a sign-in asks for. The default list reads public and private messages,
 direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
