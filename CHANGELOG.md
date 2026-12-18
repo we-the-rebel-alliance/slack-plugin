@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.0.10 (2026-12-18)
 
-Sign-in behind an HTTPS reverse proxy that forwards to the local listener, with the redirect left out of a managed
-sign-in so the server's own discovery still applies:
+Sign-in behind an HTTPS reverse proxy that forwards to the local listener, on plugin-contract v0.8.0:
 
-- **OAuth redirect options:** `oauth.redirect_uri` and `oauth.callback_port`, and their `accounts.<alias>.oauth` overrides, are the accepted settings; `SLACK_OAUTH_REDIRECT_URI` and `SLACK_OAUTH_CALLBACK_PORT` fill both for a managed deployment. Both variables must be set together. Precedence is the alias, then top-level `oauth`, then the environment pair, then the plugin's loopback default. An `https:` redirect takes `callback_port` and a loopback one refuses it.
+- **Hosted OAuth redirects:** `oauth.redirect_uri` and `oauth.callback_port`, and their `accounts.<alias>.oauth` overrides, are the accepted settings; `SLACK_OAUTH_REDIRECT_URI` and `SLACK_OAUTH_CALLBACK_PORT` fill both for a managed deployment. Both variables must be set together. Precedence is the alias, then top-level `oauth`, then the environment pair, then the plugin's loopback default. An `https:` redirect takes `callback_port`, and a loopback one refuses it.
 - **Stripped paths:** a bare host redirect such as `https://vm.example.test/` is accepted when `callback_port` is set, so a proxy that strips the path still forwards the callback. Credentials, a query and a fragment remain refused.
 - **Discovery preserved:** an alias that names `auth_server_metadata_url` and sets no redirect leaves the callback to that server's discovery, which keeps a client ID metadata document available. A Slack sign-in keeps the documented loopback redirect, because Slack publishes neither a client metadata document nor a registration endpoint.
+- **Account registration:** `registerSlackAccounts` in `src/accounts.ts` reads the same resolution, so a hosted redirect and the environment pair reach every alias, and the alias profile keeps the discovery decision that the sign-in carries.
+- **Source categories:** `capabilities.sources` declares `category: "chat"` on `slack.workspace`, `slack.mentions` and `slack.direct`, and no longer carries `x-memory2.capture_kind`.
+- **Contract pin:** `@we-the-rebel-alliance/plugin-contract` moves to the released `v0.8.0` tag, which names commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`, with the multi-account reconciliation and the `slack.revoke` output alignment that the tag carries.
+- `test/unit/oauth-redirect.test.ts` proves the precedence, the refusals, the forwarding and the discovery preservation, and `test/unit/source-category.test.ts` pins the neutral category.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, the install pins and this changelog name version `0.0.10`.
 
 ## 0.0.9 (2026-12-17)
 
