@@ -40,6 +40,7 @@ can carry it.
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices and a scope the app does not offer |
 | `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
+| `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, `SLACK_OAUTH_*` environment pair, loopback default), the URL and port refusals, the `callback_port` forwarding and the discovery preservation when no redirect is set |
 | `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
 | `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
 | `test/unit/release.test.ts` | the release calls the org's reusable plugin release, pinned to a full commit, on the public runner |

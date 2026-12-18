@@ -5,7 +5,7 @@
  * answer is asserted, never a call the test invented.
  */
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { afterEach, beforeEach, test } from "node:test"
 import type { AgentLike, PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
 import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
@@ -13,10 +13,26 @@ import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-co
 import { DEFAULT_SCOPES, READ_SCOPES } from "../../src/defaults.ts"
 import { statusText } from "../../src/handlers/status.ts"
 import { manifest, packageName, version } from "../../src/manifest.ts"
-import { readOptions } from "../../src/options.ts"
+import { OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV, readOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { callFor, fakeTable, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
 import { createFakeProvider, WORK } from "../support/fake.ts"
+
+// The environment a person's shell happens to carry must never reach these tests: the options reader takes the OAuth
+// environment pair from `process.env`, so it is saved, cleared and restored around every test.
+const AMBIENT: Record<string, string | undefined> = {}
+beforeEach(() => {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+    AMBIENT[key] = process.env[key]
+    delete process.env[key]
+  }
+})
+afterEach(() => {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+    if (AMBIENT[key] === undefined) delete process.env[key]
+    else process.env[key] = AMBIENT[key]
+  }
+})
 
 const SINCE = "2026-11-17T00:00:00Z"
 const WORK_SCOPE = { channels: ["C0AAWORK01", "D0AAKAI001"] }

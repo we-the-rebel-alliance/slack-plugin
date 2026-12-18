@@ -6,18 +6,34 @@ import assert from "node:assert/strict"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { test } from "node:test"
+import { afterEach, beforeEach, test } from "node:test"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { DEFAULT_CONNECTOR_TOKEN_SYMBOL } from "@we-the-rebel-alliance/plugin-contract/credentials"
 import { APP_INTEGRATION_ID, registerAppIntegration, registerSlackAccounts, resolveClient, serverConfig, serverName } from "../../src/accounts.ts"
 import { DEFAULT_SCOPES, READ_SCOPES, WRITE_SCOPES } from "../../src/defaults.ts"
 import { manifest } from "../../src/manifest.ts"
-import { readOptions } from "../../src/options.ts"
+import { OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV, readOptions } from "../../src/options.ts"
 import { createBrokerTokenCache } from "../../src/provider/broker.ts"
 import { createSlackProvider } from "../../src/provider/slack.ts"
 import { policyOf, requestedScopes } from "../../src/scopes.ts"
 
-const OPTIONS = readOptions({ accounts: { work: {}, personal: { scopes: ["channels:read"] } }, oauth: { client_id: "1234.5678", scopes: ["channels:read", "users:read"] } })
+const OPTIONS = readOptions({ accounts: { work: {}, personal: { scopes: ["channels:read"] } }, oauth: { client_id: "1234.5678", scopes: ["channels:read", "users:read"] } }, {})
+
+// The environment a person's shell happens to carry must never reach these tests: the options reader takes the OAuth
+// environment pair from `process.env`, so it is saved, cleared and restored around every test.
+const AMBIENT: Record<string, string | undefined> = {}
+beforeEach(() => {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+    AMBIENT[key] = process.env[key]
+    delete process.env[key]
+  }
+})
+afterEach(() => {
+  for (const key of [OAUTH_REDIRECT_ENV, OAUTH_PORT_ENV]) {
+    if (AMBIENT[key] === undefined) delete process.env[key]
+    else process.env[key] = AMBIENT[key]
+  }
+})
 
 test("one server per alias, named from the plugin's name", () => {
   assert.equal(serverName("default"), "slack")

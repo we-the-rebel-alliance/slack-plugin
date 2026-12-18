@@ -105,7 +105,7 @@ for the teams whose agents read and change their Slack content.
 OpenCode `>=2.4.5 <2.6.0`, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.9
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -113,6 +113,11 @@ Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manife
 client ID**, then restart OpenCode. Run `/connect` again, choose `slack`, and sign in to the workspace. Ask the agent
 for `tools.slack.status`; it reports each alias, its state and one next step.
 [Installation](docs/getting-started/installation.md) has every step.
+
+A host that serves OpenCode behind an HTTPS proxy sets `oauth.redirect_uri` and `oauth.callback_port`, or the
+`SLACK_OAUTH_REDIRECT_URI` and `SLACK_OAUTH_CALLBACK_PORT` environment pair, so the browser is redirected to the host
+and the callback reaches the local listener. [Configuration](docs/configuration.md#a-hosted-sign-in-behind-a-reverse-proxy)
+has the details.
 
 ## Documentation
 
