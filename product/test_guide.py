@@ -1,4 +1,5 @@
 """Contract tests for the guide. Never load a provider or an account."""
+from base64 import b64decode
 import hashlib
 from html.parser import HTMLParser
 import io
@@ -18,6 +19,7 @@ class Page(HTMLParser):
         self.ids = set()
         self.links = []
         self.remote = []
+        self.icons = []
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
@@ -27,6 +29,8 @@ class Page(HTMLParser):
             self.ids.add(values["id"])
         if tag == "a":
             self.links.append(values["href"])
+        elif tag == "link" and values.get("rel") == "icon":
+            self.icons.append(values)
         elif tag in ("script", "iframe", "link", "object", "embed") or "src" in values:
             self.remote.append(tag)
 
@@ -63,6 +67,11 @@ class Checks(unittest.TestCase):
         page = Page()
         page.feed(files["slack-guide.html"].decode())
         self.assertFalse(page.remote)
+        self.assertEqual(len(page.icons), 1)
+        self.assertEqual(page.icons[0]["type"], "image/svg+xml")
+        prefix, payload = page.icons[0]["href"].split(",", 1)
+        self.assertEqual(prefix, "data:image/svg+xml;base64")
+        self.assertEqual(b64decode(payload, validate=True), (g.HERE / "favicon.svg").read_bytes())
         self.assertEqual({href[1:] for href in page.links if href.startswith("#")}, page.ids - {
             i for i in page.ids if i.startswith("ref-")})
         self.assertNotIn("candidate", json.loads(files["slack-plugin.json"]))

@@ -1,5 +1,6 @@
 """Generate a portable Slack guide from one committed plugin manifest."""
 import argparse
+from base64 import b64encode
 from hashlib import sha256
 import html
 import json
@@ -200,9 +201,11 @@ def neutral_site(data, preview):
     extra = table(row(x["area"], x["name"], x["note"], x["source"], f"ref-{i}")
                   for i, x in enumerate(data["interfaces"]))
     host = next(x["note"] for x in data["interfaces"] if x["area"] == "Installation")
+    icon = b64encode((HERE / "favicon.svg").read_bytes()).decode("ascii")
     label = "Candidate" if preview else "Release"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{icon}">
 <title>Slack plugin · {label} {esc(data["tag"])}</title>
 <style>{(HERE / 'site.css').read_text(encoding='utf-8')}</style></head>
 <body><main><header><small>Connector guide &nbsp; / &nbsp; {label} {esc(data["tag"])}</small>
