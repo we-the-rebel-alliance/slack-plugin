@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- OpenCode `>=2.4.5 <2.6.0`, tested on 2.5.1.
+- OpenCode `>=2.5.1 <2.7.0`, tested on 2.6.4.
 - A Slack workspace, and permission to install an app in it, or an app you already have.
 - Node 24 only for a development install; a release install needs no build.
 
@@ -11,10 +11,10 @@
 Install from a release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.11
 ```
 
-The current release is `v0.0.10`; a later release pins its own tag. A Git install does not update by itself: remove the
+The current release is `v0.0.11`; a later release pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 ## Create the Slack app

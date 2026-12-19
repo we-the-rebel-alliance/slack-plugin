@@ -112,7 +112,7 @@ function planned(value: unknown): DeletePlan {
 
 /** The message, or a refusal when Slack has none at that address or someone other than `user` wrote it. */
 async function ownMessage(context: HandlerContext, call: MethodCall, where: { readonly channel: string; readonly ts: string; readonly threadTs: string }, user: string): Promise<SlackMessage> {
-  const message = await context.provider.message(call.account, where, call.signal)
+  const message = await context.provider.message(call.account, where, call.signal, call.sessionID)
   if (message === undefined) throw failure("INPUT_INVALID", `Slack has no message ${where.ts} in the conversation ${where.channel}`, "Check the permalink; the message may already be deleted.")
   if (message.user !== user) {
     throw failure(
@@ -134,7 +134,7 @@ export function planDeleteHandler(context: HandlerContext): MethodHandler {
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
       const target = targetOf(String(input["permalink"] ?? ""))
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(target.host)) {
         throw failure(
           "ACCOUNT_MISMATCH",
@@ -143,8 +143,8 @@ export function planDeleteHandler(context: HandlerContext): MethodHandler {
         )
       }
       const message = await ownMessage(context, call, target, identity.userId)
-      const conversation = await context.provider.conversation(call.account, target.channel, call.signal)
-      const parties = await partiesOf(context.provider, call.account, conversation, call.signal)
+      const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID)
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
       return {
         method: "delete",
         output: { account: call.account, channel_id: target.channel, ts: target.ts, text: message.text, trust: "untrusted" as const },
@@ -173,7 +173,7 @@ export function deleteHandler(context: HandlerContext): MethodHandler {
     output: DELETE_OUTPUT,
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan)
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.teamId !== plan.team) {
         throw failure(
           "ACCOUNT_MISMATCH",
@@ -185,7 +185,7 @@ export function deleteHandler(context: HandlerContext): MethodHandler {
         throw failure("PERMISSION_DENIED", "the account is now signed in as another Slack user than the one who wrote the message", "Sign in as the message's author, then plan the delete again.")
       }
       await ownMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, identity.userId)
-      await context.provider.deleteMessage(call.account, { channel: plan.channel, ts: plan.ts }, call.signal)
+      await context.provider.deleteMessage(call.account, { channel: plan.channel, ts: plan.ts }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "delete" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "delete" })
       return { account: call.account, channel_id: plan.channel, ts: plan.ts, text: plan.text, deleted: true, trust: "untrusted" as const }

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.10. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.11. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,14 +7370,14 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EGQGHQDH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LLGTYD67.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-L672GPZW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-T3GECWIT.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16756,7 +16756,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ATKTTBRQ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HVKNNERV.js
 import { createHash } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -16803,15 +16803,15 @@ function decodeBoundCursor(binding, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XKBZ4F6P.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-X6ZRPT4S.js
 var MANIFEST_VERSION = 1;
-var OPENCODE_RANGE = ">=2.4.5 <2.6.0";
-var TESTED_OPENCODE = "2.5.1";
+var OPENCODE_RANGE = ">=2.5.1 <2.7.0";
+var TESTED_OPENCODE = "2.6.4";
 function hostInRange(version3) {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version3));
   if (match === null) return false;
   const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return major === 2 && minor === 5 && patch >= 1 || major === 2 && minor === 4 && patch >= 5;
+  return major === 2 && minor === 6 || major === 2 && minor === 5 && patch >= 1;
 }
 var AUDIENCE_NAME = /^[a-z][a-z0-9._-]{0,63}$/;
 var AUDIENCES_LIMIT = 16;
@@ -16847,7 +16847,7 @@ var OWNER_ORGS_LIMIT = 5;
 var THUMBNAIL_URL_MAX = 2048;
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IPBRF5BA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZIUVLJ4Q.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -16964,7 +16964,7 @@ function secretKinds(text5) {
   return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JFAOWJG7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WQZBRNDP.js
 import { createHash as createHash2 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -17053,7 +17053,7 @@ function eventUrlAllowed(url2, urlSchemes = [], maxLength = 2048) {
   }
   return false;
 }
-var EVENT_KINDS = ["message", "meeting", "session", "bookmark", "issue", "pr", "commit", "doc", "event", "task", "file"];
+var EVENT_KINDS = ["message", "meeting", "session", "bookmark", "issue", "pr", "commit", "doc", "event", "task", "file", "signal"];
 var EXTENSION_SEGMENT_MAX = 32;
 var EXTENSION_NAME = new RegExp(`^x-[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}/[a-z][a-z0-9-]{0,${EXTENSION_SEGMENT_MAX - 1}}$`);
 var EVENT_LIMITS = {
@@ -17096,7 +17096,27 @@ var EVENT_LIMITS = {
   facts: 20,
   factKey: 200,
   factTitle: 300,
-  factAttribute: 120
+  factAttribute: 120,
+  /** The structured metadata one `signal` event may carry, and the lengths of its fields. */
+  signalSchema: 128,
+  signalSubjectType: 64,
+  signalSubjectId: 320,
+  signalSubjectLabel: 200,
+  signalCondition: 300,
+  signalMetrics: 20,
+  signalMetricName: 64,
+  signalMetricValue: 100,
+  signalMetricUnit: 20,
+  signalMetricWindow: 64,
+  signalConfidenceMethod: 64,
+  signalConfidenceCalibration: 128,
+  signalObjectBytes: 4096,
+  signalArtifactId: 320,
+  signalArtifactType: 64,
+  signalArtifactVersion: 128,
+  signalArtifactLabel: 200,
+  signalRecipients: 20,
+  signalRecipientRole: 32
 };
 var PAGE = { default: 100, min: 1, max: 500 };
 var MAX_PAGE_BYTES = 65536;
@@ -17106,6 +17126,7 @@ var ACTOR_KINDS = ["person", "agent", "bot", "service"];
 var IDENTITY_STRENGTHS = ["strong", "weak"];
 var AUDIENCES = ["dm", "group", "channel", "email", "public"];
 var FACT_TYPES = ["commitment", "person.attribute", "meeting.attended"];
+var SIGNAL_SEVERITIES = ["info", "watch", "act"];
 var REFUSAL_REASONS = ["instruction", "secret", "owner"];
 var REMOVAL_REASONS = ["deleted", "withheld", "expired"];
 var GAP_REASONS = ["expired", "window-truncated"];
@@ -17202,6 +17223,98 @@ var EVENT_SCHEMA = {
         required: ["type"],
         additionalProperties: true
       }
+    },
+    signal: {
+      type: "object",
+      properties: {
+        schema: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSchema },
+        subject: {
+          type: "object",
+          properties: {
+            type: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectType, pattern: "^[a-z][a-z0-9_.-]*$" },
+            id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectId },
+            label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectLabel }
+          },
+          required: ["type", "id"],
+          additionalProperties: true
+        },
+        condition: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalCondition },
+        severity: { type: "string", enum: [...SIGNAL_SEVERITIES] },
+        metrics: {
+          type: "array",
+          maxItems: EVENT_LIMITS.signalMetrics,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricName },
+              value: {
+                anyOf: [
+                  { type: "number" },
+                  { type: "string", maxLength: EVENT_LIMITS.signalMetricValue },
+                  { type: "boolean" },
+                  { type: "null" }
+                ]
+              },
+              unit: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricUnit },
+              baseline: { anyOf: [{ type: "number" }, { type: "string", maxLength: EVENT_LIMITS.signalMetricValue }] },
+              delta: { type: "number" },
+              window: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalMetricWindow },
+              at: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$" }
+            },
+            required: ["name", "value"],
+            additionalProperties: true
+          }
+        },
+        confidence: {
+          type: "object",
+          properties: {
+            value: { type: "number", minimum: 0, maximum: 1 },
+            lower: { type: "number", minimum: 0, maximum: 1 },
+            upper: { type: "number", minimum: 0, maximum: 1 },
+            method: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalConfidenceMethod },
+            sampleSize: { type: "integer", minimum: 0 },
+            calibration: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalConfidenceCalibration }
+          },
+          additionalProperties: true
+        },
+        provenance: {
+          type: "object",
+          properties: {
+            manifestSha256: { type: "string", pattern: "^(?:sha256:)?[0-9a-f]{64}$" },
+            sqlHash: { type: "string", pattern: "^(?:sha256:)?[0-9a-f]{64}$" },
+            recipeId: { type: "string", minLength: 1, maxLength: 200 }
+          },
+          additionalProperties: true
+        },
+        artifactRef: {
+          type: "object",
+          properties: {
+            id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactId },
+            type: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactType },
+            version: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactVersion },
+            url: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.url, pattern: "^https:\\/\\/\\S+$" },
+            label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalArtifactLabel }
+          },
+          required: ["id"],
+          additionalProperties: true
+        },
+        recipients: {
+          type: "array",
+          maxItems: EVENT_LIMITS.signalRecipients,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.actorId, pattern: "^[a-z][a-z0-9+.-]*:\\S+$" },
+              role: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalRecipientRole, pattern: "^[a-z][a-z0-9_-]*$" },
+              label: { type: "string", minLength: 1, maxLength: EVENT_LIMITS.signalSubjectLabel }
+            },
+            required: ["id"],
+            additionalProperties: true
+          }
+        }
+      },
+      required: ["subject", "condition", "severity"],
+      additionalProperties: true
     },
     thumbnail: { type: "string", minLength: 1, maxLength: THUMBNAIL_URL_MAX, pattern: "^https:\\/\\/\\S+$" }
   },
@@ -17464,7 +17577,7 @@ function stable(value) {
   }
   return value;
 }
-var HASHED_EVENT_FIELDS = ["reply_to", "audience", "domains", "sections", "parts", "facts"];
+var HASHED_EVENT_FIELDS = ["reply_to", "audience", "domains", "sections", "parts", "facts", "signal"];
 function actorFields(actor) {
   const base = [actor.role, actor.id, actor.name ?? null];
   const extra = stable({ kind: actor.kind, identities: actor.identities, self: actor.self });
@@ -17544,6 +17657,7 @@ function makeEvent(draft, options = {}) {
     ...sections === void 0 || sections.length === 0 ? {} : { sections },
     ...parts === void 0 || parts.length === 0 ? {} : { parts },
     ...draft.facts === void 0 || draft.facts.length === 0 ? {} : { facts: [...draft.facts] },
+    ...draft.signal === void 0 || draft.signal === null ? {} : { signal: structuredClone(draft.signal) },
     ...thumbnail === void 0 ? {} : { thumbnail }
   };
   return { ...event, hash: eventHash(event) };
@@ -17645,7 +17759,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XNY2LZI4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KSKYD7IO.js
 function pathText(path) {
   if (path.length === 0) return "the value";
   return path.map((part, index) => typeof part === "number" ? `[${part}]` : index === 0 ? String(part) : `.${String(part)}`).join("");
@@ -17675,7 +17789,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZTQQTJUP.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DU6SVGCV.js
 var text = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -17692,6 +17806,13 @@ var item = {
   ask: text(200).optional()
 };
 var IMAGE_DATA_URI_MAX = 1024 * 1024 - 4 * 1024;
+var TABLE_COLUMN_TYPES = ["string", "number", "integer", "boolean", "date", "date-time", "json"];
+var TABLE_LIMITS = {
+  columns: 32,
+  rows: 500,
+  cell: 4096,
+  maxBytes: 1024 * 1024
+};
 var agenda = object({
   items: array(
     object({
@@ -17787,10 +17908,36 @@ var thread = object({
     }).strict()
   ).min(1).max(50)
 }).strict();
-var table = object({
-  columns: array(object({ key: string2().regex(/^[A-Za-z0-9_-]{1,40}$/), label: text(40) }).strict()).min(1).max(8),
-  rows: array(record(string2(), union([text(200), number2().finite(), boolean2(), _null3()]))).max(100)
+var tableKey = string2().regex(/^[A-Za-z0-9_-]{1,40}$/);
+var tableColumns = union([
+  object({ key: tableKey, label: text(40) }).strict(),
+  object({ name: tableKey, type: _enum(TABLE_COLUMN_TYPES), label: text(40).optional() }).strict()
+]);
+var tableCell = union([text(TABLE_LIMITS.cell), number2().finite(), boolean2(), _null3()]);
+var tableProvenance = object({
+  manifestSha256: string2().regex(/^(?:sha256:)?[0-9a-f]{64}$/, "must be 64 lowercase hex digits, optionally prefixed with sha256:").optional(),
+  sqlHash: string2().regex(/^(?:sha256:)?[0-9a-f]{64}$/, "must be 64 lowercase hex digits, optionally prefixed with sha256:").optional(),
+  recipeId: string2().min(1).max(200).optional()
 }).strict();
+var table = object({
+  columns: array(tableColumns).min(1).max(TABLE_LIMITS.columns),
+  rows: array(record(string2(), tableCell)).max(TABLE_LIMITS.rows),
+  asOf: timestamp.optional(),
+  truncated: boolean2().optional(),
+  provenance: tableProvenance.optional(),
+  dryRun: boolean2().optional(),
+  bytesEstimated: number2().int().nonnegative().max(TABLE_LIMITS.maxBytes).optional(),
+  rowCount: number2().int().nonnegative().optional(),
+  notice: text(300).optional()
+}).strict().superRefine((value, context) => {
+  if (value.dryRun === true && value.rows.length > 0) {
+    context.addIssue({ code: "custom", path: ["rows"], message: "a dry run carries no rows" });
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
+  if (bytes > TABLE_LIMITS.maxBytes) {
+    context.addIssue({ code: "custom", path: [], message: `must be at most ${TABLE_LIMITS.maxBytes} bytes of JSON` });
+  }
+});
 var record2 = object({
   title: text(120),
   fields: array(object({ label: text(60), value: text(400) }).strict()).min(1).max(24)
@@ -17833,7 +17980,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SGQLQ7S5.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4RLINWTY.js
 import { createHash as createHash3 } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17938,12 +18085,13 @@ var host = strictObject({
   if (new Set(value.tested).size !== value.tested.length) context.addIssue({ code: "custom", path: ["tested"], message: "must not repeat a release" });
 }).describe("The OpenCode range, and the releases the plugin was tested on.");
 var RELEASE = /^\d+\.\d+\.\d+$/;
-var HISTORICAL_OPENCODE_RANGES = [">=2.5.1 <2.6.0", ">=2.4.1 <2.5.0"];
+var HISTORICAL_OPENCODE_RANGES = [">=2.4.5 <2.6.0", ">=2.5.1 <2.6.0", ">=2.4.1 <2.5.0"];
 function hostInDeclaredRange(range, version3) {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version3));
   if (match === null) return false;
   const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
   if (range === OPENCODE_RANGE) return hostInRange(version3);
+  if (range === ">=2.4.5 <2.6.0") return major === 2 && minor === 5 && patch >= 1 || major === 2 && minor === 4 && patch >= 5;
   if (range === ">=2.5.1 <2.6.0") return major === 2 && minor === 5 && patch >= 1;
   if (range === ">=2.4.1 <2.5.0") return major === 2 && minor === 4 && patch >= 1;
   return false;
@@ -17952,7 +18100,8 @@ var hostHistorical = strictObject({
   opencode: union([
     literal(OPENCODE_RANGE),
     literal(HISTORICAL_OPENCODE_RANGES[0]),
-    literal(HISTORICAL_OPENCODE_RANGES[1])
+    literal(HISTORICAL_OPENCODE_RANGES[1]),
+    literal(HISTORICAL_OPENCODE_RANGES[2])
   ], { error: `must be "${OPENCODE_RANGE}" or a prior contract range` }),
   tested: array(string2().min(1).max(40)).min(1).describe("The OpenCode releases CI ran, each inside the declared range.")
 }).superRefine((value, context) => {
@@ -18267,7 +18416,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-NMTC6OIW.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UYG23E6F.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -18323,7 +18472,7 @@ function stripTraceHeaders(headers) {
   return result;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WN5LZLD4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4S6VIIDY.js
 import { createHash as createHash4 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -19738,7 +19887,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UZ5MXFNL.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WEWT7DN2.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -19820,9 +19969,9 @@ function parseTokenPayload(payload, audience, source2, nowMs) {
   if (rawToken === void 0) return void 0;
   let expiresAt;
   if (typeof payload["expiresAt"] === "number" && Number.isFinite(payload["expiresAt"])) {
-    expiresAt = payload["expiresAt"];
+    expiresAt = payload["expiresAt"] > 1e12 ? Math.floor(payload["expiresAt"] / 1e3) : payload["expiresAt"];
   } else if (typeof payload["expires_at"] === "number" && Number.isFinite(payload["expires_at"])) {
-    expiresAt = payload["expires_at"];
+    expiresAt = payload["expires_at"] > 1e12 ? Math.floor(payload["expires_at"] / 1e3) : payload["expires_at"];
   } else if (typeof payload["expires_in"] === "number" && Number.isFinite(payload["expires_in"])) {
     expiresAt = Math.floor(nowMs / 1e3) + Math.max(0, Math.floor(payload["expires_in"]));
   }
@@ -19960,7 +20109,19 @@ async function resolveFromBridge(bridge, audience, account, options, source2) {
       `the host could not issue a resource token for ${audience}`,
       "Sign in, or ask the host to grant this session access."
     );
-  } catch {
+  } catch (error2) {
+    const status = plain(error2) && typeof error2["status"] === "number" ? error2["status"] : void 0;
+    const rawCode = plain(error2) && typeof error2["code"] === "string" ? error2["code"].trim() : "";
+    const upper = rawCode.toUpperCase();
+    if (status === 403 || upper === "PERMISSION_DENIED" || rawCode === "forbidden" || rawCode === "access_denied" || rawCode === "scope_not_allowed") {
+      return fail("PERMISSION_DENIED", `the host denied a resource token for ${audience}`, "Ask your workspace administrator to allow this resource.");
+    }
+    if (status === 400 || status === 422 || upper === "INPUT_INVALID" || rawCode === "invalid_request") {
+      return fail("INPUT_INVALID", `the host rejected the resource token request for ${audience}`, "Check the declared audience and options.");
+    }
+    if (status !== void 0 && status >= 500 || upper === "UNAVAILABLE" || rawCode === "unavailable") {
+      return fail("UNAVAILABLE", `the host resource token service is unavailable for ${audience}`, "Check the host resource token service and try again.");
+    }
     return fail(
       "NEEDS_SIGN_IN",
       `the host could not issue a resource token for ${audience}`,
@@ -20143,9 +20304,9 @@ function parseConnectorPayload(payload, kind, source2, nowMs) {
   let expiresAt;
   let expiresIn;
   if (typeof payload["expiresAt"] === "number" && Number.isFinite(payload["expiresAt"])) {
-    expiresAt = payload["expiresAt"];
+    expiresAt = payload["expiresAt"] > 1e12 ? Math.floor(payload["expiresAt"] / 1e3) : payload["expiresAt"];
   } else if (typeof payload["expires_at"] === "number" && Number.isFinite(payload["expires_at"])) {
-    expiresAt = payload["expires_at"];
+    expiresAt = payload["expires_at"] > 1e12 ? Math.floor(payload["expires_at"] / 1e3) : payload["expires_at"];
   }
   if (typeof payload["expiresIn"] === "number" && Number.isFinite(payload["expiresIn"])) {
     expiresIn = Math.max(0, Math.floor(payload["expiresIn"]));
@@ -20242,11 +20403,8 @@ async function resolveConnectorFromEndpoint(endpoint, kind, account, options) {
       headers,
       body: JSON.stringify({
         kind,
-        connector: kind,
-        account,
         ...options.orgId === void 0 ? {} : { orgId: options.orgId },
         ...scope2 === void 0 ? {} : { scope: scope2 },
-        ...options.scopes === void 0 ? {} : { scopes: options.scopes },
         ...options.sessionID === void 0 ? {} : { sessionID: options.sessionID },
         ...options.forceRefresh === true ? { forceRefresh: true } : {}
       }),
@@ -20441,7 +20599,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MEVCA257.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6BDC3J3X.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -20809,7 +20967,7 @@ function createAccountTelemetry(manifest2, wiring) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JTUAJSWK.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AM6GIU3F.js
 var ACCESS_LEVELS = ["all", "ask-changes", "read-only"];
 var DEFAULT_ACCESS = "all";
 function accessLevel(options = {}) {
@@ -20948,7 +21106,7 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OKVQPGNL.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-H53A66GD.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -21025,7 +21183,7 @@ function checkBusData(name, event, value) {
   return checked.ok ? { ok: true, value: checked.value } : checked;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZMSVFAT4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ENCU6XYQ.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -21216,7 +21374,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CDZ5NW4D.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-73XR4RKK.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -21639,7 +21797,7 @@ async function verifyGrant(request) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DGEYPFKF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-S7KLDZD3.js
 var plain3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain3(value)) return void 0;
@@ -23297,7 +23455,7 @@ async function register(context, manifest2, handlers, wiring = {}) {
 function assertHost(context, manifest2) {
   if (hostInRange(context.app.version) || context.options?.["allowUntestedHost"] === true) return;
   throw new Error(
-    `HOST_UNTESTED: ${manifest2.plugin.name} supports ${manifest2.plugin.host.opencode}, and OpenCode ${context.app.version} is outside it. Next step: install OpenCode 2.5.1, or set allowUntestedHost.`
+    `HOST_UNTESTED: ${manifest2.plugin.name} supports ${manifest2.plugin.host.opencode}, and OpenCode ${context.app.version} is outside it. Next step: install OpenCode 2.6.4, or set allowUntestedHost.`
   );
 }
 
@@ -23870,7 +24028,7 @@ function accountsHandler(context) {
       for (const profile of context.profiles) {
         let signedIn;
         try {
-          signedIn = await context.provider.accounts(profile.alias, call.signal);
+          signedIn = await context.provider.accounts(profile.alias, call.signal, call.sessionID);
         } catch {
           continue;
         }
@@ -24250,7 +24408,7 @@ function markReadHandler(context) {
     output: MARK_READ_OUTPUT,
     async run(_input, call) {
       const target = planned(call.plan);
-      await context.provider.mark(call.account, { channel: target.channel, ts: target.ts }, call.signal);
+      await context.provider.mark(call.account, { channel: target.channel, ts: target.ts }, call.signal, call.sessionID);
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "write" });
       return { account: call.account, channel_id: target.channel, ts: target.ts, marked_read: true, trust: "untrusted" };
@@ -24362,7 +24520,7 @@ function channelInviteHandler(context) {
     output: CHANNEL_INVITE_OUTPUT,
     async run(_input, call) {
       const plan = planned2(call.plan);
-      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal);
+      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal, call.sessionID);
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "invite" });
       return { account: call.account, channel_id: plan.channel, invited: plan.users, trust: "untrusted" };
     }
@@ -24393,8 +24551,8 @@ function channelsListHandler(context) {
 // src/handlers/parties.ts
 var LABEL_LIMIT = 200;
 var counted = (count, one, many) => count === void 0 ? "" : `, ${count} ${count === 1 ? one : many}`;
-async function personParty(provider, alias, user, signal) {
-  const person = await provider.user(alias, user, signal);
+async function personParty(provider, alias, user, signal, sessionID) {
+  const person = await provider.user(alias, user, signal, sessionID);
   const name = person.name ?? user;
   return {
     where: cut2(`the direct message with ${name}`, LABEL_LIMIT),
@@ -24402,12 +24560,12 @@ async function personParty(provider, alias, user, signal) {
     deleted: person.deleted
   };
 }
-async function partiesOf(provider, alias, conversation, signal) {
+async function partiesOf(provider, alias, conversation, signal, sessionID) {
   if (conversation.kind === "im") {
     if (conversation.user === void 0) {
       throw failure3("UNAVAILABLE", `Slack did not name the person in the direct message ${conversation.id}`, "Try again; if it keeps failing, read the plugin's status.");
     }
-    return personParty(provider, alias, conversation.user, signal);
+    return personParty(provider, alias, conversation.user, signal, sessionID);
   }
   const name = conversation.name ?? conversation.id;
   const label = conversation.kind === "mpim" ? `the group direct message ${name}${counted(conversation.members, "person", "people")}` : `#${name}${conversation.kind === "private" ? " (private)" : ""}${counted(conversation.members, "member", "members")}`;
@@ -24565,7 +24723,7 @@ function replyHandler(context) {
     output: REPLY_OUTPUT,
     async run(_input, call) {
       const plan = planned3(call.plan);
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
         throw failure3(
           "ACCOUNT_MISMATCH",
@@ -24573,7 +24731,7 @@ function replyHandler(context) {
           "Reply from the account that can see that message, or use a permalink from this account's workspace."
         );
       }
-      const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal);
+      const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID);
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" });
       return {
@@ -24651,7 +24809,7 @@ function planned4(value) {
   return { channel, ts, threadTs, text: text5, team, author };
 }
 async function ownMessage(context, call, where, user) {
-  const message2 = await context.provider.message(call.account, where, call.signal);
+  const message2 = await context.provider.message(call.account, where, call.signal, call.sessionID);
   if (message2 === void 0) throw failure3("INPUT_INVALID", `Slack has no message ${where.ts} in the conversation ${where.channel}`, "Check the permalink; the message may already be deleted.");
   if (message2.user !== user) {
     throw failure3(
@@ -24669,7 +24827,7 @@ function planDeleteHandler(context) {
     output: PLAN_ANSWER4,
     async run(input, call) {
       const target = targetOf2(String(input["permalink"] ?? ""));
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(target.host)) {
         throw failure3(
           "ACCOUNT_MISMATCH",
@@ -24678,8 +24836,8 @@ function planDeleteHandler(context) {
         );
       }
       const message2 = await ownMessage(context, call, target, identity.userId);
-      const conversation = await context.provider.conversation(call.account, target.channel, call.signal);
-      const parties = await partiesOf(context.provider, call.account, conversation, call.signal);
+      const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID);
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
       return {
         method: "delete",
         output: { account: call.account, channel_id: target.channel, ts: target.ts, text: message2.text, trust: "untrusted" },
@@ -24704,7 +24862,7 @@ function deleteHandler(context) {
     output: DELETE_OUTPUT,
     async run(_input, call) {
       const plan = planned4(call.plan);
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       if (identity.teamId !== plan.team) {
         throw failure3(
           "ACCOUNT_MISMATCH",
@@ -24716,7 +24874,7 @@ function deleteHandler(context) {
         throw failure3("PERMISSION_DENIED", "the account is now signed in as another Slack user than the one who wrote the message", "Sign in as the message's author, then plan the delete again.");
       }
       await ownMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, identity.userId);
-      await context.provider.deleteMessage(call.account, { channel: plan.channel, ts: plan.ts }, call.signal);
+      await context.provider.deleteMessage(call.account, { channel: plan.channel, ts: plan.ts }, call.signal, call.sessionID);
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "delete" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "delete" });
       return { account: call.account, channel_id: plan.channel, ts: plan.ts, text: plan.text, deleted: true, trust: "untrusted" };
@@ -24808,7 +24966,7 @@ function eventsListHandler(context) {
       if (channels.length > MAX_CHANNELS) {
         throw failure3("INPUT_INVALID", `this read names ${channels.length} channels, and one read takes at most ${MAX_CHANNELS}`, `Keep the ${MAX_CHANNELS} channels that matter most.`);
       }
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       const scope2 = canonicalScopeOf(request.scope);
       const binding = bindingOf(WORKSPACE_SOURCE, call.account, scope2);
       const known = request.cursor === void 0 ? /* @__PURE__ */ new Map() : boundsOf(request.cursor, binding);
@@ -24927,7 +25085,7 @@ function mentionsListHandler(context) {
       if (request.source !== void 0 && request.source !== MENTIONS_SOURCE) {
         throw failure3("SOURCE_UNKNOWN", `mentions_list lists only the source "${MENTIONS_SOURCE}"`, `Leave source out, or pass "${MENTIONS_SOURCE}".`);
       }
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       const binding = bindingOf(MENTIONS_SOURCE, call.account, void 0);
       let bound = { at: BigInt(startTime(request, Date.now())) * 1000n - 1n };
       if (request.cursor !== void 0) {
@@ -24956,7 +25114,8 @@ function mentionsListHandler(context) {
             limit: String(SEARCH_PAGE),
             ...next === void 0 ? {} : { cursor: next }
           },
-          call.signal
+          call.signal,
+          call.sessionID
         );
         let older = false;
         for (const item2 of answer.messages) {
@@ -25132,7 +25291,7 @@ function directListHandler(context) {
       if (request.source !== void 0 && request.source !== DIRECT_SOURCE) {
         throw failure3("SOURCE_UNKNOWN", `direct_list lists only the source "${DIRECT_SOURCE}"`, `Leave source out, or pass "${DIRECT_SOURCE}".`);
       }
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       const binding = bindingOf(DIRECT_SOURCE, call.account, void 0);
       const start = BigInt(startTime(request, Date.now())) * 1000n - 1n;
       const state = request.cursor === void 0 ? { at: start, hi: start, floor: start } : decodeDirectCursor(binding, request.cursor);
@@ -25161,7 +25320,8 @@ function directListHandler(context) {
               limit: String(SEARCH_PAGE2),
               ...next === void 0 ? {} : { cursor: next }
             },
-            call.signal
+            call.signal,
+            call.sessionID
           );
           for (const raw of answer.messages) {
             const rawTs = str2(record5(raw)["message_ts"]);
@@ -25278,7 +25438,7 @@ async function statusOf(context, unguardedAgents2, options = {}) {
   const signals = {};
   for (const profile of context.profiles) {
     try {
-      const identity = await context.provider.identity(profile.alias, options.signal);
+      const identity = await context.provider.identity(profile.alias, options.signal, options.sessionID);
       const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes;
       const shortfalls = identity.scopes === void 0 ? [] : shortfallsFor(policyOf(profile.profile, offered), identity.scopes);
       signals[profile.alias] = {
@@ -25336,6 +25496,7 @@ function statusHandler(context) {
     async run(_input, call) {
       return statusOf(context, await call.unguardedAgents(), {
         signal: call.signal,
+        sessionID: call.sessionID,
         trace: { traceparent: call.traceparent, ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate } }
       });
     }
@@ -25361,7 +25522,7 @@ function probeHandler(context) {
       if (!PROBE_SOURCES.includes(source2)) {
         throw failure3("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source2)}`, "Pass workspace, mentions or direct, or leave source out.");
       }
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       return probeResult({ source: source2, account: call.account, owner: ownerOf(identity) }, identity.scopes === void 0 ? {} : { scopes: identity.scopes });
     }
   };
@@ -25576,25 +25737,25 @@ function planSendHandler(context) {
       }
       const files = filesOf(input["files"]);
       const { provider } = context;
-      const identity = await provider.identity(call.account, call.signal);
+      const identity = await provider.identity(call.account, call.signal, call.sessionID);
       let channel;
       let parties;
       if (PERSON.test(to)) {
-        const person = await personParty(provider, call.account, to, call.signal);
+        const person = await personParty(provider, call.account, to, call.signal, call.sessionID);
         if (person.deleted) throw failure3("INPUT_INVALID", `the Slack account ${to} is deactivated`, "Ask who to write to instead.");
-        const opened = await provider.openDirect(call.account, to, call.signal);
-        const found = await provider.conversation(call.account, opened.channel, call.signal);
+        const opened = await provider.openDirect(call.account, to, call.signal, call.sessionID);
+        const found = await provider.conversation(call.account, opened.channel, call.signal, call.sessionID);
         if (opened.user !== void 0 && opened.user !== to || found.kind !== "im" || found.user !== to) {
           throw failure3("UNAVAILABLE", `Slack opened a conversation that is not the direct message with ${to}`, "Nothing was sent. Try again; if it keeps failing, read the plugin's status.");
         }
         channel = found.id;
         parties = person;
       } else {
-        const found = await provider.conversation(call.account, to, call.signal);
+        const found = await provider.conversation(call.account, to, call.signal, call.sessionID);
         if (found.kind === "im") throw failure3("INPUT_INVALID", `${to} is a direct message`, "Pass the person's user id (U\u2026) as to.");
         if (found.archived) throw failure3("INPUT_INVALID", `the conversation ${to} is archived`, "Ask where to post instead.");
         channel = found.id;
-        parties = await partiesOf(provider, call.account, found, call.signal);
+        parties = await partiesOf(provider, call.account, found, call.signal, call.sessionID);
       }
       const changes = [
         `Post the message in ${parties.where}, as the account's own Slack user.`,
@@ -25620,7 +25781,7 @@ function sendHandler(context) {
     output: SEND_OUTPUT,
     async run(_input, call) {
       const plan = planned5(call.plan);
-      const identity = await context.provider.identity(call.account, call.signal);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       if (identity.teamId !== plan.team) {
         throw failure3(
           "ACCOUNT_MISMATCH",
@@ -25628,7 +25789,7 @@ function sendHandler(context) {
           "Plan the message again from the account that should send it."
         );
       }
-      const posted = plan.files.length === 0 ? await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text }, call.signal) : await context.provider.shareFiles(call.account, { channel: plan.channel, text: plan.text, files: plan.files }, call.signal);
+      const posted = plan.files.length === 0 ? await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text }, call.signal, call.sessionID) : await context.provider.shareFiles(call.account, { channel: plan.channel, text: plan.text, files: plan.files }, call.signal, call.sessionID);
       if (posted.channel !== plan.channel) {
         throw failure3("UNAVAILABLE", `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`, "Read the conversation in Slack, and delete the message there if it is wrong.");
       }
@@ -25702,7 +25863,7 @@ async function readThreadDetail(context, methodName2, sourceName, input, call) {
       throw failure3("INPUT_INVALID", "direct_thread_read takes no scope", "Omit scope or pass an empty object.");
     }
   }
-  const identity = await context.provider.identity(call.account, call.signal);
+  const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
   const found = /* @__PURE__ */ new Map();
   let next;
   let more = false;
@@ -25807,6 +25968,7 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
   const result = await connectorToken(kind, {
     account: alias,
     ...options.orgId === void 0 ? {} : { orgId: options.orgId },
+    ...options.sessionID === void 0 || options.sessionID === "" ? {} : { sessionID: options.sessionID },
     ...scope2 === void 0 ? {} : { scope: scope2 },
     ...options.scopes === void 0 ? {} : { scopes: options.scopes },
     ...options.endpoint === void 0 ? {} : { endpoint: options.endpoint },
@@ -25826,18 +25988,25 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
   const expiresAtMs = normalizeExpiryMs(result.value.expiresAt, result.value.expiresIn, now());
   return expiresAtMs === void 0 ? { token: result.value.accessToken } : { token: result.value.accessToken, expiresAtMs };
 }
+function brokerCacheKey(alias, sessionID) {
+  return `${alias}\0${sessionID ?? ""}`;
+}
 function createBrokerTokenCache(options = {}) {
   const cache2 = /* @__PURE__ */ new Map();
   const invalidated = /* @__PURE__ */ new Set();
+  const invalidatedAliases = /* @__PURE__ */ new Set();
   const now = options.now ?? Date.now;
   return {
     async resolve(alias, method, signal, callOptions) {
-      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(alias);
+      const sessionID = callOptions?.sessionID !== void 0 && callOptions.sessionID !== "" ? callOptions.sessionID : void 0;
+      const key = brokerCacheKey(alias, sessionID);
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias);
       if (forceRefresh) {
-        cache2.delete(alias);
-        invalidated.delete(alias);
+        cache2.delete(key);
+        invalidated.delete(key);
+        invalidatedAliases.delete(alias);
       } else {
-        const cached2 = cache2.get(alias);
+        const cached2 = cache2.get(key);
         if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
           return cached2.token;
         }
@@ -25852,6 +26021,7 @@ function createBrokerTokenCache(options = {}) {
         {
           ...kind === void 0 ? {} : { kind },
           ...orgId === void 0 ? {} : { orgId },
+          ...sessionID === void 0 ? {} : { sessionID },
           ...endpoint === void 0 ? {} : { endpoint },
           ...options.env === void 0 ? {} : { env: options.env },
           ...options.fetch === void 0 ? {} : { fetch: options.fetch },
@@ -25862,15 +26032,27 @@ function createBrokerTokenCache(options = {}) {
         signal
       );
       if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
-        cache2.set(alias, fresh);
+        cache2.set(key, fresh);
       } else {
-        cache2.delete(alias);
+        cache2.delete(key);
       }
       return fresh.token;
     },
-    invalidate(alias) {
-      cache2.delete(alias);
-      invalidated.add(alias);
+    invalidate(alias, sessionID) {
+      if (sessionID !== void 0 && sessionID !== "") {
+        const key = brokerCacheKey(alias, sessionID);
+        cache2.delete(key);
+        invalidated.add(key);
+        return;
+      }
+      const prefix = `${alias}\0`;
+      for (const existing of [...cache2.keys()]) {
+        if (existing.startsWith(prefix)) cache2.delete(existing);
+      }
+      for (const existing of [...invalidated]) {
+        if (existing.startsWith(prefix)) invalidated.delete(existing);
+      }
+      invalidatedAliases.add(alias);
     }
   };
 }
@@ -26182,19 +26364,20 @@ function brokerSignInFailure(alias, method) {
 }
 function createSlackProvider(ctx, policyFor, broker) {
   const server = (alias) => serverName(alias);
-  const callBroker = async (alias, method, params, signal, options) => {
-    const value = await broker.resolve(alias, method, signal);
+  const callBroker = async (alias, method, params, signal, options, sessionID) => {
+    const resolveOptions = sessionID !== void 0 && sessionID !== "" ? { sessionID } : void 0;
+    const value = await broker.resolve(alias, method, signal, resolveOptions);
     try {
       return await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias));
     } catch (error2) {
       if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") {
-        broker.invalidate?.(alias);
-        const refreshed = await broker.resolve(alias, method, signal, { forceRefresh: true });
+        broker.invalidate?.(alias, sessionID);
+        const refreshed = await broker.resolve(alias, method, signal, { ...resolveOptions ?? {}, forceRefresh: true });
         try {
           return await webCallWithToken(alias, method, params, refreshed, signal, options, policyFor?.(alias));
         } catch (retryError) {
           if (retryError instanceof SourceError && retryError.code === "NEEDS_SIGN_IN") {
-            broker.invalidate?.(alias);
+            broker.invalidate?.(alias, sessionID);
             throw brokerSignInFailure(alias, method);
           }
           throw retryError;
@@ -26203,21 +26386,21 @@ function createSlackProvider(ctx, policyFor, broker) {
       throw error2;
     }
   };
-  const web = async (alias, method, params, signal, options) => {
+  const web = async (alias, method, params, signal, options, sessionID) => {
     if (broker?.isBroker(alias) === true) {
-      return callBroker(alias, method, params, signal, options);
+      return callBroker(alias, method, params, signal, options, sessionID);
     }
     return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias));
   };
   return {
     asOf: () => (/* @__PURE__ */ new Date()).toISOString(),
-    async identity(alias, signal) {
-      const answer = await web(alias, "auth.test", {}, signal);
+    async identity(alias, signal, sessionID) {
+      const answer = await web(alias, "auth.test", {}, signal, void 0, sessionID);
       return identityOf(answer.body, alias, answer.scopes);
     },
-    async accounts(alias, signal) {
+    async accounts(alias, signal, sessionID) {
       if (broker?.isBroker(alias) === true) {
-        const answer = await callBroker(alias, "auth.test", {}, signal);
+        const answer = await callBroker(alias, "auth.test", {}, signal, void 0, sessionID);
         return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(answer.body, alias, answer.scopes) }];
       }
       const found = [];
@@ -26248,8 +26431,8 @@ function createSlackProvider(ctx, policyFor, broker) {
       }
       return [...seen.values()];
     },
-    async search(alias, input, signal) {
-      const { body } = await web(alias, "assistant.search.context", input, signal);
+    async search(alias, input, signal, sessionID) {
+      const { body } = await web(alias, "assistant.search.context", input, signal, void 0, sessionID);
       const results = isRecord9(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
       const metadata = isRecord9(body["response_metadata"]) ? body["response_metadata"] : {};
@@ -26261,16 +26444,16 @@ function createSlackProvider(ctx, policyFor, broker) {
         ...pageLimitReached ? { pageLimitReached: true } : {}
       };
     },
-    async mark(alias, input, signal) {
-      await web(alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal);
+    async mark(alias, input, signal, sessionID) {
+      await web(alias, "conversations.mark", { channel: input.channel, ts: input.ts }, signal, void 0, sessionID);
     },
-    async invite(alias, input, signal) {
+    async invite(alias, input, signal, sessionID) {
       const accept = input.users.length === 1 ? { accept: ["already_in_channel"] } : {};
-      await web(alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept);
+      await web(alias, "conversations.invite", { channel: input.channel, users: input.users.join(",") }, signal, accept, sessionID);
     },
-    async postMessage(alias, input, signal) {
+    async postMessage(alias, input, signal, sessionID) {
       const params = { channel: input.channel, text: input.text, ...input.threadTs === void 0 ? {} : { thread_ts: input.threadTs } };
-      const { body } = await web(alias, "chat.postMessage", params, signal);
+      const { body } = await web(alias, "chat.postMessage", params, signal, void 0, sessionID);
       const channel = text4(body["channel"]);
       const ts = text4(body["ts"]);
       if (channel === void 0 || !CONVERSATION_ID.test(channel) || ts === void 0 || !isTs(ts)) {
@@ -26278,14 +26461,14 @@ function createSlackProvider(ctx, policyFor, broker) {
       }
       return { channel, ts };
     },
-    async user(alias, id, signal) {
-      return userOf((await web(alias, "users.info", { user: id }, signal)).body, id);
+    async user(alias, id, signal, sessionID) {
+      return userOf((await web(alias, "users.info", { user: id }, signal, void 0, sessionID)).body, id);
     },
-    async conversation(alias, id, signal) {
-      return conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal)).body, id);
+    async conversation(alias, id, signal, sessionID) {
+      return conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal, void 0, sessionID)).body, id);
     },
-    async openDirect(alias, user, signal) {
-      const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal);
+    async openDirect(alias, user, signal, sessionID) {
+      const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal, void 0, sessionID);
       const channel = isRecord9(body["channel"]) ? body["channel"] : {};
       const id = channel["id"];
       if (typeof id !== "string" || !CONVERSATION_ID.test(id)) {
@@ -26294,18 +26477,18 @@ function createSlackProvider(ctx, policyFor, broker) {
       const member = channel["user"];
       return { channel: id, ...typeof member === "string" && USER_ID4.test(member) ? { user: member } : {} };
     },
-    async message(alias, input, signal) {
+    async message(alias, input, signal, sessionID) {
       const params = { channel: input.channel, ts: input.threadTs, oldest: input.ts, latest: input.ts, inclusive: "true", limit: String(REPLIES_LIMIT) };
-      return messageOf((await web(alias, "conversations.replies", params, signal)).body, input.ts);
+      return messageOf((await web(alias, "conversations.replies", params, signal, void 0, sessionID)).body, input.ts);
     },
-    async shareFiles(alias, input, signal) {
+    async shareFiles(alias, input, signal, sessionID) {
       const files = JSON.stringify(input.files.map((file2) => file2.title === void 0 ? { id: file2.id } : { id: file2.id, title: file2.title }));
-      const { body } = await web(alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal);
+      const { body } = await web(alias, "files.completeUploadExternal", { files, channel_id: input.channel, initial_comment: input.text }, signal, void 0, sessionID);
       const ts = sharedTs(body, input.channel);
       return ts === void 0 ? { channel: input.channel } : { channel: input.channel, ts };
     },
-    async deleteMessage(alias, input, signal) {
-      await web(alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal);
+    async deleteMessage(alias, input, signal, sessionID) {
+      await web(alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal, void 0, sessionID);
     }
   };
 }
@@ -26433,7 +26616,7 @@ var src_default = Plugin.define({
       provider: createSlackProvider(ctx, policyFor, {
         isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
         resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
-        invalidate: (alias) => brokerCache.invalidate(alias)
+        invalidate: (alias, sessionID) => brokerCache.invalidate(alias, sessionID)
       }),
       version: version2,
       hostVersion: ctx.app.version,

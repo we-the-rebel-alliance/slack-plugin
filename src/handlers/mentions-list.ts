@@ -110,7 +110,7 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
       if (request.source !== undefined && request.source !== MENTIONS_SOURCE) {
         throw failure("SOURCE_UNKNOWN", `mentions_list lists only the source "${MENTIONS_SOURCE}"`, `Leave source out, or pass "${MENTIONS_SOURCE}".`)
       }
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       const binding = bindingOf(MENTIONS_SOURCE, call.account, undefined)
       // The position is a total order: the ts, and at one ts the external id. Two mentions can share a ts, and a bare
       // ts would let the later one be treated as already read and never listed.
@@ -142,6 +142,7 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
             ...(next === undefined ? {} : { cursor: next }),
           },
           call.signal,
+          call.sessionID,
         )
         let older = false
         for (const item of answer.messages) {

@@ -128,7 +128,7 @@ export function eventsListHandler(context: HandlerContext): MethodHandler {
       if (channels.length > MAX_CHANNELS) {
         throw failure("INPUT_INVALID", `this read names ${channels.length} channels, and one read takes at most ${MAX_CHANNELS}`, `Keep the ${MAX_CHANNELS} channels that matter most.`)
       }
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       const scope = canonicalScopeOf(request.scope)
       const binding = bindingOf(WORKSPACE_SOURCE, call.account, scope)
       const known = request.cursor === undefined ? new Map<string, bigint>() : boundsOf(request.cursor, binding)

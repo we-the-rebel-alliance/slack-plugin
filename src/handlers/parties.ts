@@ -25,8 +25,14 @@ export interface Parties {
 const counted = (count: number | undefined, one: string, many: string): string => (count === undefined ? "" : `, ${count} ${count === 1 ? one : many}`)
 
 /** The party a direct message with `user` reaches, from that person's own Slack name. */
-export async function personParty(provider: SlackProvider, alias: string, user: string, signal?: AbortSignal): Promise<Parties & { readonly deleted: boolean }> {
-  const person = await provider.user(alias, user, signal)
+export async function personParty(
+  provider: SlackProvider,
+  alias: string,
+  user: string,
+  signal?: AbortSignal,
+  sessionID?: string,
+): Promise<Parties & { readonly deleted: boolean }> {
+  const person = await provider.user(alias, user, signal, sessionID)
   const name = person.name ?? user
   return {
     where: cut(`the direct message with ${name}`, LABEL_LIMIT),
@@ -36,12 +42,18 @@ export async function personParty(provider: SlackProvider, alias: string, user: 
 }
 
 /** Every party `conversation` reaches: its person for a direct message, the conversation itself otherwise. */
-export async function partiesOf(provider: SlackProvider, alias: string, conversation: SlackConversation, signal?: AbortSignal): Promise<Parties> {
+export async function partiesOf(
+  provider: SlackProvider,
+  alias: string,
+  conversation: SlackConversation,
+  signal?: AbortSignal,
+  sessionID?: string,
+): Promise<Parties> {
   if (conversation.kind === "im") {
     if (conversation.user === undefined) {
       throw failure("UNAVAILABLE", `Slack did not name the person in the direct message ${conversation.id}`, "Try again; if it keeps failing, read the plugin's status.")
     }
-    return personParty(provider, alias, conversation.user, signal)
+    return personParty(provider, alias, conversation.user, signal, sessionID)
   }
   const name = conversation.name ?? conversation.id
   const label =

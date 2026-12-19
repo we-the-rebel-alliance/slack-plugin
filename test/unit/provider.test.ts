@@ -649,4 +649,28 @@ test("broker resolver supports env fallback, globalThis bridge, preserves sign-i
     () => brokerProvider.identity("corp"),
     (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN" && !error.message.includes("/connect"),
   )
+
+  const seenSessions: Array<string | undefined> = []
+  let seq = 0
+  const prevSessionBridge = (globalThis as Record<symbol, unknown>)[sym]
+  ;(globalThis as Record<symbol, unknown>)[sym] = Object.freeze({
+    connectorToken: async (_kind: string, opts?: Record<string, unknown>) => {
+      seq += 1
+      const sid = typeof opts?.["sessionID"] === "string" ? opts["sessionID"] : undefined
+      seenSessions.push(sid)
+      return { accessToken: ["mock", sid ?? "none", seq].join("-"), expiresIn: 600 }
+    },
+  })
+  try {
+    const sessionCache = createBrokerTokenCache({ env: {} })
+    const tA1 = await sessionCache.resolve("corp", "auth.test", undefined, { sessionID: "ses_alpha" })
+    const tA2 = await sessionCache.resolve("corp", "auth.test", undefined, { sessionID: "ses_alpha" })
+    const tB1 = await sessionCache.resolve("corp", "auth.test", undefined, { sessionID: "ses_beta" })
+    assert.equal(tA1, tA2)
+    assert.notEqual(tB1, tA1)
+    assert.deepEqual(seenSessions, ["ses_alpha", "ses_beta"])
+  } finally {
+    if (prevSessionBridge === undefined) delete (globalThis as Record<symbol, unknown>)[sym]
+    else (globalThis as Record<symbol, unknown>)[sym] = prevSessionBridge
+  }
 })

@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.10",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.11",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -114,7 +114,7 @@ already exists, and the `mark_read` commit uses them for a channel. A direct or 
 
 The plugin's `access` is `all` (the default), `ask-changes` or `read-only`. It is the ceiling; no option widens it. A
 method's `effect: deny` is denied at every level, `all` included, until a later allow rule names it for one agent or
-tool. `allowUntestedHost` lets the plugin start outside `>=2.4.5 <2.6.0`; leave it off.
+tool. `allowUntestedHost` lets the plugin start outside `>=2.5.1 <2.7.0`; leave it off.
 
 An account's `access` is the person's sign-in choice, separate from the plugin's access: `read` asks Slack for the read
 scopes only, and `write` (the default) asks for the read and write scopes. A host shows the choice and may preselect it;

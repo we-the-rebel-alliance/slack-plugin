@@ -220,25 +220,25 @@ export function planSendHandler(context: HandlerContext): MethodHandler {
       }
       const files = filesOf(input["files"])
       const { provider } = context
-      const identity = await provider.identity(call.account, call.signal)
+      const identity = await provider.identity(call.account, call.signal, call.sessionID)
       let channel: string
       let parties: Parties
       if (PERSON.test(to)) {
-        const person = await personParty(provider, call.account, to, call.signal)
+        const person = await personParty(provider, call.account, to, call.signal, call.sessionID)
         if (person.deleted) throw failure("INPUT_INVALID", `the Slack account ${to} is deactivated`, "Ask who to write to instead.")
-        const opened = await provider.openDirect(call.account, to, call.signal)
-        const found = await provider.conversation(call.account, opened.channel, call.signal)
+        const opened = await provider.openDirect(call.account, to, call.signal, call.sessionID)
+        const found = await provider.conversation(call.account, opened.channel, call.signal, call.sessionID)
         if ((opened.user !== undefined && opened.user !== to) || found.kind !== "im" || found.user !== to) {
           throw failure("UNAVAILABLE", `Slack opened a conversation that is not the direct message with ${to}`, "Nothing was sent. Try again; if it keeps failing, read the plugin's status.")
         }
         channel = found.id
         parties = person
       } else {
-        const found = await provider.conversation(call.account, to, call.signal)
+        const found = await provider.conversation(call.account, to, call.signal, call.sessionID)
         if (found.kind === "im") throw failure("INPUT_INVALID", `${to} is a direct message`, "Pass the person's user id (U…) as to.")
         if (found.archived) throw failure("INPUT_INVALID", `the conversation ${to} is archived`, "Ask where to post instead.")
         channel = found.id
-        parties = await partiesOf(provider, call.account, found, call.signal)
+        parties = await partiesOf(provider, call.account, found, call.signal, call.sessionID)
       }
       const changes = [
         `Post the message in ${parties.where}, as the account's own Slack user.`,
@@ -268,7 +268,7 @@ export function sendHandler(context: HandlerContext): MethodHandler {
     output: SEND_OUTPUT,
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan)
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.teamId !== plan.team) {
         throw failure(
           "ACCOUNT_MISMATCH",
@@ -278,8 +278,8 @@ export function sendHandler(context: HandlerContext): MethodHandler {
       }
       const posted =
         plan.files.length === 0
-          ? await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text }, call.signal)
-          : await context.provider.shareFiles(call.account, { channel: plan.channel, text: plan.text, files: plan.files }, call.signal)
+          ? await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text }, call.signal, call.sessionID)
+          : await context.provider.shareFiles(call.account, { channel: plan.channel, text: plan.text, files: plan.files }, call.signal, call.sessionID)
       if (posted.channel !== plan.channel) {
         throw failure("UNAVAILABLE", `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`, "Read the conversation in Slack, and delete the message there if it is wrong.")
       }

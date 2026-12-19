@@ -1,5 +1,5 @@
 /**
- * The skills in the package are registered on the real embedded OpenCode 2.5.1 host.
+ * The skills in the package are registered on the real embedded OpenCode 2.6.4 host.
  *
  * OpenCode does not discover a plugin's `skills/` by itself: the plugin must add each one with `ctx.skill.transform`.
  * This test loads the built entry in the real `@opencode/sdk` host, activates it, and reads the host's skill list.
@@ -55,7 +55,7 @@ test("the plugin registers every shipped skill on the real 2.5.1 host", { timeou
   const host = await OpenCode.create({
     plugins: [wrapper],
     config: { directory: project },
-    app: { name: "opencode", version: "2.5.1" },
+    app: { name: "opencode", version: "2.6.4" },
     log: { level: "error", emit: () => undefined },
   })
   try {

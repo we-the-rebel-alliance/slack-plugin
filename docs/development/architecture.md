@@ -46,7 +46,7 @@ which is why status names it as a problem until the servers carry it.
 
 ## OpenCode APIs
 
-Only the public plugin context of `@opencode/plugin` 2.5.1:
+Only the public plugin context of `@opencode/plugin` 2.6.4:
 
 | API | For |
 |---|---|

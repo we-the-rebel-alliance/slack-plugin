@@ -49,7 +49,7 @@ export function accountsHandler(context: HandlerContext): MethodHandler {
       for (const profile of context.profiles) {
         let signedIn: readonly SignedInAccount[]
         try {
-          signedIn = await context.provider.accounts(profile.alias, call.signal)
+          signedIn = await context.provider.accounts(profile.alias, call.signal, call.sessionID)
         } catch {
           // An alias without a usable sign-in is `status`'s to report, not this list's to refuse.
           continue
