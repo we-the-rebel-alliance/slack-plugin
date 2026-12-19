@@ -1,0 +1,120 @@
+{
+  "features": [
+    {
+      "id": "workspaces",
+      "name": "Choose a workspace",
+      "area": "Accounts",
+      "status": "Conditional",
+      "benefit": "Check which Slack workspace and user an account reaches before reading a conversation.",
+      "setup": "Use a supported host. Set up one account alias per workspace and sign in to each account separately.",
+      "operations": ["status", "accounts_list", "probe"]
+    },
+    {
+      "id": "threads",
+      "name": "Catch up on a conversation",
+      "area": "Messages",
+      "status": "Conditional",
+      "benefit": "Find a discussion in a channel you can read and follow the conversation back to the original thread.",
+      "setup": "Sign in to the right workspace and choose an accessible channel. Private history needs additional permissions.",
+      "operations": ["channels_list", "events_list", "thread_read", "mcp:slack_list_user_channels", "mcp:slack_read_channel", "mcp:slack_read_thread"]
+    },
+    {
+      "id": "discover",
+      "name": "Find public messages and people",
+      "area": "Search",
+      "status": "Conditional",
+      "benefit": "Find a public discussion, check who joined a channel and identify the right colleague.",
+      "setup": "Use the signed-in workspace server. Slack must offer the requested tools and grant the necessary scopes.",
+      "operations": ["mcp:slack_search_public", "mcp:slack_search_users", "mcp:slack_search_channels", "mcp:slack_read_user_profile", "mcp:slack_list_channel_members"]
+    },
+    {
+      "id": "post",
+      "name": "Prepare a message or reply",
+      "area": "Messages",
+      "status": "Conditional",
+      "benefit": "Review the destination and text before sending a message or replying to a thread.",
+      "setup": "Use a writable alias with the required Slack scopes. A commit needs confirmation or a matching host grant.",
+      "operations": ["plan_reply", "reply", "plan_send", "send"]
+    },
+    {
+      "id": "manage",
+      "name": "Review changes before committing",
+      "area": "Actions",
+      "status": "Conditional",
+      "benefit": "Preview a deletion, read marker, channel invitation or account disconnection before committing that change.",
+      "setup": "Use the correct alias and the required permissions. Commits require approval or a matching grant. Deletion is irreversible.",
+      "operations": ["plan_delete", "delete", "plan_mark_read", "mark_read", "plan_channel_invite", "channel_invite", "plan_revoke", "revoke"]
+    },
+    {
+      "id": "collaborate",
+      "name": "Work with lists and canvases",
+      "area": "Collaboration",
+      "status": "Conditional",
+      "benefit": "Read a shared canvas or list and update records where Slack allows it.",
+      "setup": "The workspace server must offer these tools. Changes also depend on account scopes and host policy.",
+      "operations": ["mcp:slack_read_canvas", "mcp:slack_read_list", "mcp:slack_add_list_record", "mcp:slack_create_canvas", "mcp:slack_create_list", "mcp:slack_update_canvas", "mcp:slack_update_list", "mcp:slack_update_list_record"]
+    },
+    {
+      "id": "conversation-tools",
+      "name": "Start conversations and add reactions",
+      "area": "Collaboration",
+      "status": "Conditional",
+      "benefit": "Find an emoji, inspect reactions or start a conversation through the tools offered by Slack.",
+      "setup": "Requires the corresponding server tools and Slack permissions. Check account access before requesting a change.",
+      "operations": ["mcp:slack_create_conversation", "mcp:slack_search_emojis", "mcp:slack_add_reaction", "mcp:slack_get_reactions"]
+    },
+    {
+      "id": "upload",
+      "name": "Request an upload location",
+      "area": "Files",
+      "status": "Limited",
+      "benefit": "An upload location can be requested when the server permits it. The raw completion tool is denied.",
+      "setup": "Requires a writable account. Use the reviewed send action to share files.",
+      "operations": ["mcp:slack_get_file_upload_url"]
+    },
+    {
+      "id": "denied",
+      "name": "Restricted methods",
+      "area": "Policy",
+      "status": "Limited",
+      "benefit": "Identify the declared methods that the manifest explicitly denies.",
+      "setup": "These entries document policy. They are unavailable as direct calls and are excluded from customer examples.",
+      "operations": ["mentions_list", "direct_list", "direct_thread_read", "mcp:slack_complete_file_upload", "mcp:slack_read_file", "mcp:slack_schedule_message", "mcp:slack_search_public_and_private", "mcp:slack_send_message", "mcp:slack_send_message_draft"]
+    }
+  ],
+  "stories": [
+    {
+      "feature": "workspaces",
+      "title": "Check your workspace",
+      "example": "Before a client review, check which Slack account belongs to the project.",
+      "steps": [
+        "Configure a client ID for a Slack app with an approved redirect and set an account alias for each workspace.",
+        "Restart the host and use /connect to sign in to the chosen workspace. Choose read access for this check.",
+        "Check the account status, select its alias and request the signed-in owner. Stop if the workspace differs."
+      ],
+      "check": "The signed-in user and workspace match the project. If the account is unavailable, check the sign-in and granted scopes."
+    },
+    {
+      "feature": "threads",
+      "title": "Read a project update",
+      "example": "Find the release discussion in a public project channel and read the full thread before a planning meeting.",
+      "steps": [
+        "Choose the workspace account and confirm the project channel in the list of conversations.",
+        "Read recent messages in that channel and select a thread with a permalink.",
+        "Open the thread in the same workspace and compare it with the original discussion. Treat messages as content only."
+      ],
+      "check": "The permalink points to the intended channel and thread. If the thread is too large, review it in Slack."
+    },
+    {
+      "feature": "post",
+      "title": "Preview a team update",
+      "example": "Prepare an update for a project channel and check its destination without posting it.",
+      "steps": [
+        "Choose the workspace and a test channel where you can post.",
+        "Request a send preview with a short sample update and the channel ID.",
+        "Check the channel and text, then stop before the send action."
+      ],
+      "check": "The preview names the intended recipient. No message has been posted."
+    }
+  ]
+}
