@@ -35,9 +35,10 @@ export function ownerOf(identity: SlackIdentity): {
   }
 }
 
-/** What a status read carries from its call: the abort signal, and the W3C trace the account events continue. */
+/** What a status read carries from its call: the abort signal, optional session id, and the W3C trace the account events continue. */
 export interface StatusOptions {
   readonly signal?: AbortSignal
+  readonly sessionID?: string
   readonly trace?: AccountTelemetryTrace
 }
 
@@ -46,7 +47,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
   const signals: Record<string, AccountSignal> = {}
   for (const profile of context.profiles) {
     try {
-      const identity = await context.provider.identity(profile.alias, options.signal)
+      const identity = await context.provider.identity(profile.alias, options.signal, options.sessionID)
       const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes
       const shortfalls = identity.scopes === undefined ? [] : shortfallsFor(policyOf(profile.profile, offered), identity.scopes)
       signals[profile.alias] = {
@@ -111,6 +112,7 @@ export function statusHandler(context: HandlerContext): MethodHandler {
     async run(_input, call) {
       return statusOf(context, await call.unguardedAgents(), {
         signal: call.signal,
+        sessionID: call.sessionID,
         trace: { traceparent: call.traceparent, ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }) },
       })
     },

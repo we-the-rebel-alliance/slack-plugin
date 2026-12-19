@@ -130,9 +130,9 @@ export interface SlackProvider {
   /** When the answer was read, UTC ISO. */
   asOf(): string
   /** `auth.test`: the workspace, the user and the scopes its sign-in holds. Never reads content. */
-  identity(alias: string, signal?: AbortSignal): Promise<SlackIdentity>
+  identity(alias: string, signal?: AbortSignal, sessionID?: string): Promise<SlackIdentity>
   /** Every credential the alias's server holds, each resolved without making it active. */
-  accounts(alias: string, signal?: AbortSignal): Promise<readonly SignedInAccount[]>
+  accounts(alias: string, signal?: AbortSignal, sessionID?: string): Promise<readonly SignedInAccount[]>
   /** `slack_read_channel`, through the alias's own MCP server. */
   readChannel(alias: string, input: ChannelRead, call: ToolCall): Promise<ChannelPage>
   /** `slack_read_thread`, through the alias's own MCP server. */
@@ -140,23 +140,23 @@ export interface SlackProvider {
   /** `slack_list_user_channels`, through the alias's own MCP server. */
   listChannels(alias: string, call: ToolCall): Promise<readonly ChannelOption[]>
   /** `assistant.search.context`, as the alias's own sign-in. */
-  search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal): Promise<SearchPage>
+  search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage>
   /** `conversations.mark`, as the alias's own sign-in. */
-  mark(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
+  mark(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
   /** `conversations.invite`, as the alias's own sign-in: the people in `users` join `channel`. */
-  invite(alias: string, input: { readonly channel: string; readonly users: readonly string[] }, signal?: AbortSignal): Promise<void>
+  invite(alias: string, input: { readonly channel: string; readonly users: readonly string[] }, signal?: AbortSignal, sessionID?: string): Promise<void>
   /** `chat.postMessage`, as the alias's own sign-in: `text` in `channel`, under `threadTs` when given. Answers the posted ts. */
-  postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts: string }>
+  postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly ts: string }>
   /** `users.info`: who one user id is. */
-  user(alias: string, id: string, signal?: AbortSignal): Promise<SlackUser>
+  user(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackUser>
   /** `conversations.info`: what one conversation is and how many people it reaches. */
-  conversation(alias: string, id: string, signal?: AbortSignal): Promise<SlackConversation>
+  conversation(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackConversation>
   /** `conversations.open`: the direct message with one person, opened when there is none. Answers its id and its other person. */
-  openDirect(alias: string, user: string, signal?: AbortSignal): Promise<{ readonly channel: string; readonly user?: string }>
+  openDirect(alias: string, user: string, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly user?: string }>
   /** `conversations.replies`: one message, by its conversation, its ts and the thread it sits in; undefined when Slack has none. */
-  message(alias: string, input: { readonly channel: string; readonly ts: string; readonly threadTs: string }, signal?: AbortSignal): Promise<SlackMessage | undefined>
+  message(alias: string, input: { readonly channel: string; readonly ts: string; readonly threadTs: string }, signal?: AbortSignal, sessionID?: string): Promise<SlackMessage | undefined>
   /** `files.completeUploadExternal`: share uploaded files in `channel`, with `text` as their message. Answers the ts when Slack gives one. */
-  shareFiles(alias: string, input: { readonly channel: string; readonly text: string; readonly files: readonly PendingFile[] }, signal?: AbortSignal): Promise<{ readonly channel: string; readonly ts?: string }>
+  shareFiles(alias: string, input: { readonly channel: string; readonly text: string; readonly files: readonly PendingFile[] }, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly ts?: string }>
   /** `chat.delete`: delete one message. */
-  deleteMessage(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal): Promise<void>
+  deleteMessage(alias: string, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
 }

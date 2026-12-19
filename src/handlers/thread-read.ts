@@ -80,7 +80,7 @@ async function readThreadDetail(
       throw failure("INPUT_INVALID", "direct_thread_read takes no scope", "Omit scope or pass an empty object.")
     }
   }
-  const identity = await context.provider.identity(call.account, call.signal)
+  const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
   const found = new Map<string, SlackMessage>()
   let next: string | undefined
   let more = false

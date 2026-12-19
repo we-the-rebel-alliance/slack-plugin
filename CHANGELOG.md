@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.11 (2026-12-19)
+
+- **OpenCode 2.6.4 and contract pin (`v0.9.0`):** upgrades `@opencode/plugin` and `@opencode/sdk` to `2.6.4`, sets `host.opencode` to `>=2.5.1 <2.7.0` (`tested: ["2.6.4", "2.5.1"]`), and pins `@we-the-rebel-alliance/plugin-contract` (`plugin-contract` v0.9.0) at commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a` over `git+https://`.
+- **Session-scoped broker tokens (`src/provider/broker.ts`, `src/provider/slack.ts`, `src/handlers/*`):** forwards `sessionID` into `connectorToken` and keys in-memory broker token caches by `(alias, sessionID)`.
+
 ## 0.0.10 (2026-12-18)
 
 Sign-in behind an HTTPS reverse proxy that forwards to the local listener, on plugin-contract v0.8.0:

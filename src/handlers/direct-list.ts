@@ -258,7 +258,7 @@ export function directListHandler(context: HandlerContext): MethodHandler {
       if (request.source !== undefined && request.source !== DIRECT_SOURCE) {
         throw failure("SOURCE_UNKNOWN", `direct_list lists only the source "${DIRECT_SOURCE}"`, `Leave source out, or pass "${DIRECT_SOURCE}".`)
       }
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       const binding = bindingOf(DIRECT_SOURCE, call.account, undefined)
       const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
       const state: DirectCursor = request.cursor === undefined ? { at: start, hi: start, floor: start } : decodeDirectCursor(binding, request.cursor)
@@ -289,6 +289,7 @@ export function directListHandler(context: HandlerContext): MethodHandler {
               ...(next === undefined ? {} : { cursor: next }),
             },
             call.signal,
+            call.sessionID,
           )
           for (const raw of answer.messages) {
             const rawTs = str(record(raw)["message_ts"])

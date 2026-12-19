@@ -116,7 +116,7 @@ export function markReadHandler(context: HandlerContext): MethodHandler {
     output: MARK_READ_OUTPUT,
     async run(_input, call: MethodCall) {
       const target = planned(call.plan)
-      await context.provider.mark(call.account, { channel: target.channel, ts: target.ts }, call.signal)
+      await context.provider.mark(call.account, { channel: target.channel, ts: target.ts }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "write" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "write" })
       return { account: call.account, channel_id: target.channel, ts: target.ts, marked_read: true, trust: "untrusted" as const }

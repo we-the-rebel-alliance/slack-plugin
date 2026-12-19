@@ -210,7 +210,7 @@ export function replyHandler(context: HandlerContext): MethodHandler {
     output: REPLY_OUTPUT,
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan)
-      const identity = await context.provider.identity(call.account, call.signal)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
         throw failure(
           "ACCOUNT_MISMATCH",
@@ -218,7 +218,7 @@ export function replyHandler(context: HandlerContext): MethodHandler {
           "Reply from the account that can see that message, or use a permalink from this account's workspace.",
         )
       }
-      const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal)
+      const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" })
       return {

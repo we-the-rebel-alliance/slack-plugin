@@ -82,7 +82,7 @@ export function handlersWith(
   options: SlackOptions = OPTIONS,
   revokeAccount?: (alias: string, signal?: AbortSignal) => Promise<void>,
 ): HandlerTable {
-  return createHandlers({ manifest, profiles, options, provider, version, hostVersion: "2.5.1", problems, accountEvents, revokeAccount })
+  return createHandlers({ manifest, profiles, options, provider, version, hostVersion: "2.6.4", problems, accountEvents, revokeAccount })
 }
 
 /** The table over the default fake. */

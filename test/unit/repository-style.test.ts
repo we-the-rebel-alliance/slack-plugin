@@ -338,25 +338,25 @@ test("the repository names the release it carries: the package, the contract and
     readonly devDependencies?: Readonly<Record<string, string>>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
   }
-  assert.equal(pkg.version, "0.0.10")
+  assert.equal(pkg.version, "0.0.11")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
-    "package.json does not pin plugin-contract v0.8.0",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
+    "package.json does not pin plugin-contract v0.9.0",
   )
-  assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.5.1", "package.json does not pin the OpenCode plugin at 2.5.1")
-  assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.5.1", "package.json does not pin the OpenCode sdk at 2.5.1")
+  assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.4", "package.json does not pin the OpenCode plugin at 2.6.4")
+  assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.4", "package.json does not pin the OpenCode sdk at 2.6.4")
   const lock = JSON.parse(read("package-lock.json")) as {
     readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "97fdf34a7deb0aebacf364b94174312a9ed41eff",
+      "d4a0d0db5b48e06d883555ab9fb39ba94e6c692a",
     ),
     "package-lock.json does not resolve plugin-contract to the v0.8.0 commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/, "package-lock.json records a dependency over ssh")
-  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4"] })
 })
 
 test("the CI calls the organisation's repository standards check at master, and the required check needs it", () => {

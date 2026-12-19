@@ -12,8 +12,8 @@ runs the unit tests with Node 24's own test runner.
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is built from `src/index.ts` with esbuild; commit the result |
 | `npm test` | the unit tests pass |
-| `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.5.1 host |
-| `npm run test:host` | the real 2.5.1 host registers every shipped skill and the `/slack` command |
+| `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.6.4 host |
+| `npm run test:host` | the real 2.6.4 host registers every shipped skill and the `/slack` command |
 | `npm run actionlint` | every workflow parses as a workflow, in CI |
 | `npm run brand` | `scripts/check-brand.sh`: no product brand in the repository's paths or text; CI also runs `--self-test` |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
@@ -73,7 +73,7 @@ coverage, fragment links, reproducibility, audience separation and release archi
 | `test/unit/source-category.test.ts` | every declared source resolves to the `chat` category through `sourceCategoryOf` |
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
 | `test/pack/pack.test.ts` | the packed tarball's file set and its start in the real embedded host |
-| `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.5.1 host |
+| `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.6.4 host |
 
 ## The conformance fixture
 

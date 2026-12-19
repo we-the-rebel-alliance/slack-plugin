@@ -149,7 +149,7 @@ export function channelInviteHandler(context: HandlerContext): MethodHandler {
     output: CHANNEL_INVITE_OUTPUT,
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan)
-      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal)
+      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "invite" })
       return { account: call.account, channel_id: plan.channel, invited: plan.users, trust: "untrusted" as const }
     },

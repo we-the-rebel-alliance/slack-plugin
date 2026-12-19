@@ -28,6 +28,7 @@ export interface BrokerToken {
 export interface BrokerResolverOptions {
   readonly kind?: string
   readonly orgId?: string
+  readonly sessionID?: string
   readonly endpoint?: string
   readonly env?: Readonly<Record<string, string | undefined>>
   readonly fetch?: typeof globalThis.fetch
@@ -60,6 +61,7 @@ export async function resolveBrokerToken(
   const result = await connectorToken(kind, {
     account: alias,
     ...(options.orgId === undefined ? {} : { orgId: options.orgId }),
+    ...(options.sessionID === undefined || options.sessionID === "" ? {} : { sessionID: options.sessionID }),
     ...(scope === undefined ? {} : { scope }),
     ...(options.scopes === undefined ? {} : { scopes: options.scopes }),
     ...(options.endpoint === undefined ? {} : { endpoint: options.endpoint }),
@@ -88,11 +90,20 @@ export async function resolveBrokerToken(
 }
 
 export interface BrokerTokenCache {
-  resolve(alias: string, method: string, signal?: AbortSignal, options?: { readonly forceRefresh?: boolean }): Promise<string>
-  invalidate(alias: string): void
+  resolve(
+    alias: string,
+    method: string,
+    signal?: AbortSignal,
+    options?: { readonly forceRefresh?: boolean; readonly sessionID?: string },
+  ): Promise<string>
+  invalidate(alias: string, sessionID?: string): void
 }
 
-/** In-memory cache of short-lived broker tokens per alias, bounded by `expiresAtMs - 30s`. */
+function brokerCacheKey(alias: string, sessionID: string | undefined): string {
+  return `${alias}\0${sessionID ?? ""}`
+}
+
+/** In-memory cache of short-lived broker tokens per `(alias, sessionID)`, bounded by `expiresAtMs - 30s`. */
 export function createBrokerTokenCache(options: {
   readonly endpointFor?: (alias: string) => string | undefined
   readonly orgIdFor?: (alias: string) => string | undefined
@@ -104,15 +115,19 @@ export function createBrokerTokenCache(options: {
 } = {}): BrokerTokenCache {
   const cache = new Map<string, BrokerToken>()
   const invalidated = new Set<string>()
+  const invalidatedAliases = new Set<string>()
   const now = options.now ?? Date.now
   return {
     async resolve(alias, method, signal, callOptions) {
-      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(alias)
+      const sessionID = callOptions?.sessionID !== undefined && callOptions.sessionID !== "" ? callOptions.sessionID : undefined
+      const key = brokerCacheKey(alias, sessionID)
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias)
       if (forceRefresh) {
-        cache.delete(alias)
-        invalidated.delete(alias)
+        cache.delete(key)
+        invalidated.delete(key)
+        invalidatedAliases.delete(alias)
       } else {
-        const cached = cache.get(alias)
+        const cached = cache.get(key)
         if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) {
           return cached.token
         }
@@ -127,6 +142,7 @@ export function createBrokerTokenCache(options: {
         {
           ...(kind === undefined ? {} : { kind }),
           ...(orgId === undefined ? {} : { orgId }),
+          ...(sessionID === undefined ? {} : { sessionID }),
           ...(endpoint === undefined ? {} : { endpoint }),
           ...(options.env === undefined ? {} : { env: options.env }),
           ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
@@ -137,15 +153,27 @@ export function createBrokerTokenCache(options: {
         signal,
       )
       if (fresh.expiresAtMs !== undefined && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
-        cache.set(alias, fresh)
+        cache.set(key, fresh)
       } else {
-        cache.delete(alias)
+        cache.delete(key)
       }
       return fresh.token
     },
-    invalidate(alias) {
-      cache.delete(alias)
-      invalidated.add(alias)
+    invalidate(alias, sessionID) {
+      if (sessionID !== undefined && sessionID !== "") {
+        const key = brokerCacheKey(alias, sessionID)
+        cache.delete(key)
+        invalidated.add(key)
+        return
+      }
+      const prefix = `${alias}\0`
+      for (const existing of [...cache.keys()]) {
+        if (existing.startsWith(prefix)) cache.delete(existing)
+      }
+      for (const existing of [...invalidated]) {
+        if (existing.startsWith(prefix)) invalidated.delete(existing)
+      }
+      invalidatedAliases.add(alias)
     },
   }
 }

@@ -73,7 +73,7 @@ skills/           slack, the main skill, and slack-search, the search and read w
 7. **No secrets anywhere:** code, fixtures, docs, logs or status. The Web API token is read in one module and never
    leaves it.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code.
-9. **One provider endpoint** in `src/provider/`, and the public OpenCode API only (`@opencode/plugin` 2.5.1).
+9. **One provider endpoint** in `src/provider/`, and the public OpenCode API only (`@opencode/plugin` 2.6.4).
 
 ## Contract wiring
 
