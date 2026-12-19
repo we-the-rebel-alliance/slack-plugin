@@ -18,7 +18,8 @@ interface Job {
   readonly permissions?: Record<string, string>
   readonly uses?: string
   readonly with?: Record<string, string>
-  readonly steps?: readonly unknown[]
+  readonly "runs-on"?: string
+  readonly steps?: readonly { readonly run?: string, readonly uses?: string, readonly with?: Record<string, unknown> }[]
   readonly needs?: string | readonly string[]
 }
 
@@ -38,12 +39,28 @@ test("the release calls the org's reusable plugin release on the public runner",
   assert.equal(job.name, "release")
   assert.deepEqual(job.permissions, { contents: "write" }, "the calling job grants the Release its write token")
   assert.match(job.uses ?? "", new RegExp(`^${RELEASE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@[0-9a-f]{40}$`), "the call is pinned to a full commit")
-  assert.deepEqual(job.with, { runner: "boxd-public" }, "the public repository asks for the public runner")
+  assert.equal(job.needs, "guide", "the release must wait for the guide checks")
+  assert.deepEqual(job.with, { runner: "boxd-public", "extra-artifact": "slack-guide" })
   assert.equal(job.steps, undefined, "no hand-written release step remains")
 })
 
+test("the guide prepares tag-bound files with read-only permissions", () => {
+  const guide = parsed.jobs?.["guide"]
+  assert.ok(guide)
+  assert.equal(guide.permissions, undefined, "inherit contents read")
+  assert.equal(guide["runs-on"], "boxd-public")
+  const steps = guide.steps ?? []
+  assert.equal(steps.length, 3)
+  assert.equal(steps[0]?.with?.["persist-credentials"], false)
+  assert.ok(steps[1]?.run?.includes("python3 -B product/test_guide.py"))
+  assert.ok(steps[1]?.run?.includes('product/guide.py --tag "$GITHUB_REF_NAME" "$RUNNER_TEMP/guide"'))
+  assert.match(steps[2]?.uses ?? "", /^actions\/upload-artifact@[0-9a-f]{40}$/)
+  assert.equal(steps[2]?.with?.["name"], "slack-guide")
+  assert.equal(steps[2]?.with?.["if-no-files-found"], "error")
+})
+
 test("no hand-written release job or sums command remains", () => {
-  assert.deepEqual(Object.keys(parsed.jobs ?? {}), ["release"])
+  assert.deepEqual(Object.keys(parsed.jobs ?? {}), ["guide", "release"])
   const commands = workflow
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("#"))

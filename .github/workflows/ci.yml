@@ -38,6 +38,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Reconcile the portable guide with this commit
+        run: |
+          set -euo pipefail
+          python3 -B product/test_guide.py
+          python3 -B product/guide.py --preview "$RUNNER_TEMP/guide"
+          (cd "$RUNNER_TEMP/guide" && sha256sum --check SHA256SUMS)
+      - name: Attach the candidate for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: slack-guide-preview
+          path: ${{ runner.temp }}/guide/
+          if-no-files-found: error
+          retention-days: 7
       - name: Install docs dependencies
         run: python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
       - name: Build the docs site

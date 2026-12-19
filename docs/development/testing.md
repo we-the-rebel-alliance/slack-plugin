@@ -22,6 +22,28 @@ runs the unit tests with Node 24's own test runner.
 The CI check job also runs `npm run bundle && git diff --exit-code dist/`, so a stale committed bundle fails before a tag
 can carry it.
 
+## Portable guide checks
+
+The required docs job runs these commands before building the main site. Use Python 3.10 or later.
+Choose an empty destination. Commit any manifest and handler changes before exporting.
+
+```sh
+python3 -B product/test_guide.py
+python3 -B product/guide.py --preview .cache/guide
+```
+
+Open `.cache/guide/slack-guide.html` offline. CI attaches the candidate and checksums for seven days.
+The preview marks both JSON files with `candidate: true`. The [release procedure](release.md#portable-guide)
+describes the tagged files.
+
+When a capability changes, update the operation groups, examples and recipes in `product/content.json`.
+Compare the manifest, source links and changed wording together. Check the outcomes and prerequisites
+on a supported host. Never offer denied methods in examples. Run the tests and inspect the proposed
+fingerprint. Only after reviewing those changes, put that digest on one line in `product/review.sha256`
+and rerun the checks. The digest covers both the declared capabilities and the reviewed copy.
+Host terms, method effects and account settings all trigger a new review. The tests also check handler
+coverage, fragment links, reproducibility, audience separation and release archive mismatches.
+
 ## The test files
 
 | File | What it proves |
