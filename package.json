@@ -39,7 +39,7 @@
   "scripts": {
     "bundle": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test test/unit/*.test.ts",
+    "test": "node scripts/check-presentation.mjs && node --test test/unit/*.test.ts",
     "test:pack": "node --test test/pack/*.test.ts",
     "actionlint": "node scripts/check-actionlint.mjs",
     "brand": "bash scripts/check-brand.sh",
@@ -1101,7 +1101,7 @@
     "@opencode/plugin": "2.6.4",
     "@opencode/sdk": "2.6.4",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.9.0",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"
