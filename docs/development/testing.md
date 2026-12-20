@@ -48,7 +48,7 @@ coverage, fragment links, reproducibility, audience separation and release archi
 
 | File | What it proves |
 |---|---|
-| `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the sign-in choice's scopes and no server without a client ID |
+| `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the sign-in choice's scopes and no direct OAuth server without a client ID |
 | `test/unit/actions.test.ts` | every write the plugin owns is an action commit, every preview is a read-only plan, and every action input property has a title |
 | `test/unit/attribution.test.ts` | the agent line every send and reply posts, the alias that turns it off, and the commit that posts the planned text |
 | `test/unit/channel-invite.test.ts` | the `slack.channel-invite` declaration and preview, public and private invites, the single already-there case and the refused mixed list, the other refusals, a refused plan, the act door and the read-only denial |
@@ -63,6 +63,7 @@ coverage, fragment links, reproducibility, audience separation and release archi
 | `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
 | `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, `SLACK_OAUTH_*` environment pair, loopback default), the URL and port refusals, the `callback_port` forwarding and the discovery preservation when no redirect is set |
+| `test/unit/presentation.test.ts` | the provider, artwork, administrator setup, scope descriptions, narrowed sign-in and broker behaviour |
 | `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
 | `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
 | `test/unit/release.test.ts` | the release calls the org's reusable plugin release, pinned to a full commit, on the public runner |
@@ -72,7 +73,7 @@ coverage, fragment links, reproducibility, audience separation and release archi
 | `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
 | `test/unit/source-category.test.ts` | every declared source resolves to the `chat` category through `sourceCategoryOf` |
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
-| `test/pack/pack.test.ts` | the packed tarball's file set and its start in the real embedded host |
+| `test/pack/pack.test.ts` | the packed tarball's file set, consumer imports of both JSON exports and all three icons, and its start in the real embedded host |
 | `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.6.4 host |
 
 ## The conformance fixture

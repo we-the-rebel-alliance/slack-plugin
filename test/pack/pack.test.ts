@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { createHost } from "@we-the-rebel-alliance/plugin-contract/kit"
@@ -39,6 +39,7 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
       "assets/icon.svg",
       "dist/index.js",
       "package.json",
+      "presentation.v1.json",
       "skills/slack-search/SKILL.md",
       "skills/slack/SKILL.md",
     ])
@@ -59,6 +60,9 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     }
     const lifecycle = ["preinstall", "install", "postinstall", "prepare", "prepack", "postpack", "prepublish"]
     assert.deepEqual(Object.keys((manifest["scripts"] ?? {}) as object).filter((name) => lifecycle.includes(name)), [])
+
+    copyFileSync(join(REPO, "test/pack/presentation.mjs"), join(consumer, "presentation.mjs"))
+    run(process.execPath, ["presentation.mjs"], consumer)
 
     const host = await createHost({ directory: installed, version: "2.6.4", pluginId: "slack", options: { accounts: { work: {}, personal: {} } } })
     try {

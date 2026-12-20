@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "provider": {
+    "id": "slack",
+    "label": "Slack"
+  },
+  "artwork": [
+    {
+      "iconIndex": 0,
+      "purpose": "provider",
+      "background": "light"
+    },
+    {
+      "iconIndex": 1,
+      "purpose": "provider",
+      "background": "light",
+      "size": 128
+    },
+    {
+      "iconIndex": 2,
+      "purpose": "provider",
+      "background": "light",
+      "size": 256
+    }
+  ],
+  "connection": {
+    "accountLabel": "Slack workspace",
+    "instructions": "Choose the Slack workspace you want to connect and review the access requested for this account.",
+    "setup": {
+      "kind": "provider_registration",
+      "audience": "admin"
+    },
+    "scopeDescriptions": {
+      "channels:history": "read public channel messages",
+      "channels:read": "list public channels",
+      "channels:write": "create a public channel and invite people",
+      "chat:write": "post, reply and delete messages",
+      "files:write": "share files",
+      "groups:read": "list private channels",
+      "groups:write": "create a private channel and invite people",
+      "im:history": "read direct messages",
+      "im:read": "list direct messages",
+      "im:write": "open direct messages and mark them read",
+      "mpim:history": "read group messages",
+      "mpim:read": "list group messages",
+      "search:read.public": "search public channels",
+      "search:read.private": "search private channels",
+      "search:read.im": "search direct messages",
+      "search:read.mpim": "search group messages",
+      "users:read": "look up people"
+    }
+  }
+}

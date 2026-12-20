@@ -22,7 +22,8 @@ The mechanism is `mcp`: Slack's own MCP server holds the OAuth sign-in, and Open
 The plugin registers one server per alias, named `slack` for `default` and `slack-<alias>` for any other, so a sign-in for
 `work` can never reach `personal`'s tools or token.
 
-1. Set the Slack app's client ID once: `/connect` → **Slack app client ID**, or `oauth.client_id`.
+1. For direct OAuth, set `accounts.<alias>.oauth.client_id`, or share one app through `oauth.client_id` or
+   `/connect` → **Slack app client ID**.
 2. Choose what that alias's sign-in may do in its profile: `"access": "read"` for Read-only, or `"access": "write"` for
    Read and write (the default). A host shows this choice at sign-in and may preselect it.
 3. Restart OpenCode so each alias's server is registered with the app's client ID and that choice's scopes.
@@ -32,11 +33,37 @@ A profile may also set `"attribution": false`. Unless it does, every message the
 `_Sent by an agent on your behalf._`, so a colleague can see an agent sent it. The setting applies to that alias alone.
 The line is part of the account's own behaviour, so a grant that names the account carries it.
 
-The client ID is global because one Slack app signs in every workspace; the OAuth grant is per server because Slack's MCP
-server keeps one workspace per grant. `oauth.scopes` and the alias's own `scopes` are the most a sign-in may ask for, not
-what it grants: a Read-only sign-in asks only the read scopes, and a Read and write sign-in asks the read and write
-scopes that both ceilings allow. Without a client ID no server is registered: status says so, and its next step is the
-one above.
+Direct OAuth needs a client ID before the plugin can register that alias. A host using `mode: "broker"` can supply
+credentials without a local client ID. See [configuration](configuration.md) for per-account settings.
+
+## Connection screens
+
+Read both exports from the same installed package. A host can show the workspace label and instructions without
+loading the plugin server. For example, a build step can resolve the local PNG alongside the metadata.
+
+```js
+import manifest from "@we-the-rebel-alliance/slack-plugin/package.json" with { type: "json" }
+import raw from "@we-the-rebel-alliance/slack-plugin/presentation.v1.json" with { type: "json" }
+
+const capabilities = manifest.capabilities
+const icon = new URL(import.meta.resolve("@we-the-rebel-alliance/slack-plugin/icon-128.png"))
+```
+
+Validate the presentation against `capabilities` before rendering. Check the provider against `plugin.name` and
+`plugin.title`. Each `artwork[].iconIndex` selects an entry in `plugin.icons`. Resolve the matching package export
+(`./icon.svg`, `./icon-128.png` or `./icon-256.png`) and keep the Slack mark on a light background. The host can
+choose its own name, colours and logo separately. If the presentation is missing or invalid, use a plain text label
+from the validated manifest.
+
+Use `connection.scopeDescriptions` as a lookup for the scopes in the **current request**. A Read-only choice
+excludes writes. Both choices respect the effective OAuth app's scopes and the alias's `scopes` list.
+For example, if the request contains only `channels:history`, show “read public channel messages”.
+Use the raw scope name as plain text when a description is unavailable. The plugin's top-level `access` separately
+controls what methods may do.
+
+Show registration guidance only to an administrator when setup is needed. The host handles sign-in and the callback.
+If the broker handles authorisation, follow the broker's flow. Keep credentials, redirects and host branding out of
+the presentation. Check the alias's [status](#status) and its shortfalls before describing the connection as ready.
 
 ## Picking an account
 

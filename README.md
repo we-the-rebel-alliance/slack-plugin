@@ -66,7 +66,8 @@ for the teams whose agents read and change their Slack content.
 - **Not for:** Slack itself, its API, its MCP server or its web app, which Slack runs; or the plugin contract and the
   OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
 - **Publishes:** a GitHub Release at `vX.Y.Z` with `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz` (the package
-  `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1 and the OpenCode plugin entry),
+  `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1, connection presentation,
+  icons and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and the version `package.json`
   names is the one the tag carries.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.9.0`, pinned by tag in `package.json` and by commit
@@ -131,6 +132,11 @@ The site is at **https://we-the-rebel-alliance.github.io/slack-plugin/**.
 | Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
 The two skills are [slack](skills/slack/SKILL.md) and [slack-search](skills/slack-search/SKILL.md).
+
+On builds with the presentation export, hosts can build a [connection screen](docs/accounts.md#connection-screens) from
+the package exports `./presentation.v1.json` and `./package.json` without starting the server. The Slack mark is available as
+`./icon.svg`, `./icon-128.png` and `./icon-256.png`. The host supplies its own branding and the workspace's actual
+sign-in request.
 
 ## Development
 
