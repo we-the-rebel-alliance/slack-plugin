@@ -23,7 +23,8 @@ A release is a GitHub Release at `vX.Y.Z`, created on a `master` commit whose CI
 version:
 
 - `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz`, the package `@we-the-rebel-alliance/slack-plugin`, carrying the
-  contract manifest at schema version 1 and the committed `dist/index.js`;
+  contract manifest at schema version 1, the [connection presentation and icons](../accounts.md#connection-screens)
+  and the committed `dist/index.js`;
 - `conformance.json`, the conformance report from `plugin-kit check`;
 - `SHA256SUMS`, the SHA-256 of each file in the release.
 
