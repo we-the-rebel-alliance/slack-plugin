@@ -35,7 +35,7 @@ No npm package is published. A consumer installs `github:we-the-rebel-alliance/s
 
 | What | Pin |
 |---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `v0.9.0` in `package.json`, commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a` in `package-lock.json`; bundled into `dist/index.js` |
+| `@we-the-rebel-alliance/plugin-contract` | `v0.10.0` in `package.json`, commit `2b82d278d07186852382fba26b51f974f3529466` in `package-lock.json`; bundled into `dist/index.js` |
 | OpenCode's plugin API | OpenCode `>=2.5.1 <2.7.0`; `@opencode/plugin` and `@opencode/sdk` `2.6.4` |
 | Slack's hosted MCP server | `https://mcp.slack.com/mcp`; Slack versions it |
 | Slack's Web API | `https://slack.com/api/`; Slack versions it |

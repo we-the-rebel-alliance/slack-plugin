@@ -70,8 +70,8 @@ for the teams whose agents read and change their Slack content.
   icons and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.9.0`, pinned by tag in `package.json` and by commit
-  `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a` in `package-lock.json`; OpenCode `>=2.5.1 <2.7.0`, with
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.10.0`, pinned by tag in `package.json` and by commit
+  `2b82d278d07186852382fba26b51f974f3529466` in `package-lock.json`; OpenCode `>=2.5.1 <2.7.0`, with
   `@opencode/plugin` and `@opencode/sdk` `2.6.4`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
   Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it, the family's managed host and a person's OpenCode; not `deploy`, which
