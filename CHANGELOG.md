@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Move the contract pin from `v0.10.0` (commit `2b82d278d07186852382fba26b51f974f3529466`) to the prerelease tag
+  `v0.0.0-beta` (commit `06404083bb6a9f201e05c95410afefcbee0ca570`), in `package.json` and `package-lock.json`.
+- The contract pin test now accepts a prerelease suffix on the tag, so a later move to a released tag needs no test edit.
+
 ## 0.0.13 (2026-12-21)
 
 - **Four sources.** Adds the `slack.channels` snapshot source, a `table` of the conversations an account can see, read by
