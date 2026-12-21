@@ -341,8 +341,8 @@ test("the repository names the release it carries: the package, the contract and
   assert.equal(pkg.version, "0.0.13")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.10.0",
-    "package.json does not pin plugin-contract v0.10.0",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta",
+    "package.json does not pin plugin-contract v0.0.0-beta",
   )
   assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.4", "package.json does not pin the OpenCode plugin at 2.6.4")
   assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.4", "package.json does not pin the OpenCode sdk at 2.6.4")
@@ -351,7 +351,7 @@ test("the repository names the release it carries: the package, the contract and
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "2b82d278d07186852382fba26b51f974f3529466",
+      "06404083bb6a9f201e05c95410afefcbee0ca570",
     ),
     "package-lock.json does not resolve plugin-contract to the v0.8.0 commit",
   )
