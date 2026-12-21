@@ -73,7 +73,7 @@ is denied at every level until a later allow rule names it for the automation's 
 The `mark_read` commit emits `rpc.slack.changed` with `{ capability, account, reason: "write" }` for both
 `slack.workspace` and `slack.direct`. The other actions' commits emit the same events: `reply` with reason `"reply"`,
 `send` with `"send"`, `delete` with `"delete"`, `react` and `unreact` with `"react"` and `"unreact"`, `edit` with
-`"edit"`, and `schedule` with `"schedule"`. `channel_invite`, `draft`, `channel_create`, `canvas_create`,
+`"edit"`, and `schedule` with `"schedule"`. `channel_invite`, `channel_create`, `canvas_create`,
 `canvas_update`, `list_create`, `list_update`, `list_record_add`, `list_record_update` and `file_upload_url` emit
 `changed` for `slack.workspace` with the method's own reason. An app that
 receives one re-reads that source for that account through RPC; the event carries no content. A missed nudge costs a

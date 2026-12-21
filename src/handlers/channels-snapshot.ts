@@ -2,9 +2,11 @@
  * `channels_snapshot`, the `slack.channels` source's read: the person's conversations as the contract's `table` output.
  *
  * A dashboard reads this through the `slack.channels` source; an agent may read the same table directly. The snapshot
- * names each conversation's id, name, kind, whether it is archived and its member count when Slack gives one, and every
- * row is one level of structured data with no second envelope. It reads no message: only the conversation list the
- * alias's own `slack_list_user_channels` answers, so a person can see what an account may read.
+ * names each conversation's id, its kind and its label, one row each: `id` is the `C…`, `G…` or `D…` id, `kind` is
+ * `channel`, `private channel` or `direct message` as the id itself decides, and `label` is the name Slack gave the
+ * conversation, or the id when it gave none. Every row is one level of structured data with no second envelope. It
+ * reads no message: only the conversation list the alias's own `slack_list_user_channels` answers, so a person can see
+ * what an account may read. `truncated` is true when that list stopped at its page or option cap with more unread.
  */
 import { outputValidator } from "@we-the-rebel-alliance/plugin-contract/outputs"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
@@ -52,7 +54,7 @@ const kindOf = (option: ChannelOption): string => {
 export function channelsSnapshotHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Read the Slack conversations this account can see as a table snapshot: id, name, kind and label, one row each. " +
+      "Read the Slack conversations this account can see as a table snapshot: id, kind and label, one row each. " +
       "It reads no message, and answers the `table` snapshot the slack.channels source binds to.",
     input: INPUT,
     output: SNAPSHOT,
@@ -61,8 +63,8 @@ export function channelsSnapshotHandler(context: HandlerContext): MethodHandler 
       if (source !== undefined && source !== SOURCE) {
         throw failure("SOURCE_UNKNOWN", `channels_snapshot reads the source "${SOURCE}"`, `Leave source out, or pass "${SOURCE}".`)
       }
-      const options = await context.provider.listChannels(call.account, call as ToolCall)
-      const rows = options
+      const listed = await context.provider.listChannels(call.account, call as ToolCall)
+      const rows = listed.options
         .filter((option) => CONVERSATION_ID.test(option.id))
         .map((option) => ({ id: option.id, kind: kindOf(option), label: option.label ?? option.id }))
       return {
@@ -74,7 +76,7 @@ export function channelsSnapshotHandler(context: HandlerContext): MethodHandler 
             { key: "label", label: "Name" },
           ],
           rows,
-          truncated: false,
+          truncated: listed.truncated,
         },
         asOf: context.provider.asOf(),
         trust: "untrusted" as const,

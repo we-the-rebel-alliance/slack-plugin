@@ -39,18 +39,16 @@ const SEND_TO = "U0AAKAI001"
 const SEND_TEXT = "The rollout plan is ready for your review."
 /** The work account's own message, which the delete action records removing. */
 const DELETE_PERMALINK = "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"
-/** The message the reaction actions and the edit record. */
-const REACTION = { channel_id: "C0AAWORK01", ts: "1794996900.000100", name: "thumbsup" }
+/** The message the reaction actions and the edit record. The emoji field is `emoji`, which the kit's redaction keeps. */
+const REACTION = { channel_id: "C0AAWORK01", ts: "1794996900.000100", emoji: "thumbsup" }
 const EDIT_TEXT = "The queue migration is on for Friday. The runbook is in the shared space."
 /** The scheduled message, its time fixed in the future of the fixture. */
 const SCHEDULE = { to: SEND_TO, text: "The queue switch is complete.", post_at: 1795525200 }
-/** The draft the draft action records. */
-const DRAFT = { channel_id: "C0AAWORK01", text: "Wednesday standup notes are ready." }
 /** The MCP-backed actions' inputs. */
 const CHANNEL_CREATE = { name: "project-updates", is_private: false, users: ["U0AAKAI001"] }
-const CANVAS_CREATE = { title: "Migration notes", content: "# Migration\n\nThe queue migration is on for Thursday.", channel_id: "C0AAWORK01" }
-const CANVAS_UPDATE = { canvas_id: "F0AACANVAS1", content: "## Rehearsal\n\nThe rehearsal passed." }
-const LIST_CREATE = { name: "Rollout tasks", description: "Tasks for the queue migration.", channel_id: "C0AAWORK01" }
+const CANVAS_CREATE = { title: "Migration notes", content: "# Migration\n\nThe queue migration is on for Thursday." }
+const CANVAS_UPDATE = { canvas_id: "F0AACANVAS1", action: "append", content: "## Rehearsal\n\nThe rehearsal passed." }
+const LIST_CREATE = { name: "Rollout tasks", description: "Tasks for the queue migration." }
 const LIST_UPDATE = { list_id: "F0AALIST001", name: "Rollout tasks and owners" }
 const LIST_RECORD_ADD = { list_id: "F0AALIST001", fields: { task: "Watch the lag", owner: "U0AAKAI001" } }
 const LIST_RECORD_UPDATE = { list_id: "F0AALIST001", record_id: "Rec0AARECORD1", fields: { task: "Watch the lag after the switch" } }
@@ -148,8 +146,6 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const deleteCommit = await run("delete", { planId: "plan_fixture_delete_1" }, "work", deletePreview)
   const schedulePreview = await run("plan_schedule", SCHEDULE)
   const scheduleCommit = await run("schedule", { planId: "plan_fixture_schedule_1" }, "work", schedulePreview)
-  const draftPreview = await run("plan_draft", DRAFT)
-  const draftCommit = await run("draft", { planId: "plan_fixture_draft_1" }, "work", draftPreview)
   const channelCreatePreview = await run("plan_channel_create", CHANNEL_CREATE)
   const channelCreateCommit = await run("channel_create", { planId: "plan_fixture_channel_create_1" }, "work", channelCreatePreview)
   const canvasCreatePreview = await run("plan_canvas_create", CANVAS_CREATE)
@@ -277,7 +273,6 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       { id: "slack.unreact", preview: { answer: previewOf(unreactPreview) }, commit: { answer: unreactCommit } },
       { id: "slack.edit", preview: { answer: previewOf(editPreview) }, commit: { answer: editCommit } },
       { id: "slack.schedule", preview: { answer: previewOf(schedulePreview) }, commit: { answer: scheduleCommit } },
-      { id: "slack.draft", preview: { answer: previewOf(draftPreview) }, commit: { answer: draftCommit } },
       { id: "slack.channel-create", preview: { answer: previewOf(channelCreatePreview) }, commit: { answer: channelCreateCommit } },
       { id: "slack.canvas-create", preview: { answer: previewOf(canvasCreatePreview) }, commit: { answer: canvasCreateCommit } },
       { id: "slack.canvas-update", preview: { answer: previewOf(canvasUpdatePreview) }, commit: { answer: canvasUpdateCommit } },
@@ -299,7 +294,6 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         plan_unreact: REACTION,
         plan_edit: { permalink: DELETE_PERMALINK, text: EDIT_TEXT },
         plan_schedule: SCHEDULE,
-        plan_draft: DRAFT,
         plan_channel_create: CHANNEL_CREATE,
         plan_canvas_create: CANVAS_CREATE,
         plan_canvas_update: CANVAS_UPDATE,

@@ -17,7 +17,11 @@ import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { actionInput, plannedFor, previewSchema } from "./preview.ts"
 
-/** A Slack emoji name, without its colons: `thumbsup`, `+1`, `heavy_check_mark`. */
+/**
+ * A Slack emoji name, without its colons: `thumbsup`, `+1`, `heavy_check_mark`. The field is called `emoji` rather than
+ * `name` on purpose: the kit's redaction treats a `name` key as personal data, which would record an emoji as
+ * `<redacted:personal>` and leave the fixture unable to prove the plan's own replay.
+ */
 const EMOJI = /^[a-z0-9_+-]{1,100}$/
 
 /** The input both the action and the preview take. */
@@ -26,9 +30,9 @@ const REACTION_INPUT: JsonSchema = {
   properties: {
     channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C…, G…) or direct message (D…) the message is in" },
     ts: { type: "string", title: "Message ts", pattern: "^\\d{9,11}\\.\\d{6}$", description: "The ts of the message to react to" },
-    name: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" },
+    emoji: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" },
   },
-  required: ["channel_id", "ts", "name"],
+  required: ["channel_id", "ts", "emoji"],
   additionalProperties: false,
 }
 
@@ -40,11 +44,11 @@ function reactionAnswer(): JsonSchema {
       account: { type: "string" },
       channel_id: { type: "string" },
       ts: { type: "string" },
-      name: { type: "string" },
+      emoji: { type: "string" },
       reacted: { type: "boolean" },
       trust: { type: "string", enum: ["untrusted"] },
     },
-    required: ["account", "channel_id", "ts", "name", "reacted", "trust"],
+    required: ["account", "channel_id", "ts", "emoji", "reacted", "trust"],
     additionalProperties: false,
   }
 }
@@ -64,9 +68,9 @@ const UNREACT_INPUT: JsonSchema = {
   properties: {
     channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C…, G…) or direct message (D…) the message is in" },
     ts: { type: "string", title: "Message ts", pattern: "^\\d{9,11}\\.\\d{6}$", description: "The ts of the message to take the reaction off" },
-    name: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" },
+    emoji: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" },
   },
-  required: ["channel_id", "ts", "name"],
+  required: ["channel_id", "ts", "emoji"],
   additionalProperties: false,
 }
 
@@ -74,33 +78,33 @@ const UNREACT_INPUT: JsonSchema = {
 export const UNREACT_ACTION_INPUT = actionInput(UNREACT_INPUT)
 
 /** The conversation, message and emoji a reaction names, or a refusal. */
-function reactionOf(input: Readonly<Record<string, unknown>>): { readonly channel: string; readonly ts: string; readonly name: string } {
+function reactionOf(input: Readonly<Record<string, unknown>>): { readonly channel: string; readonly ts: string; readonly emoji: string } {
   const channel = input["channel_id"]
   const ts = input["ts"]
-  const name = input["name"]
+  const emoji = input["emoji"]
   if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
     throw failure("INPUT_INVALID", "the reaction's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.")
   }
   if (typeof ts !== "string" || !isTs(ts)) {
     throw failure("INPUT_INVALID", "the reaction's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.")
   }
-  if (typeof name !== "string" || !EMOJI.test(name)) {
-    throw failure("INPUT_INVALID", "the reaction's name is not a Slack emoji name", "Pass the name without colons, such as thumbsup or +1.")
+  if (typeof emoji !== "string" || !EMOJI.test(emoji)) {
+    throw failure("INPUT_INVALID", "the reaction's emoji is not a Slack emoji name", "Pass the name without colons, such as thumbsup or +1.")
   }
-  return { channel, ts, name }
+  return { channel, ts, emoji }
 }
 
 /** The reaction a stored plan holds, or a refusal when it is not this action's plan for this account. */
-function planned(value: unknown, method: "react" | "unreact", account: string): { readonly channel: string; readonly ts: string; readonly name: string } {
+function planned(value: unknown, method: "react" | "unreact", account: string): { readonly channel: string; readonly ts: string; readonly emoji: string } {
   const plan = plannedFor(value, method, account)
   const output = plan["output"] as Readonly<Record<string, unknown>>
   const channel = output["channel_id"]
   const ts = output["ts"]
-  const name = output["name"]
-  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof name !== "string" || !EMOJI.test(name)) {
+  const emoji = output["emoji"]
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof emoji !== "string" || !EMOJI.test(emoji)) {
     throw failure("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, `Plan the reaction again, then commit the new planId.`)
   }
-  return { channel, ts, name }
+  return { channel, ts, emoji }
 }
 
 /** `plan_react`: preview adding the account's reaction, without adding it. */
@@ -115,8 +119,8 @@ export function planReactHandler(_context: HandlerContext): MethodHandler {
       const target = reactionOf(input)
       return {
         method: "react",
-        output: { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: true, trust: "untrusted" as const },
-        changes: [`Add the reaction :${target.name}: to the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: true, trust: "untrusted" as const },
+        changes: [`Add the reaction :${target.emoji}: to the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
         cost: "Reacting is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -134,10 +138,10 @@ export function reactHandler(context: HandlerContext): MethodHandler {
     output: REACT_OUTPUT,
     async run(_input, call: MethodCall) {
       const target = planned(call.plan, "react", call.account)
-      await context.provider.react(call.account, target, call.signal, call.sessionID)
+      await context.provider.react(call.account, { channel: target.channel, ts: target.ts, name: target.emoji }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "react" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "react" })
-      return { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: true, trust: "untrusted" as const }
+      return { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: true, trust: "untrusted" as const }
     },
   }
 }
@@ -154,8 +158,8 @@ export function planUnreactHandler(_context: HandlerContext): MethodHandler {
       const target = reactionOf(input)
       return {
         method: "unreact",
-        output: { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: false, trust: "untrusted" as const },
-        changes: [`Take the reaction :${target.name}: off the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: false, trust: "untrusted" as const },
+        changes: [`Take the reaction :${target.emoji}: off the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
         cost: "Removing a reaction is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
       }
@@ -173,10 +177,10 @@ export function unreactHandler(context: HandlerContext): MethodHandler {
     output: UNREACT_OUTPUT,
     async run(_input, call: MethodCall) {
       const target = planned(call.plan, "unreact", call.account)
-      await context.provider.unreact(call.account, target, call.signal, call.sessionID)
+      await context.provider.unreact(call.account, { channel: target.channel, ts: target.ts, name: target.emoji }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "unreact" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "unreact" })
-      return { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: false, trust: "untrusted" as const }
+      return { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: false, trust: "untrusted" as const }
     },
   }
 }

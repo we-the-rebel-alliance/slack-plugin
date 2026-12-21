@@ -11,6 +11,7 @@ import { callTool } from "./mcp.ts"
 import { credentials, webCall, webCallWithToken, type SlackApiMethod, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
 import type {
+  ChannelListing,
   ChannelOption,
   ChannelPage,
   ChannelRead,
@@ -229,19 +230,33 @@ export function createSlackProvider(
       return channelPage(answer)
     },
 
-    async listChannels(alias, call: ToolCall): Promise<readonly ChannelOption[]> {
+    async listChannels(alias, call: ToolCall): Promise<ChannelListing> {
       const seen = new Map<string, ChannelOption>()
       const used = new Set<string>()
       let cursor: string | undefined
-      for (let page = 0; page < LIST_PAGES && seen.size < MAX_OPTIONS; page++) {
+      // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
+      let truncated = false
+      for (let page = 0; page < LIST_PAGES; page++) {
         const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call))
-        for (const option of listed.options) if (!seen.has(option.id) && seen.size < MAX_OPTIONS) seen.set(option.id, option)
-        // A cursor already used would read the same page again: stop.
-        if (listed.next === undefined || used.has(listed.next)) break
+        for (const option of listed.options) {
+          if (seen.has(option.id)) continue
+          if (seen.size >= MAX_OPTIONS) {
+            // Slack listed more conversations than a confirm screen takes: the rest are unread.
+            truncated = true
+            break
+          }
+          seen.set(option.id, option)
+        }
+        if (truncated || listed.next === undefined) break
+        // A cursor already used would read the same page again, so paging cannot go further: the list is short.
+        if (used.has(listed.next) || page === LIST_PAGES - 1) {
+          truncated = true
+          break
+        }
         cursor = listed.next
         used.add(cursor)
       }
-      return [...seen.values()]
+      return { options: [...seen.values()], truncated }
     },
 
     async search(alias, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage> {

@@ -11,9 +11,9 @@ Slack's connector for OpenCode. It passes Slack's own MCP tools through unchange
 has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, the
 user's direct feed (direct messages, group messages, mentions and own replies), a snapshot of the conversations an
 account can see, and a probe of the signed-in owner; every mention and direct item carries its sender, its conversation
-and thread and its Slack permalink. Its own writes are the commits of its nineteen actions: `slack.send` (`send`), which
+and thread and its Slack permalink. Its own writes are the commits of its eighteen actions: `slack.send` (`send`), which
 resolves the conversation from a person's user id or a channel id and names who it reaches, `slack.reply` (`reply`),
-`slack.edit` (`edit`), `slack.schedule` (`schedule`), `slack.draft` (`draft`), `slack.react` (`react`), `slack.unreact`
+`slack.edit` (`edit`), `slack.schedule` (`schedule`), `slack.react` (`react`), `slack.unreact`
 (`unreact`), `slack.delete` (`delete`), `slack.mark-read` (`mark_read`), `slack.channel-invite` (`channel_invite`),
 `slack.channel-create` (`channel_create`), `slack.canvas-create` (`canvas_create`), `slack.canvas-update`
 (`canvas_update`), `slack.list-create` (`list_create`), `slack.list-update` (`list_update`), `slack.list-record-add`

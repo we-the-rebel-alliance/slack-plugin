@@ -24548,8 +24548,8 @@ function channelsListHandler(context) {
       if (input["source"] !== void 0 && input["source"] !== "workspace") {
         throw failure3("SOURCE_UNKNOWN", `channels_list lists channels for the source "workspace"`, 'Leave source out, or pass "workspace".');
       }
-      const options = await context.provider.listChannels(call.account, call);
-      return { options: options.map((option) => ({ id: option.id, ...option.label === void 0 ? {} : { label: option.label } })) };
+      const listed = await context.provider.listChannels(call.account, call);
+      return { options: listed.options.map((option) => ({ id: option.id, ...option.label === void 0 ? {} : { label: option.label } })) };
     }
   };
 }
@@ -24581,7 +24581,7 @@ var kindOf = (option) => {
 };
 function channelsSnapshotHandler(context) {
   return {
-    description: "Read the Slack conversations this account can see as a table snapshot: id, name, kind and label, one row each. It reads no message, and answers the `table` snapshot the slack.channels source binds to.",
+    description: "Read the Slack conversations this account can see as a table snapshot: id, kind and label, one row each. It reads no message, and answers the `table` snapshot the slack.channels source binds to.",
     input: INPUT2,
     output: SNAPSHOT,
     async run(input, call) {
@@ -24589,8 +24589,8 @@ function channelsSnapshotHandler(context) {
       if (source2 !== void 0 && source2 !== SOURCE2) {
         throw failure3("SOURCE_UNKNOWN", `channels_snapshot reads the source "${SOURCE2}"`, `Leave source out, or pass "${SOURCE2}".`);
       }
-      const options = await context.provider.listChannels(call.account, call);
-      const rows = options.filter((option) => CONVERSATION_ID.test(option.id)).map((option) => ({ id: option.id, kind: kindOf(option), label: option.label ?? option.id }));
+      const listed = await context.provider.listChannels(call.account, call);
+      const rows = listed.options.filter((option) => CONVERSATION_ID.test(option.id)).map((option) => ({ id: option.id, kind: kindOf(option), label: option.label ?? option.id }));
       return {
         account: call.account,
         data: {
@@ -24600,7 +24600,7 @@ function channelsSnapshotHandler(context) {
             { key: "label", label: "Name" }
           ],
           rows,
-          truncated: false
+          truncated: listed.truncated
         },
         asOf: context.provider.asOf(),
         trust: "untrusted"
@@ -25791,9 +25791,9 @@ var REACTION_INPUT = {
   properties: {
     channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C\u2026, G\u2026) or direct message (D\u2026) the message is in" },
     ts: { type: "string", title: "Message ts", pattern: "^\\d{9,11}\\.\\d{6}$", description: "The ts of the message to react to" },
-    name: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" }
+    emoji: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" }
   },
-  required: ["channel_id", "ts", "name"],
+  required: ["channel_id", "ts", "emoji"],
   additionalProperties: false
 };
 function reactionAnswer() {
@@ -25803,11 +25803,11 @@ function reactionAnswer() {
       account: { type: "string" },
       channel_id: { type: "string" },
       ts: { type: "string" },
-      name: { type: "string" },
+      emoji: { type: "string" },
       reacted: { type: "boolean" },
       trust: { type: "string", enum: ["untrusted"] }
     },
-    required: ["account", "channel_id", "ts", "name", "reacted", "trust"],
+    required: ["account", "channel_id", "ts", "emoji", "reacted", "trust"],
     additionalProperties: false
   };
 }
@@ -25820,37 +25820,37 @@ var UNREACT_INPUT = {
   properties: {
     channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C\u2026, G\u2026) or direct message (D\u2026) the message is in" },
     ts: { type: "string", title: "Message ts", pattern: "^\\d{9,11}\\.\\d{6}$", description: "The ts of the message to take the reaction off" },
-    name: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" }
+    emoji: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" }
   },
-  required: ["channel_id", "ts", "name"],
+  required: ["channel_id", "ts", "emoji"],
   additionalProperties: false
 };
 var UNREACT_ACTION_INPUT = actionInput(UNREACT_INPUT);
 function reactionOf(input) {
   const channel = input["channel_id"];
   const ts = input["ts"];
-  const name = input["name"];
+  const emoji3 = input["emoji"];
   if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
     throw failure3("INPUT_INVALID", "the reaction's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.");
   }
   if (typeof ts !== "string" || !isTs(ts)) {
     throw failure3("INPUT_INVALID", "the reaction's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.");
   }
-  if (typeof name !== "string" || !EMOJI.test(name)) {
-    throw failure3("INPUT_INVALID", "the reaction's name is not a Slack emoji name", "Pass the name without colons, such as thumbsup or +1.");
+  if (typeof emoji3 !== "string" || !EMOJI.test(emoji3)) {
+    throw failure3("INPUT_INVALID", "the reaction's emoji is not a Slack emoji name", "Pass the name without colons, such as thumbsup or +1.");
   }
-  return { channel, ts, name };
+  return { channel, ts, emoji: emoji3 };
 }
 function planned6(value, method, account) {
   const plan = plannedFor(value, method, account);
   const output = plan["output"];
   const channel = output["channel_id"];
   const ts = output["ts"];
-  const name = output["name"];
-  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof name !== "string" || !EMOJI.test(name)) {
+  const emoji3 = output["emoji"];
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof emoji3 !== "string" || !EMOJI.test(emoji3)) {
     throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, `Plan the reaction again, then commit the new planId.`);
   }
-  return { channel, ts, name };
+  return { channel, ts, emoji: emoji3 };
 }
 function planReactHandler(_context) {
   return {
@@ -25861,8 +25861,8 @@ function planReactHandler(_context) {
       const target = reactionOf(input);
       return {
         method: "react",
-        output: { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: true, trust: "untrusted" },
-        changes: [`Add the reaction :${target.name}: to the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: true, trust: "untrusted" },
+        changes: [`Add the reaction :${target.emoji}: to the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
         cost: "Reacting is free; Slack's own rate limits apply.",
         trust: "untrusted"
       };
@@ -25876,10 +25876,10 @@ function reactHandler(context) {
     output: REACT_OUTPUT,
     async run(_input, call) {
       const target = planned6(call.plan, "react", call.account);
-      await context.provider.react(call.account, target, call.signal, call.sessionID);
+      await context.provider.react(call.account, { channel: target.channel, ts: target.ts, name: target.emoji }, call.signal, call.sessionID);
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "react" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "react" });
-      return { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: true, trust: "untrusted" };
+      return { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: true, trust: "untrusted" };
     }
   };
 }
@@ -25892,8 +25892,8 @@ function planUnreactHandler(_context) {
       const target = reactionOf(input);
       return {
         method: "unreact",
-        output: { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: false, trust: "untrusted" },
-        changes: [`Take the reaction :${target.name}: off the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: false, trust: "untrusted" },
+        changes: [`Take the reaction :${target.emoji}: off the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
         cost: "Removing a reaction is free; Slack's own rate limits apply.",
         trust: "untrusted"
       };
@@ -25907,10 +25907,10 @@ function unreactHandler(context) {
     output: UNREACT_OUTPUT,
     async run(_input, call) {
       const target = planned6(call.plan, "unreact", call.account);
-      await context.provider.unreact(call.account, target, call.signal, call.sessionID);
+      await context.provider.unreact(call.account, { channel: target.channel, ts: target.ts, name: target.emoji }, call.signal, call.sessionID);
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "unreact" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "unreact" });
-      return { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: false, trust: "untrusted" };
+      return { account: call.account, channel_id: target.channel, ts: target.ts, emoji: target.emoji, reacted: false, trust: "untrusted" };
     }
   };
 }
@@ -26487,13 +26487,21 @@ function directThreadReadHandler(context) {
 // src/handlers/tools.ts
 var DOCUMENT_ID = /^[A-Za-z0-9_-]{6,64}$/;
 var USER_ID5 = /^[UW][A-Z0-9]{2,20}$/;
-var CHANNEL_ID2 = /^[CG][A-Z0-9]{8,12}$/;
 var MAX_USERS2 = 100;
+var MAX_REACH = 20;
+var MAX_CHANGE = 500;
+var CANVAS_ACTIONS = ["append", "prepend", "replace"];
 var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function lineOf(input, key) {
   const value = input[key];
   if (typeof value !== "string" || value.trim() === "") throw failure3("INPUT_INVALID", `the ${key} is empty`, `Pass the ${key} the preview shows.`);
   return value.trim();
+}
+function idOf(input, key, pattern, what, next) {
+  const value = input[key];
+  const line = typeof value === "string" ? value.trim() : "";
+  if (line === "" || !pattern.test(line)) throw failure3("INPUT_INVALID", `the ${key} is not ${what}`, next);
+  return line;
 }
 var TOOL_ANSWER = {
   type: "object",
@@ -26507,7 +26515,7 @@ var TOOL_ANSWER = {
   required: ["account", "output", "done", "trust"],
   additionalProperties: false
 };
-var planAnswer2 = (method) => previewSchema(method, TOOL_ANSWER);
+var planAnswer2 = (method, options = {}) => previewSchema(method, TOOL_ANSWER, options);
 function planned9(value, method, account) {
   return plannedFor(value, method, account);
 }
@@ -26516,9 +26524,32 @@ var planValue = (plan, key, method) => {
   if (typeof value !== "string" || value.trim() === "") throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
   return value;
 };
+var planIdent = (plan, key, method, pattern, what) => {
+  const value = plan[key];
+  if (typeof value !== "string" || !pattern.test(value)) throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: the ${key} is not ${what}`, "Plan the change again, then commit the new planId.");
+  return value;
+};
+var planPeople = (plan, method) => {
+  const users = plan["users"];
+  if (!Array.isArray(users) || !users.every((id) => typeof id === "string" && USER_ID5.test(id))) {
+    throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: the users are not Slack user ids`, "Plan the change again, then commit the new planId.");
+  }
+  return users;
+};
+var planOptional = (plan, key, method) => {
+  const value = plan[key];
+  if (value === void 0) return void 0;
+  if (typeof value !== "string" || value.trim() === "") throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: the ${key} is empty`, "Plan the change again, then commit the new planId.");
+  return value.trim();
+};
 var planRecord = (plan, key, method) => {
   const value = plan[key];
-  if (!isRecord8(value)) throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
+  if (!isRecord8(value) || Object.keys(value).length === 0) throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
+  return value;
+};
+var planLength = (plan, method) => {
+  const value = plan["length"];
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) throw failure3("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: the length is not a positive whole number of bytes`, "Plan the change again, then commit the new planId.");
   return value;
 };
 async function commitTool(context, call, method, tool, vendorInput) {
@@ -26529,47 +26560,6 @@ async function commitTool(context, call, method, tool, vendorInput) {
   }
   await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: method });
   return { account: call.account, output: answer.text, ...answer.output === void 0 ? {} : { result: answer.output }, done: true, trust: "untrusted" };
-}
-function planDraftHandler(_context) {
-  return {
-    description: "Preview a message saved as a draft in Slack: the conversation, the exact text and who can read it, with nothing sent. It answers the planId that draft commits.",
-    input: {
-      type: "object",
-      properties: {
-        channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C\u2026, G\u2026) or direct message (D\u2026) the draft is saved in" },
-        text: { type: "string", title: "Text", minLength: 1, maxLength: 4e4, description: "The draft's text, exactly as Slack saves it" }
-      },
-      required: ["channel_id", "text"],
-      additionalProperties: false
-    },
-    output: planAnswer2("draft"),
-    async run(input, call) {
-      const channel = input["channel_id"];
-      const text5 = input["text"];
-      if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) throw failure3("INPUT_INVALID", "the draft's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45.");
-      if (typeof text5 !== "string" || text5.trim() === "") throw failure3("INPUT_INVALID", "the draft's text is empty", "Pass the words Slack saves as the draft.");
-      return {
-        method: "draft",
-        output: { account: call.account, output: text5.trim(), done: true, trust: "untrusted" },
-        changes: [`Save a draft in the conversation ${channel}, as the account's own Slack user.`, "A draft is not sent: nobody is notified, and Slack saves it for the account to send later."],
-        cost: "Saving a draft is free; Slack's own rate limits apply.",
-        trust: "untrusted",
-        channel_id: channel,
-        text: text5.trim()
-      };
-    }
-  };
-}
-function draftHandler(context) {
-  return {
-    description: "Commit a plan_draft: save the draft it previewed in the same conversation, as the account's own Slack user. It takes only the planId plan_draft answered.",
-    input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call) {
-      const plan = planned9(call.plan, "draft", call.account);
-      return commitTool(context, call, "draft", "slack_send_message_draft", { channel_id: planValue(plan, "channel_id", "draft"), text: planValue(plan, "text", "draft") });
-    }
-  };
 }
 var CHANNEL_CREATE_INPUT = {
   type: "object",
@@ -26593,7 +26583,7 @@ function planChannelCreateHandler(_context) {
   return {
     description: "Preview creating a Slack channel and inviting named people to it: the name, whether it is private and the people, with nothing created. It answers the planId that channel_create commits.",
     input: CHANNEL_CREATE_INPUT,
-    output: planAnswer2("channel_create"),
+    output: planAnswer2("channel_create", { reaches: true }),
     async run(input, call) {
       const name = lineOf(input, "name");
       const isPrivate = input["is_private"] === true;
@@ -26605,10 +26595,10 @@ function planChannelCreateHandler(_context) {
       return {
         method: "channel_create",
         output: { account: call.account, output: name, done: true, trust: "untrusted" },
-        reaches: people.length === 0 ? [{ id: "slack:channel", label: `the new channel ${name}` }] : people.map((id) => ({ id: `slack:${id}` })),
+        reaches: (people.length === 0 ? [{ id: "slack:channel", label: `the new channel ${name}` }] : people.map((id) => ({ id: `slack:${id}` }))).slice(0, MAX_REACH),
         changes: [
-          `Create a ${isPrivate ? "private" : "public"} channel named ${name}, as the account's own Slack user.`,
-          ...people.length === 0 ? [] : [`Invite ${people.length === 1 ? "one person" : `${people.length} people`} to it: ${people.join(", ")}.`],
+          cut2(`Create a ${isPrivate ? "private" : "public"} channel named ${name}, as the account's own Slack user.`, MAX_CHANGE),
+          ...people.length === 0 ? [] : [cut2(`Invite ${people.length === 1 ? "one person" : `${people.length} people`} to it: ${people.join(", ")}.`, MAX_CHANGE)],
           "Everyone invited gains access to the channel, and Slack notifies them."
         ],
         cost: "Creating a channel is free; Slack's own rate limits apply.",
@@ -26627,9 +26617,10 @@ function channelCreateHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "channel_create", call.account);
-      const users = plan["users"];
-      const people = Array.isArray(users) ? users.filter((id) => typeof id === "string") : [];
-      const vendorInput = { channel_name: planValue(plan, "name", "channel_create"), ...plan["is_private"] === true ? { is_private: true } : {}, ...people.length === 0 ? {} : { user_ids: people } };
+      const name = planValue(plan, "name", "channel_create").trim();
+      const people = planPeople(plan, "channel_create");
+      if (people.length > MAX_USERS2) throw failure3("PLAN_INVALID", "the stored plan invites more people than Slack takes", "Plan the change again with at most 100 people.");
+      const vendorInput = { channel_name: name, ...plan["is_private"] === true ? { is_private: true } : {}, ...people.length === 0 ? {} : { user_ids: people } };
       return commitTool(context, call, "channel_create", "slack_create_conversation", vendorInput);
     }
   };
@@ -26638,8 +26629,7 @@ var CANVAS_CREATE_INPUT = {
   type: "object",
   properties: {
     title: { type: "string", title: "Title", minLength: 1, maxLength: 200, description: "The canvas's title" },
-    content: { type: "string", title: "Content", minLength: 1, maxLength: 1e5, description: "The canvas's content, as Markdown" },
-    channel_id: { type: "string", title: "Channel", pattern: CHANNEL_ID2.source, description: "An existing public (C\u2026) or private (G\u2026) channel to create the canvas in; optional" }
+    content: { type: "string", title: "Content", minLength: 1, maxLength: 1e5, description: "The canvas's content, as Markdown" }
   },
   required: ["title", "content"],
   additionalProperties: false
@@ -26652,22 +26642,14 @@ function planCanvasCreateHandler(_context) {
     async run(input, call) {
       const title = lineOf(input, "title");
       const content = lineOf(input, "content");
-      const channel = input["channel_id"];
-      if (channel !== void 0 && (typeof channel !== "string" || !CHANNEL_ID2.test(channel))) {
-        throw failure3("INPUT_INVALID", "the canvas's channel_id is not a public or private channel id", "Pass a channel id such as C0123ABCD45, or leave it out.");
-      }
       return {
         method: "canvas_create",
         output: { account: call.account, output: title, done: true, trust: "untrusted" },
-        changes: [
-          `Create a canvas titled ${title}${typeof channel === "string" ? ` in the channel ${channel}` : ""}, as the account's own Slack user.`,
-          "Everyone who can read the place it is created in can read the canvas."
-        ],
+        changes: [`Create a canvas titled ${cut2(title, 100)}, as the account's own Slack user.`, "Everyone who can read the place it is created in can read the canvas."],
         cost: "Creating a canvas is free; Slack's own rate limits apply.",
         trust: "untrusted",
         title,
-        content,
-        ...typeof channel === "string" ? { channel_id: channel } : {}
+        content
       };
     }
   };
@@ -26679,9 +26661,7 @@ function canvasCreateHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "canvas_create", call.account);
-      const channel = plan["channel_id"];
-      const vendorInput = { title: planValue(plan, "title", "canvas_create"), content: planValue(plan, "content", "canvas_create"), ...typeof channel === "string" ? { channel_id: channel } : {} };
-      return commitTool(context, call, "canvas_create", "slack_create_canvas", vendorInput);
+      return commitTool(context, call, "canvas_create", "slack_create_canvas", { title: planValue(plan, "title", "canvas_create"), content: planValue(plan, "content", "canvas_create") });
     }
   };
 }
@@ -26689,26 +26669,36 @@ var CANVAS_UPDATE_INPUT = {
   type: "object",
   properties: {
     canvas_id: { type: "string", title: "Canvas", pattern: DOCUMENT_ID.source, description: "The canvas's id, from a canvas read" },
-    content: { type: "string", title: "Content", minLength: 1, maxLength: 1e5, description: "The Markdown to append to the canvas" }
+    action: { type: "string", title: "Where", enum: [...CANVAS_ACTIONS], default: "append", description: "Where the Markdown goes: append to the end, prepend to the start, or replace the canvas" },
+    content: { type: "string", title: "Content", minLength: 1, maxLength: 1e5, description: "The Markdown to write into the canvas" }
   },
   required: ["canvas_id", "content"],
   additionalProperties: false
 };
+function canvasActionOf(value) {
+  return typeof value === "string" && CANVAS_ACTIONS.includes(value) ? value : "append";
+}
 function planCanvasUpdateHandler(_context) {
   return {
-    description: "Preview appending Markdown to an existing Slack canvas, with nothing changed. It answers the planId that canvas_update commits.",
+    description: "Preview writing Markdown to an existing Slack canvas, with nothing changed. It answers the planId that canvas_update commits.",
     input: CANVAS_UPDATE_INPUT,
     output: planAnswer2("canvas_update"),
     async run(input, call) {
-      const canvas = lineOf(input, "canvas_id");
+      const canvas = idOf(input, "canvas_id", DOCUMENT_ID, "a canvas id", "Pass a canvas id such as F0123ABCD45, from a canvas read.");
+      const action2 = canvasActionOf(input["action"]);
+      const rawAction = input["action"];
+      if (rawAction !== void 0 && (typeof rawAction !== "string" || !CANVAS_ACTIONS.includes(rawAction))) {
+        throw failure3("INPUT_INVALID", "the canvas update's action is not append, prepend or replace", "Pass append, prepend or replace, or leave it out to append.");
+      }
       const content = lineOf(input, "content");
       return {
         method: "canvas_update",
         output: { account: call.account, output: canvas, done: true, trust: "untrusted" },
-        changes: [`Append content to the canvas ${canvas}, as the account's own Slack user.`, "Everyone who can read the canvas sees the new content."],
+        changes: [`${action2 === "append" ? "Append content to" : action2 === "prepend" ? "Prepend content to" : "Replace the content of"} the canvas ${canvas}, as the account's own Slack user.`, "Everyone who can read the canvas sees the new content."],
         cost: "Updating a canvas is free; Slack's own rate limits apply.",
         trust: "untrusted",
         canvas_id: canvas,
+        action: action2,
         content
       };
     }
@@ -26716,49 +26706,77 @@ function planCanvasUpdateHandler(_context) {
 }
 function canvasUpdateHandler(context) {
   return {
-    description: "Commit a plan_canvas_update: append the content it previewed to the same canvas, as the account's own Slack user. It takes only the planId plan_canvas_update answered.",
+    description: "Commit a plan_canvas_update: write the content it previewed to the same canvas, as the account's own Slack user. It takes only the planId plan_canvas_update answered.",
     input: COMMIT_INPUT,
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "canvas_update", call.account);
-      return commitTool(context, call, "canvas_update", "slack_update_canvas", { canvas_id: planValue(plan, "canvas_id", "canvas_update"), content: planValue(plan, "content", "canvas_update") });
+      const canvas = planIdent(plan, "canvas_id", "canvas_update", DOCUMENT_ID, "a canvas id");
+      const action2 = canvasActionOf(plan["action"]);
+      return commitTool(context, call, "canvas_update", "slack_update_canvas", { canvas_id: canvas, action: action2, content: planValue(plan, "content", "canvas_update") });
     }
   };
 }
+var COLUMN = {
+  type: "object",
+  properties: {
+    name: { type: "string", title: "Column", minLength: 1, maxLength: 200, description: "The column's display name" },
+    type: {
+      type: "string",
+      title: "Type",
+      enum: ["text", "rich_text", "number", "currency", "rating", "select", "multi_select", "date", "user", "checkbox", "email", "phone", "channel", "attachment"],
+      description: "What the column holds"
+    },
+    options: { type: "object", title: "Choices", description: "For a select column: its allowed choices", additionalProperties: true }
+  },
+  required: ["name", "type"],
+  additionalProperties: false
+};
 var LIST_CREATE_INPUT = {
   type: "object",
   properties: {
     name: { type: "string", title: "Name", minLength: 1, maxLength: 200, description: "The list's name" },
-    description: { type: "string", title: "Description", minLength: 1, maxLength: 2e3, description: "The list's description, as Markdown" },
-    channel_id: { type: "string", title: "Channel", pattern: CHANNEL_ID2.source, description: "An existing public (C\u2026) or private (G\u2026) channel to create the list in; optional" }
+    description: { type: "string", title: "Description", minLength: 1, maxLength: 2e3, description: "The list's description, as Markdown; optional" },
+    columns: { type: "array", title: "Columns", maxItems: 50, items: COLUMN, description: "The list's columns, in order; optional" }
   },
-  required: ["name", "description"],
+  required: ["name"],
   additionalProperties: false
 };
+function optionalLine(input, key) {
+  const value = input[key];
+  if (value === void 0) return void 0;
+  if (typeof value !== "string" || value.trim() === "") throw failure3("INPUT_INVALID", `the ${key} is empty`, `Pass a ${key}, or leave it out.`);
+  return value.trim();
+}
+function columnsOf(input) {
+  const columns = input["columns"];
+  if (columns === void 0) return void 0;
+  if (!Array.isArray(columns) || columns.length === 0 || !columns.every((column) => isRecord8(column) && typeof column["name"] === "string" && column["name"].trim() !== "" && typeof column["type"] === "string" && column["type"].trim() !== "")) {
+    throw failure3("INPUT_INVALID", "the columns are not a non-empty list of a name and a type", "Pass each column's name and type, or leave columns out.");
+  }
+  return columns;
+}
 function planListCreateHandler(_context) {
   return {
-    description: "Preview creating a Slack list with a name and its Markdown description, with nothing created. It answers the planId that list_create commits.",
+    description: "Preview creating a Slack list with a name, an optional description and optional columns, with nothing created. It answers the planId that list_create commits.",
     input: LIST_CREATE_INPUT,
     output: planAnswer2("list_create"),
     async run(input, call) {
       const name = lineOf(input, "name");
-      const description = lineOf(input, "description");
-      const channel = input["channel_id"];
-      if (channel !== void 0 && (typeof channel !== "string" || !CHANNEL_ID2.test(channel))) {
-        throw failure3("INPUT_INVALID", "the list's channel_id is not a public or private channel id", "Pass a channel id such as C0123ABCD45, or leave it out.");
-      }
+      const description = optionalLine(input, "description");
+      const columns = columnsOf(input);
       return {
         method: "list_create",
         output: { account: call.account, output: name, done: true, trust: "untrusted" },
         changes: [
-          `Create a list named ${name}${typeof channel === "string" ? ` in the channel ${channel}` : ""}, as the account's own Slack user.`,
+          cut2(`Create a list named ${name}, as the account's own Slack user.`, MAX_CHANGE),
           "Everyone who can read the place it is created in can read the list."
         ],
         cost: "Creating a list is free; Slack's own rate limits apply.",
         trust: "untrusted",
         name,
-        description,
-        ...typeof channel === "string" ? { channel_id: channel } : {}
+        ...description === void 0 ? {} : { description },
+        ...columns === void 0 ? {} : { columns }
       };
     }
   };
@@ -26770,8 +26788,11 @@ function listCreateHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "list_create", call.account);
-      const channel = plan["channel_id"];
-      const vendorInput = { name: planValue(plan, "name", "list_create"), description: planValue(plan, "description", "list_create"), ...typeof channel === "string" ? { channel_id: channel } : {} };
+      const name = planValue(plan, "name", "list_create");
+      const description = planOptional(plan, "description", "list_create");
+      const columns = plan["columns"];
+      if (columns !== void 0 && (!Array.isArray(columns) || columns.length === 0)) throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_list_create answered: the columns are empty", "Plan the change again, then commit the new planId.");
+      const vendorInput = { name, ...description === void 0 ? {} : { description }, ...columns === void 0 ? {} : { columns } };
       return commitTool(context, call, "list_create", "slack_create_list", vendorInput);
     }
   };
@@ -26792,7 +26813,7 @@ function planListUpdateHandler(_context) {
     input: LIST_UPDATE_INPUT,
     output: planAnswer2("list_update"),
     async run(input, call) {
-      const list2 = lineOf(input, "list_id");
+      const list2 = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.");
       const name = input["name"];
       const description = input["description"];
       if (name === void 0 && description === void 0) throw failure3("INPUT_INVALID", "the update names no change", "Pass a new name, a new description, or both.");
@@ -26803,7 +26824,7 @@ function planListUpdateHandler(_context) {
         output: { account: call.account, output: list2, done: true, trust: "untrusted" },
         changes: [
           `Update the list ${list2}, as the account's own Slack user.`,
-          ...typeof name === "string" ? [`Rename it to ${name.trim()}.`] : [],
+          ...typeof name === "string" ? [cut2(`Rename it to ${name.trim()}.`, MAX_CHANGE)] : [],
           ...typeof description === "string" ? ["Replace its description with the new Markdown."] : []
         ],
         cost: "Updating a list is free; Slack's own rate limits apply.",
@@ -26822,9 +26843,11 @@ function listUpdateHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "list_update", call.account);
-      const name = plan["name"];
-      const description = plan["description"];
-      const vendorInput = { list_id: planValue(plan, "list_id", "list_update"), ...typeof name === "string" ? { name } : {}, ...typeof description === "string" ? { description } : {} };
+      const list2 = planIdent(plan, "list_id", "list_update", DOCUMENT_ID, "a list id");
+      const name = planOptional(plan, "name", "list_update");
+      const description = planOptional(plan, "description", "list_update");
+      if (name === void 0 && description === void 0) throw failure3("PLAN_INVALID", "the stored plan is not the preview plan_list_update answered: it names no change", "Plan the change again, then commit the new planId.");
+      const vendorInput = { list_id: list2, ...name === void 0 ? {} : { name }, ...description === void 0 ? {} : { description } };
       return commitTool(context, call, "list_update", "slack_update_list", vendorInput);
     }
   };
@@ -26844,13 +26867,13 @@ function planListRecordAddHandler(_context) {
     input: LIST_RECORD_ADD_INPUT,
     output: planAnswer2("list_record_add"),
     async run(input, call) {
-      const list2 = lineOf(input, "list_id");
+      const list2 = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.");
       const fields = input["fields"];
       if (!isRecord8(fields) || Object.keys(fields).length === 0) throw failure3("INPUT_INVALID", "the record names no fields", "Pass at least one field, by column name.");
       return {
         method: "list_record_add",
         output: { account: call.account, output: list2, done: true, trust: "untrusted" },
-        changes: [`Add one record to the list ${list2}, with the fields ${Object.keys(fields).join(", ")}, as the account's own Slack user.`, "Everyone who can read the list sees the new record."],
+        changes: [cut2(`Add one record to the list ${list2}, with the fields ${Object.keys(fields).join(", ")}, as the account's own Slack user.`, MAX_CHANGE), "Everyone who can read the list sees the new record."],
         cost: "Adding a record is free; Slack's own rate limits apply.",
         trust: "untrusted",
         list_id: list2,
@@ -26866,7 +26889,8 @@ function listRecordAddHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "list_record_add", call.account);
-      return commitTool(context, call, "list_record_add", "slack_add_list_record", { list_id: planValue(plan, "list_id", "list_record_add"), fields: planRecord(plan, "fields", "list_record_add") });
+      const vendorInput = { list_id: planIdent(plan, "list_id", "list_record_add", DOCUMENT_ID, "a list id"), columns: planRecord(plan, "fields", "list_record_add") };
+      return commitTool(context, call, "list_record_add", "slack_add_list_record", vendorInput);
     }
   };
 }
@@ -26886,14 +26910,14 @@ function planListRecordUpdateHandler(_context) {
     input: LIST_RECORD_UPDATE_INPUT,
     output: planAnswer2("list_record_update"),
     async run(input, call) {
-      const list2 = lineOf(input, "list_id");
-      const record6 = lineOf(input, "record_id");
+      const list2 = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.");
+      const record6 = idOf(input, "record_id", DOCUMENT_ID, "a record id", "Pass a record id such as Rec0123ABCD4, from a list read.");
       const fields = input["fields"];
       if (!isRecord8(fields) || Object.keys(fields).length === 0) throw failure3("INPUT_INVALID", "the update names no fields", "Pass at least one field, by column name.");
       return {
         method: "list_record_update",
         output: { account: call.account, output: record6, done: true, trust: "untrusted" },
-        changes: [`Update the record ${record6} in the list ${list2}, with the fields ${Object.keys(fields).join(", ")}, as the account's own Slack user.`, "Everyone who can read the list sees the new values."],
+        changes: [cut2(`Update the record ${record6} in the list ${list2}, with the fields ${Object.keys(fields).join(", ")}, as the account's own Slack user.`, MAX_CHANGE), "Everyone who can read the list sees the new values."],
         cost: "Updating a record is free; Slack's own rate limits apply.",
         trust: "untrusted",
         list_id: list2,
@@ -26910,7 +26934,11 @@ function listRecordUpdateHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "list_record_update", call.account);
-      const vendorInput = { list_id: planValue(plan, "list_id", "list_record_update"), record_id: planValue(plan, "record_id", "list_record_update"), fields: planRecord(plan, "fields", "list_record_update") };
+      const vendorInput = {
+        list_id: planIdent(plan, "list_id", "list_record_update", DOCUMENT_ID, "a list id"),
+        record_id: planIdent(plan, "record_id", "list_record_update", DOCUMENT_ID, "a record id"),
+        updated_columns: planRecord(plan, "fields", "list_record_update")
+      };
       return commitTool(context, call, "list_record_update", "slack_update_list_record", vendorInput);
     }
   };
@@ -26936,7 +26964,7 @@ function planFileUploadUrlHandler(_context) {
       return {
         method: "file_upload_url",
         output: { account: call.account, output: filename, done: true, trust: "untrusted" },
-        changes: [`Request an upload address for ${filename} (${length} bytes) from Slack, as the account's own user.`, "Nothing is uploaded or shared: the address is what a later upload uses."],
+        changes: [cut2(`Request an upload address for ${filename} (${length} bytes) from Slack, as the account's own user.`, MAX_CHANGE), "Nothing is uploaded or shared: the address is what a later upload uses."],
         cost: "Requesting an upload address is free; Slack's own rate limits apply.",
         trust: "untrusted",
         filename,
@@ -26952,7 +26980,8 @@ function fileUploadUrlHandler(context) {
     output: TOOL_ANSWER,
     async run(_input, call) {
       const plan = planned9(call.plan, "file_upload_url", call.account);
-      return commitTool(context, call, "file_upload_url", "slack_get_file_upload_url", { filename: planValue(plan, "filename", "file_upload_url"), length: plan["length"] });
+      const vendorInput = { filename: planValue(plan, "filename", "file_upload_url"), content_length: planLength(plan, "file_upload_url") };
+      return commitTool(context, call, "file_upload_url", "slack_get_file_upload_url", vendorInput);
     }
   };
 }
@@ -26989,8 +27018,6 @@ function createHandlers(context) {
     edit: editHandler(context),
     plan_schedule: planScheduleHandler(context),
     schedule: scheduleHandler(context),
-    plan_draft: planDraftHandler(context),
-    draft: draftHandler(context),
     plan_channel_create: planChannelCreateHandler(context),
     channel_create: channelCreateHandler(context),
     plan_canvas_create: planCanvasCreateHandler(context),
@@ -27511,14 +27538,26 @@ function createSlackProvider(ctx, policyFor, broker) {
       const seen = /* @__PURE__ */ new Map();
       const used = /* @__PURE__ */ new Set();
       let cursor;
-      for (let page = 0; page < LIST_PAGES && seen.size < MAX_OPTIONS; page++) {
+      let truncated = false;
+      for (let page = 0; page < LIST_PAGES; page++) {
         const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...cursor === void 0 ? {} : { cursor } }, call));
-        for (const option of listed.options) if (!seen.has(option.id) && seen.size < MAX_OPTIONS) seen.set(option.id, option);
-        if (listed.next === void 0 || used.has(listed.next)) break;
+        for (const option of listed.options) {
+          if (seen.has(option.id)) continue;
+          if (seen.size >= MAX_OPTIONS) {
+            truncated = true;
+            break;
+          }
+          seen.set(option.id, option);
+        }
+        if (truncated || listed.next === void 0) break;
+        if (used.has(listed.next) || page === LIST_PAGES - 1) {
+          truncated = true;
+          break;
+        }
         cursor = listed.next;
         used.add(cursor);
       }
-      return [...seen.values()];
+      return { options: [...seen.values()], truncated };
     },
     async search(alias, input, signal, sessionID) {
       const { body } = await web(alias, "assistant.search.context", input, signal, void 0, sessionID);

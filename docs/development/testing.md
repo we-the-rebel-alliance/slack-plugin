@@ -58,14 +58,14 @@ coverage, fragment links, reproducibility, audience separation and release archi
 | `test/unit/direct-list.test.ts` | the `slack.direct` source: direct and group messages, mentions and own replies, the 45-second lookback cursor and `self: true` |
 | `test/unit/dist.test.ts` | the committed bundle is the server entry, and a fresh bundle leaves it unchanged |
 | `test/unit/doc-drift.test.ts` | no page names another OpenCode release or plugin version, every install tag matches `package.json`, the tested release sits inside the host range, the testing page lists every test file, and the changelog holds one section per version |
-| `test/unit/extra-actions.test.ts` | every remaining write action: its declaration, its preview's confirm fields, its one write, an account mismatch refused, the act door, the register's replay and the read-only denial |
+| `test/unit/extra-actions.test.ts` | every remaining write action: its declaration, its preview's confirm fields (with `reaches` cut to 20 for a channel creation of up to 100 people), its one write with Slack's own parameter names, an account mismatch refused, the act door, the register's replay, the `channels_snapshot` rows, kinds, invalid ids and truncation, and the read-only denial |
 | `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
 | `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices and a scope the app does not offer |
 | `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
 | `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, `SLACK_OAUTH_*` environment pair, loopback default), the URL and port refusals, the `callback_port` forwarding and the discovery preservation when no redirect is set |
 | `test/unit/presentation.test.ts` | the provider, artwork, administrator setup, scope descriptions, narrowed sign-in and broker behaviour |
-| `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals and the per-alias credential |
+| `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`, the alias's own tool through `invoke`, and the per-alias credential |
 | `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
 | `test/unit/release.test.ts` | the release calls the org's reusable plugin release, pinned to a full commit, on the public runner |
 | `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all and keeps the act door's checks, and the commit's one post |

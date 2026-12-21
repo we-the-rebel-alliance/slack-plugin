@@ -1367,7 +1367,7 @@
             "account": "work",
             "channel_id": "C0AAWORK01",
             "ts": "1794996900.000100",
-            "name": "<redacted:personal>",
+            "emoji": "thumbsup",
             "reacted": true,
             "trust": "untrusted"
           },
@@ -1383,7 +1383,7 @@
           "account": "work",
           "channel_id": "C0AAWORK01",
           "ts": "1794996900.000100",
-          "name": "<redacted:personal>",
+          "emoji": "thumbsup",
           "reacted": true,
           "trust": "untrusted"
         }
@@ -1397,7 +1397,7 @@
             "account": "work",
             "channel_id": "C0AAWORK01",
             "ts": "1794996900.000100",
-            "name": "<redacted:personal>",
+            "emoji": "thumbsup",
             "reacted": false,
             "trust": "untrusted"
           },
@@ -1413,7 +1413,7 @@
           "account": "work",
           "channel_id": "C0AAWORK01",
           "ts": "1794996900.000100",
-          "name": "<redacted:personal>",
+          "emoji": "thumbsup",
           "reacted": false,
           "trust": "untrusted"
         }
@@ -1499,33 +1499,6 @@
       }
     },
     {
-      "id": "slack.draft",
-      "preview": {
-        "answer": {
-          "output": {
-            "account": "work",
-            "output": "Wednesday standup notes are ready.",
-            "done": true,
-            "trust": "untrusted"
-          },
-          "changes": [
-            "Save a draft in the conversation C0AAWORK01, as the account's own Slack user.",
-            "A draft is not sent: nobody is notified, and Slack saves it for the account to send later."
-          ],
-          "cost": "Saving a draft is free; Slack's own rate limits apply.",
-          "trust": "untrusted"
-        }
-      },
-      "commit": {
-        "answer": {
-          "account": "work",
-          "output": "slack_send_message_draft answered for work",
-          "done": true,
-          "trust": "untrusted"
-        }
-      }
-    },
-    {
       "id": "slack.channel-create",
       "preview": {
         "answer": {
@@ -1569,7 +1542,7 @@
             "trust": "untrusted"
           },
           "changes": [
-            "Create a canvas titled Migration notes in the channel C0AAWORK01, as the account's own Slack user.",
+            "Create a canvas titled Migration notes, as the account's own Slack user.",
             "Everyone who can read the place it is created in can read the canvas."
           ],
           "cost": "Creating a canvas is free; Slack's own rate limits apply.",
@@ -1623,7 +1596,7 @@
             "trust": "untrusted"
           },
           "changes": [
-            "Create a list named Rollout tasks in the channel C0AAWORK01, as the account's own Slack user.",
+            "Create a list named Rollout tasks, as the account's own Slack user.",
             "Everyone who can read the place it is created in can read the list."
           ],
           "cost": "Creating a list is free; Slack's own rate limits apply.",
@@ -1775,12 +1748,12 @@
       "plan_react": {
         "channel_id": "C0AAWORK01",
         "ts": "1794996900.000100",
-        "name": "<redacted:personal>"
+        "emoji": "thumbsup"
       },
       "plan_unreact": {
         "channel_id": "C0AAWORK01",
         "ts": "1794996900.000100",
-        "name": "<redacted:personal>"
+        "emoji": "thumbsup"
       },
       "plan_edit": {
         "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100",
@@ -1791,10 +1764,6 @@
         "text": "The queue switch is complete.",
         "post_at": 1795525200
       },
-      "plan_draft": {
-        "channel_id": "C0AAWORK01",
-        "text": "Wednesday standup notes are ready."
-      },
       "plan_channel_create": {
         "name": "<redacted:personal>",
         "is_private": false,
@@ -1804,17 +1773,16 @@
       },
       "plan_canvas_create": {
         "title": "Migration notes",
-        "content": "# Migration\n\nThe queue migration is on for Thursday.",
-        "channel_id": "C0AAWORK01"
+        "content": "# Migration\n\nThe queue migration is on for Thursday."
       },
       "plan_canvas_update": {
         "canvas_id": "F0AACANVAS1",
+        "action": "append",
         "content": "## Rehearsal\n\nThe rehearsal passed."
       },
       "plan_list_create": {
         "name": "<redacted:personal>",
-        "description": "Tasks for the queue migration.",
-        "channel_id": "C0AAWORK01"
+        "description": "Tasks for the queue migration."
       },
       "plan_list_update": {
         "list_id": "F0AALIST001",

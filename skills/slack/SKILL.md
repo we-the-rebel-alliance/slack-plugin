@@ -32,13 +32,13 @@ refusal: say what was refused and why.
 ## What it can do
 
 The plugin's own methods: `status`, `accounts_list`, `probe`, `events_list`, `thread_read`, `channels_list`,
-`mentions_list`, `direct_list`, `direct_thread_read`, and nineteen actions, each a preview and a commit: `slack.send`
+`mentions_list`, `direct_list`, `direct_thread_read`, and eighteen actions, each a preview and a commit: `slack.send`
 (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`), `slack.delete` (`plan_delete`, `delete`),
 `slack.mark-read` (`plan_mark_read`, `mark_read`) and `slack.channel-invite` (`plan_channel_invite`, `channel_invite`).
-The reaction, edit, schedule, draft, channel-create, canvas, list and upload actions follow the same pattern: `slack.react`
+The reaction, edit, schedule, channel-create, canvas, list and upload actions follow the same pattern: `slack.react`
 (`plan_react`, `react`), `slack.unreact` (`plan_unreact`, `unreact`), `slack.edit` (`plan_edit`, `edit`), `slack.schedule`
-(`plan_schedule`, `schedule`), `slack.draft` (`plan_draft`, `draft`), `slack.channel-create` (`plan_channel_create`,
-`channel_create`), `slack.canvas-create` (`plan_canvas_create`, `canvas_create`), `slack.canvas-update`
+(`plan_schedule`, `schedule`), `slack.channel-create` (`plan_channel_create`, `channel_create`),
+`slack.canvas-create` (`plan_canvas_create`, `canvas_create`), `slack.canvas-update`
 (`plan_canvas_update`, `canvas_update`), `slack.list-create` (`plan_list_create`, `list_create`), `slack.list-update`
 (`plan_list_update`, `list_update`), `slack.list-record-add` (`plan_list_record_add`, `list_record_add`),
 `slack.list-record-update` (`plan_list_record_update`, `list_record_update`) and `slack.file-upload-url`
@@ -131,7 +131,7 @@ sign in again with Read and write; a `provider_admin` one is a scope the Slack a
 ## React, edit and schedule
 
 - `slack.react` and `slack.unreact`: preview with `tools.slack.plan_react` or `tools.slack.plan_unreact`, passing the
-  `channel_id`, the message `ts` and the emoji `name` without colons, then commit with `tools.slack.react` or
+  `channel_id`, the message `ts` and `emoji`, the emoji's Slack name without colons, then commit with `tools.slack.react` or
   `tools.slack.unreact` and the plan's `planId`. They touch only the account's own reaction, need `reactions:write`, and
   treat an already-given or already-absent reaction as done.
 - `slack.edit`: preview with `tools.slack.plan_edit`, passing the message's `permalink` and the new `text`, then commit
@@ -143,9 +143,12 @@ sign in again with Read and write; a `provider_admin` one is a scope the Slack a
 
 Canvases and lists: `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`,
 `slack.list-record-add` and `slack.list-record-update` each preview with their `plan_*` method and commit with the same
-name without the prefix, running Slack's own tool. An upload address is `slack.file-upload-url`: preview with
-`tools.slack.plan_file_upload_url` and the file's `filename` and `length`, then commit with
-`tools.slack.file_upload_url`; nothing is uploaded until the file's bytes go to the address it answers.
+name without the prefix, running Slack's own tool. A canvas update takes `canvas_id`, `content` and optionally `action`
+(`append`, the default, `prepend` or `replace`); a list create takes `name`, optionally `description` and `columns`; a
+list record's cells are `fields`, which the commit passes to Slack as `columns` or `updated_columns`.
+An upload address is `slack.file-upload-url`: preview with `tools.slack.plan_file_upload_url` and the file's `filename`
+and `length`, then commit with `tools.slack.file_upload_url`; nothing is uploaded until the file's bytes go to the
+address it answers.
 
 ## Refusals are reported, never worked around
 

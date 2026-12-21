@@ -50,7 +50,7 @@
       "name": "Prepare a message or reply",
       "area": "Messages",
       "status": "Conditional",
-      "benefit": "Review the destination, text and time before sending, editing, scheduling or drafting a message or a reply.",
+      "benefit": "Review the destination, text and time before sending, editing or scheduling a message or a reply.",
       "setup": "Use a writable alias with the required Slack scopes. A commit needs confirmation or a matching host grant.",
       "operations": [
         "plan_reply",
@@ -60,9 +60,7 @@
         "plan_edit",
         "edit",
         "plan_schedule",
-        "schedule",
-        "plan_draft",
-        "draft"
+        "schedule"
       ]
     },
     {

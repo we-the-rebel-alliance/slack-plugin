@@ -63,8 +63,6 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `edit` | send | optional | `auth.test`, `conversations.replies`, `chat.update` |
 | `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
 | `schedule` | send | optional | `auth.test`, `chat.scheduleMessage` |
-| `plan_draft` | read | optional | none |
-| `draft` | send | optional | `slack_send_message_draft` |
 | `plan_channel_create` | read | optional | none |
 | `channel_create` | share | optional | `slack_create_conversation` |
 | `plan_canvas_create` | read | optional | none |
@@ -106,7 +104,6 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `slack.unreact` | local | `plan_unreact` | `unreact` |
 | `slack.edit` | notify | `plan_edit` | `edit` |
 | `slack.schedule` | notify | `plan_schedule` | `schedule` |
-| `slack.draft` | local | `plan_draft` | `draft` |
 | `slack.channel-create` | notify | `plan_channel_create` | `channel_create` |
 | `slack.canvas-create` | local | `plan_canvas_create` | `canvas_create` |
 | `slack.canvas-update` | local | `plan_canvas_update` | `canvas_update` |
@@ -146,8 +143,10 @@ and marks the signed-in user's own replies with `actors[].self: true`.
 
 `slack.channels` is the conversations the signed-in user can see, read with the account's own `slack_list_user_channels`
 tool and answered as the contract's `table` output: one row per conversation with its id, its kind (channel, private
-channel or direct message) and its label. It reads no message, so it is the snapshot a dashboard binds to when it needs
-the list of conversations rather than their content.
+channel or direct message) and its label (the name Slack gave it, or the id when it gave none). It reads no message, so
+it is the snapshot a dashboard binds to when it needs the list of conversations rather than their content. The read
+follows at most five pages and keeps at most 64 conversations, the most a scope confirm screen takes; when Slack still
+had more, the table's `truncated` is true, and it is never a guess at how many rows were left unread.
 
 All four sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor
 moves past it.
@@ -176,13 +175,12 @@ moves past it.
 | `plan_channel_invite` | nothing | The preview of the `slack.channel-invite` action: the channel and the people it will invite. It invites nobody and calls Slack not at all. |
 | `channel_invite` | nothing; writes | `conversations.invite` for the planned one to 100 people in an existing public or private channel. Emits `changed` for `slack.workspace` after the write. |
 | `channels_snapshot` | the account's conversations | The `slack.channels` snapshot: one table row per conversation, with no message read. |
-| `plan_react` and `unreact` | nothing | The preview and commit of the `slack.react` action: one emoji on one message, added with `reactions.add`. An already-given reaction is not an error. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_react` and `react` | nothing | The preview and commit of the `slack.react` action: one emoji on one message, added with `reactions.add`. An already-given reaction is not an error. Emits `changed` for `slack.workspace` and `slack.direct`. |
 | `plan_unreact` and `unreact` | nothing | The preview and commit of the `slack.unreact` action: the account's own reaction taken off with `reactions.remove`. An absent reaction is not an error. Emits `changed` for `slack.workspace` and `slack.direct`. |
 | `plan_edit` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.edit` action: the account's own message, its current and new text, and who can read it. It changes nothing. |
 | `edit` | `conversations.replies`; writes | `chat.update` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` and `slack.direct`. |
 | `plan_schedule` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.schedule` action: it resolves the conversation, names who it reaches, and shows the text and the time. It schedules nothing. |
 | `schedule` | nothing; writes | `chat.scheduleMessage` for the planned text at the planned time, in the planned conversation only. Emits `changed` for `slack.workspace` and `slack.direct`. |
-| `plan_draft` and `draft` | nothing | The preview and commit of the `slack.draft` action: a message Slack saves as a draft with its own send-message-draft tool. Emits `changed` for `slack.workspace`. |
 | `plan_channel_create` and `channel_create` | nothing | The preview and commit of the `slack.channel-create` action: a channel and the people invited to it, created with Slack's create-conversation tool. Emits `changed` for `slack.workspace`. |
 | `plan_canvas_create`, `canvas_create`, `plan_canvas_update`, `canvas_update` | nothing | The previews and commits of the `slack.canvas-create` and `slack.canvas-update` actions, with Slack's create-canvas and update-canvas tools. Each emits `changed` for `slack.workspace`. |
 | `plan_list_create`, `list_create`, `plan_list_update`, `list_update`, `plan_list_record_add`, `list_record_add`, `plan_list_record_update`, `list_record_update` | nothing | The previews and commits of the four `slack.list-*` actions, with Slack's create-list, update-list, add-list-record and update-list-record tools. Each emits `changed` for `slack.workspace`. |
@@ -190,7 +188,7 @@ moves past it.
 
 ## The actions
 
-The plugin declares nineteen actions. Each is previewed by a read that writes nothing and answers a `planId`, then
+The plugin declares eighteen actions. Each is previewed by a read that writes nothing and answers a `planId`, then
 committed by a method that takes only that `planId` after the person confirms. The conversation, the words, the files
 and the people a person confirms are the ones the commit uses: nothing an agent passes later can change them. A plan
 belongs to the method that made it and to the account that confirmed it, so a commit never runs one account's change
@@ -271,7 +269,8 @@ write sign-in.
 ### React and unreact
 
 `slack.react` adds the account's own reaction to one message, and `slack.unreact` takes it off. Their input is the
-conversation id (`C…`, `G…` or `D…`), the message ts and the emoji's Slack name, without colons. The previews write
+conversation id (`C…`, `G…` or `D…`), the message ts and `emoji`, the emoji's Slack name without colons (`name` is not
+the field, so a recorded fixture keeps the emoji rather than redacting it as a person's name). The previews write
 nothing; the commits add the reaction with `reactions.add` or remove it with `reactions.remove`, as the signed-in user.
 Slack's `already_reacted` and `no_reaction` answers meet the intent, so a reaction the account already gave, or one it
 never gave, is not an error. Both are `local` and reversible, and touch only the account's own reaction; they need
@@ -295,13 +294,6 @@ sent it, which an alias turns off for itself alone. The commit, `schedule`, take
 planned text with `chat.scheduleMessage`. A direct message's `D…` id is refused, as for a send. The action is `notify`,
 and it needs `chat:write`.
 
-### Draft
-
-`slack.draft` saves a message as a draft with Slack's send-message-draft tool. Its input is the conversation id and the
-text. The preview shows the conversation and the text, and nothing is sent or saved; the commit runs the alias's own
-`slack_send_message_draft`, so a draft sits in Slack for the person to send later. It is `local`, because a draft notifies
-nobody.
-
 ### Channel, canvas and list changes
 
 `slack.channel-create` creates a channel and invites named people to it with Slack's create-conversation tool. Its input
@@ -311,8 +303,12 @@ gains access and is notified.
 `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add` and
 `slack.list-record-update` change a canvas or a list through Slack's own tools. Each previews with a read that writes
 nothing and shows what changes; each commit runs the alias's tool, so Slack keeps the behaviour of writing the document.
-They are `local`, because a canvas or a list is not a message: a client that shows the workspace re-reads it, and Slack's
-own notifications apply.
+The commit carries exactly the parameter names the tool declares, and a plugin-side name maps to it once:
+`slack_create_canvas` takes `{ title, content }`, `slack_update_canvas` takes `canvas_id` with `action` (`append`,
+`prepend` or `replace`) and `content`, `slack_create_list` takes `name` with optional `description` and `columns`,
+`slack_update_list` takes `list_id` with optional `name` and `description`, `slack_add_list_record` takes `columns`,
+and `slack_update_list_record` takes `updated_columns`. They are `local`, because a canvas or a list is not a message: a
+client that shows the workspace re-reads it, and Slack's own notifications apply.
 
 ### Upload address
 
@@ -339,7 +335,7 @@ has a plugin action is reached through that action: the commit runs the alias's 
 Slack's and the confirmation is the plugin's.
 
 The plugin's own `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`,
-`slack.list-update`, `slack.list-record-add`, `slack.list-record-update`, `slack.draft` and `slack.file-upload-url`
+`slack.list-update`, `slack.list-record-add`, `slack.list-record-update` and `slack.file-upload-url`
 actions are the confirmation in front of the tools those same entries declare. Each previews with a read that writes
 nothing, and a commit runs the alias's own tool through the provider. Slack's raw `slack_send_message`,
 `slack_send_message_draft`, `slack_schedule_message` and `slack_complete_file_upload` stay `effect: deny`: a raw tool has
@@ -379,6 +375,6 @@ to. That is narrower than asking at `ask-changes`, and it is the choice the plug
 
 The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` for both `slack.workspace` and `slack.direct`
 after `mark_read`, `reply`, `send`, `delete`, `react`, `unreact`, `edit` or `schedule` writes, and for `slack.workspace`
-after `channel_invite`, `draft`, `channel_create`, `canvas_create`, `canvas_update`, `list_create`, `list_update`,
+after `channel_invite`, `channel_create`, `canvas_create`, `canvas_update`, `list_create`, `list_update`,
 `list_record_add`, `list_record_update` or `file_upload_url` writes. It
 carries no content: an app re-reads the changed source for that account.

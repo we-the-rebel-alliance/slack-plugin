@@ -55,6 +55,16 @@ export interface ChannelOption {
   readonly label?: string
 }
 
+/**
+ * One account's conversations as one read answers them: the options, and whether Slack had more than the read took.
+ * The read follows a bounded number of pages and keeps at most 64 options, so `truncated` is true when it stopped with
+ * a page still unread, never a guess about how many more there are.
+ */
+export interface ChannelListing {
+  readonly options: readonly ChannelOption[]
+  readonly truncated: boolean
+}
+
 /** One page of `assistant.search.context`: Slack's own result items, the next page's cursor, and whether Slack stopped paging early. */
 export interface SearchPage {
   readonly messages: readonly unknown[]
@@ -143,8 +153,8 @@ export interface SlackProvider {
   readChannel(alias: string, input: ChannelRead, call: ToolCall): Promise<ChannelPage>
   /** `slack_read_thread`, through the alias's own MCP server. */
   readThread(alias: string, input: ThreadRead, call: ToolCall): Promise<ChannelPage>
-  /** `slack_list_user_channels`, through the alias's own MCP server. */
-  listChannels(alias: string, call: ToolCall): Promise<readonly ChannelOption[]>
+  /** `slack_list_user_channels`, through the alias's own MCP server: the options, and whether a page was left unread. */
+  listChannels(alias: string, call: ToolCall): Promise<ChannelListing>
   /** `assistant.search.context`, as the alias's own sign-in. */
   search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage>
   /** `conversations.mark`, as the alias's own sign-in. */

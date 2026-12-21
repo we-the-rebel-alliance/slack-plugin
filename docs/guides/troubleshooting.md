@@ -28,7 +28,7 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 | Code | Next step |
 |---|---|
-| `SCOPE_MISSING` | Slack named a scope the sign-in lacks, and the refusal carries the account and a shortfall. Follow the shortfall's `fix`: sign in again with Read and write for `sign_in`; add the scope to `oauth.scopes` and the alias's `scopes` for `settings`; ask the Slack app's administrator for `provider_admin`; for `none`, nothing allows it. A private channel's history needs `groups:history`; a group message marked read needs `mpim:write`; a send or a reply needs `chat:write`, a send to a person `im:write` and a send with files `files:write`, which are defaults; deleting a message in a private channel needs `groups:history`. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
+| `SCOPE_MISSING` | Slack named a scope the sign-in lacks, and the refusal carries the account and a shortfall. Follow the shortfall's `fix`: sign in again with Read and write for `sign_in`; add the scope to `oauth.scopes` and the alias's `scopes` for `settings`; ask the Slack app's administrator for `provider_admin`; for `none`, nothing allows it. A private channel's history needs `groups:history`; a group message marked read needs `mpim:write`; a send or a reply needs `chat:write`, a send to a person `im:write` and a send with files `files:write`, which are defaults; deleting a message in a private channel needs `groups:history`. Editing a message (`chat.update`) and scheduling one (`chat.scheduleMessage`) need `chat:write`; reacting or taking a reaction off (`reactions.add`, `reactions.remove`) needs `reactions:write`; both are defaults. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Pass one of the aliases the failure lists. [Several workspaces](several-workspaces.md) has the steps. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope. Read again without it. |
 | `CURSOR_EXPIRED` | Slack no longer keeps that history. Read again without the cursor. |
@@ -53,10 +53,15 @@ instead: `plan_send` with the person's user id, found with a user lookup now, or
 ## A write does not run
 
 Every write needs a confirmation: an OpenCode ask, or a host-signed action grant over RPC. An allow rule alone is not a
-confirmation. `read-only` turns every write off; `ask-changes` asks first. The actions are the same: a preview
-(`plan_reply`, `plan_send`, `plan_delete`, `plan_mark_read`, `plan_channel_invite`) writes nothing, and its commit
-(`reply`, `send`, `delete`, `mark_read`, `channel_invite`) runs only with the person's confirmation, at every access
-level but `read-only`.
+confirmation. `read-only` turns every write off; `ask-changes` asks first. The actions are the same: a preview writes
+nothing, and its commit runs only with the person's confirmation, at every access level but `read-only`.
+
+The Web API commits are `reply`, `send`, `delete`, `mark_read`, `channel_invite`, `revoke`, `react` and `unreact`
+(`reactions.add` and `reactions.remove`), `edit` (`chat.update`) and `schedule` (`chat.scheduleMessage`), each with its
+`plan_*` preview. The commits whose write is one of Slack's own tools are `channel_create`, `canvas_create`,
+`canvas_update`, `list_create`, `list_update`, `list_record_add`, `list_record_update` and `file_upload_url`, each with
+its `plan_*` preview: they run the alias's own tool, so the tool's own behaviour and rate limits apply. A tool missing
+from the account's server is a `NEEDS_SIGN_IN` refusal from that commit; `status` names the next step.
 
 ## Next
 

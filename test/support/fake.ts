@@ -10,6 +10,7 @@ import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { failure, needsSignIn } from "../../src/errors.ts"
 import { serverName } from "../../src/accounts.ts"
 import type {
+  ChannelListing,
   ChannelOption,
   ChannelPage,
   ChannelRead,
@@ -356,8 +357,8 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
       return { messages: result.items, ...(result.next === undefined ? {} : { next: result.next }) }
     },
 
-    async listChannels(alias): Promise<readonly ChannelOption[]> {
-      return workspace(alias).channels
+    async listChannels(alias): Promise<ChannelListing> {
+      return { options: workspace(alias).channels, truncated: false }
     },
 
     async search(alias, input: Readonly<Record<string, string>>): Promise<SearchPage> {

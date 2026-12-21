@@ -53,7 +53,7 @@ for the teams whose agents read and change their Slack content.
 - Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
   and the exact text, and posts them only after the person confirms. It carries the same line saying an agent sent it.
 - Deletes a message the account itself posted, behind one confirmation.
-- Edits the account's own message, schedules a message for a later time, and saves a draft.
+- Edits the account's own message and schedules a message for a later time.
 - Reacts to a message, takes its own reaction off, and requests an upload address.
 - Creates a channel and invites named people to it, invites people to a channel that already exists, and creates and
   updates canvases and lists and their records.
@@ -86,9 +86,9 @@ for the teams whose agents read and change their Slack content.
   sign-in, cursors and tool rules.
 - **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`,
   `direct_list`, `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
-- **Nineteen declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
+- **Eighteen declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
   who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.edit` replaces the
-  account's own text; `slack.schedule` posts a message later; `slack.draft` saves a draft; `slack.react` and
+  account's own text; `slack.schedule` posts a message later; `slack.react` and
   `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own message; `slack.mark-read`
   marks a conversation read; `slack.channel-invite` adds people to an existing channel; `slack.channel-create` creates
   one with named people; the canvas, list and upload actions change canvases and lists and request an upload address; and
@@ -234,8 +234,6 @@ MIT. See [LICENSE](LICENSE).
 | `edit` | send | optional | `auth.test`, `conversations.replies`, `chat.update` |
 | `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
 | `schedule` | send | optional | `auth.test`, `chat.scheduleMessage` |
-| `plan_draft` | read | optional | none |
-| `draft` | send | optional | `slack_send_message_draft` |
 | `plan_channel_create` | read | optional | none |
 | `channel_create` | share | optional | `slack_create_conversation` |
 | `plan_canvas_create` | read | optional | none |
@@ -277,7 +275,6 @@ MIT. See [LICENSE](LICENSE).
 | `slack.unreact` | local | `plan_unreact` | `unreact` |
 | `slack.edit` | notify | `plan_edit` | `edit` |
 | `slack.schedule` | notify | `plan_schedule` | `schedule` |
-| `slack.draft` | local | `plan_draft` | `draft` |
 | `slack.channel-create` | notify | `plan_channel_create` | `channel_create` |
 | `slack.canvas-create` | local | `plan_canvas_create` | `canvas_create` |
 | `slack.canvas-update` | local | `plan_canvas_update` | `canvas_update` |

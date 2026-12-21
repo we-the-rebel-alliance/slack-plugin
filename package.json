@@ -614,20 +614,6 @@
         "commits": "plan_schedule",
         "effect": "ask"
       },
-      "plan_draft": {
-        "class": "read",
-        "accounts": "optional",
-        "plans": true
-      },
-      "draft": {
-        "class": "send",
-        "accounts": "optional",
-        "operations": [
-          "slack_send_message_draft"
-        ],
-        "commits": "plan_draft",
-        "effect": "ask"
-      },
       "plan_channel_create": {
         "class": "read",
         "accounts": "optional",
@@ -1353,7 +1339,7 @@
               "pattern": "^\\d{9,11}\\.\\d{6}$",
               "description": "The ts of the message to react to"
             },
-            "name": {
+            "emoji": {
               "type": "string",
               "title": "Emoji",
               "pattern": "^[a-z0-9_+-]{1,100}$",
@@ -1363,7 +1349,7 @@
           "required": [
             "channel_id",
             "ts",
-            "name"
+            "emoji"
           ],
           "additionalProperties": false
         },
@@ -1379,7 +1365,7 @@
             "ts": {
               "type": "string"
             },
-            "name": {
+            "emoji": {
               "type": "string"
             },
             "reacted": {
@@ -1396,7 +1382,7 @@
             "account",
             "channel_id",
             "ts",
-            "name",
+            "emoji",
             "reacted",
             "trust"
           ],
@@ -1436,7 +1422,7 @@
               "pattern": "^\\d{9,11}\\.\\d{6}$",
               "description": "The ts of the message to take the reaction off"
             },
-            "name": {
+            "emoji": {
               "type": "string",
               "title": "Emoji",
               "pattern": "^[a-z0-9_+-]{1,100}$",
@@ -1446,7 +1432,7 @@
           "required": [
             "channel_id",
             "ts",
-            "name"
+            "emoji"
           ],
           "additionalProperties": false
         },
@@ -1462,7 +1448,7 @@
             "ts": {
               "type": "string"
             },
-            "name": {
+            "emoji": {
               "type": "string"
             },
             "reacted": {
@@ -1479,7 +1465,7 @@
             "account",
             "channel_id",
             "ts",
-            "name",
+            "emoji",
             "reacted",
             "trust"
           ],
@@ -1655,74 +1641,6 @@
         }
       },
       {
-        "id": "slack.draft",
-        "effect": "local",
-        "appliesTo": {
-          "sources": [
-            "slack.workspace",
-            "slack.direct"
-          ]
-        },
-        "preview": "plan_draft",
-        "commit": "draft",
-        "input": {
-          "type": "object",
-          "properties": {
-            "account": {
-              "type": "string",
-              "description": "The account alias, such as work; omit it when the plugin has one account.",
-              "title": "Account"
-            },
-            "channel_id": {
-              "type": "string",
-              "title": "Conversation",
-              "pattern": "^[CDG][A-Z0-9]{8,12}$",
-              "description": "The channel (C…, G…) or direct message (D…) the draft is saved in"
-            },
-            "text": {
-              "type": "string",
-              "title": "Text",
-              "minLength": 1,
-              "maxLength": 40000,
-              "description": "The draft's text, exactly as Slack saves it"
-            }
-          },
-          "required": [
-            "channel_id",
-            "text"
-          ],
-          "additionalProperties": false
-        },
-        "output": {
-          "type": "object",
-          "properties": {
-            "account": {
-              "type": "string"
-            },
-            "output": {
-              "type": "string"
-            },
-            "result": {},
-            "done": {
-              "type": "boolean"
-            },
-            "trust": {
-              "type": "string",
-              "enum": [
-                "untrusted"
-              ]
-            }
-          },
-          "required": [
-            "account",
-            "output",
-            "done",
-            "trust"
-          ],
-          "additionalProperties": false
-        }
-      },
-      {
         "id": "slack.channel-create",
         "effect": "notify",
         "appliesTo": {
@@ -1829,12 +1747,6 @@
               "minLength": 1,
               "maxLength": 100000,
               "description": "The canvas's content, as Markdown"
-            },
-            "channel_id": {
-              "type": "string",
-              "title": "Channel",
-              "pattern": "^[CG][A-Z0-9]{8,12}$",
-              "description": "An existing public (C…) or private (G…) channel to create the canvas in; optional"
             }
           },
           "required": [
@@ -1896,12 +1808,23 @@
               "pattern": "^[A-Za-z0-9_-]{6,64}$",
               "description": "The canvas's id, from a canvas read"
             },
+            "action": {
+              "type": "string",
+              "title": "Where",
+              "enum": [
+                "append",
+                "prepend",
+                "replace"
+              ],
+              "default": "append",
+              "description": "Where the Markdown goes: append to the end, prepend to the start, or replace the canvas"
+            },
             "content": {
               "type": "string",
               "title": "Content",
               "minLength": 1,
               "maxLength": 100000,
-              "description": "The Markdown to append to the canvas"
+              "description": "The Markdown to write into the canvas"
             }
           },
           "required": [
@@ -1969,18 +1892,61 @@
               "title": "Description",
               "minLength": 1,
               "maxLength": 2000,
-              "description": "The list's description, as Markdown"
+              "description": "The list's description, as Markdown; optional"
             },
-            "channel_id": {
-              "type": "string",
-              "title": "Channel",
-              "pattern": "^[CG][A-Z0-9]{8,12}$",
-              "description": "An existing public (C…) or private (G…) channel to create the list in; optional"
+            "columns": {
+              "type": "array",
+              "title": "Columns",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Column",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The column's display name"
+                  },
+                  "type": {
+                    "type": "string",
+                    "title": "Type",
+                    "enum": [
+                      "text",
+                      "rich_text",
+                      "number",
+                      "currency",
+                      "rating",
+                      "select",
+                      "multi_select",
+                      "date",
+                      "user",
+                      "checkbox",
+                      "email",
+                      "phone",
+                      "channel",
+                      "attachment"
+                    ],
+                    "description": "What the column holds"
+                  },
+                  "options": {
+                    "type": "object",
+                    "title": "Choices",
+                    "description": "For a select column: its allowed choices",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "name",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The list's columns, in order; optional"
             }
           },
           "required": [
-            "name",
-            "description"
+            "name"
           ],
           "additionalProperties": false
         },
