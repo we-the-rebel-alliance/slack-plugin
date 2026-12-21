@@ -97,9 +97,9 @@ without a redirect has nowhere to return to.
 The app's scopes must include every scope a sign-in asks for. The default list reads public and private messages,
 direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
 private channel write scopes (`channels:write`, `groups:write`) that create a channel, invite people to it and mark it
-read. It holds `chat:write`, which the actions use to post and delete, `im:write`, which `slack.send` uses to open a
-person's direct message, and `files:write`, which `slack.send` uses to share files. It deliberately leaves out
-`groups:history`.
+read. It holds `chat:write`, which the actions use to post, edit, schedule and delete, `reactions:write`, which
+`slack.react` and `slack.unreact` use, `im:write`, which `slack.send` uses to open a person's direct message, and
+`files:write`, which `slack.send` uses to share files. It deliberately leaves out `groups:history`.
 
 ## Channels
 

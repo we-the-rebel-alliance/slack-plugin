@@ -11,6 +11,7 @@ import { callTool } from "./mcp.ts"
 import { credentials, webCall, webCallWithToken, type SlackApiMethod, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
 import type {
+  ChannelListing,
   ChannelOption,
   ChannelPage,
   ChannelRead,
@@ -24,6 +25,7 @@ import type {
   SlackProvider,
   SlackUser,
   ThreadRead,
+  ToolAnswer,
   ToolCall,
 } from "./types.ts"
 
@@ -228,19 +230,33 @@ export function createSlackProvider(
       return channelPage(answer)
     },
 
-    async listChannels(alias, call: ToolCall): Promise<readonly ChannelOption[]> {
+    async listChannels(alias, call: ToolCall): Promise<ChannelListing> {
       const seen = new Map<string, ChannelOption>()
       const used = new Set<string>()
       let cursor: string | undefined
-      for (let page = 0; page < LIST_PAGES && seen.size < MAX_OPTIONS; page++) {
+      // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
+      let truncated = false
+      for (let page = 0; page < LIST_PAGES; page++) {
         const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call))
-        for (const option of listed.options) if (!seen.has(option.id) && seen.size < MAX_OPTIONS) seen.set(option.id, option)
-        // A cursor already used would read the same page again: stop.
-        if (listed.next === undefined || used.has(listed.next)) break
+        for (const option of listed.options) {
+          if (seen.has(option.id)) continue
+          if (seen.size >= MAX_OPTIONS) {
+            // Slack listed more conversations than a confirm screen takes: the rest are unread.
+            truncated = true
+            break
+          }
+          seen.set(option.id, option)
+        }
+        if (truncated || listed.next === undefined) break
+        // A cursor already used would read the same page again, so paging cannot go further: the list is short.
+        if (used.has(listed.next) || page === LIST_PAGES - 1) {
+          truncated = true
+          break
+        }
         cursor = listed.next
         used.add(cursor)
       }
-      return [...seen.values()]
+      return { options: [...seen.values()], truncated }
     },
 
     async search(alias, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage> {
@@ -313,6 +329,47 @@ export function createSlackProvider(
 
     async deleteMessage(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
       await web(alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal, undefined, sessionID)
+    },
+
+    async editMessage(alias, input: { readonly channel: string; readonly ts: string; readonly text: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      await web(alias, "chat.update", { channel: input.channel, ts: input.ts, text: input.text }, signal, undefined, sessionID)
+    },
+
+    async scheduleMessage(
+      alias,
+      input: { readonly channel: string; readonly text: string; readonly postAt: string; readonly threadTs?: string },
+      signal?: AbortSignal,
+      sessionID?: string,
+    ): Promise<{ readonly channel: string; readonly ts?: string; readonly scheduledID?: string }> {
+      const params = {
+        channel: input.channel,
+        text: input.text,
+        post_at: input.postAt,
+        ...(input.threadTs === undefined ? {} : { thread_ts: input.threadTs }),
+      }
+      const { body } = await web(alias, "chat.scheduleMessage", params, signal, undefined, sessionID)
+      const channel = text(body["channel"])
+      const ts = text(body["ts"])
+      const scheduledID = text(body["scheduled_message_id"])
+      return {
+        channel: channel !== undefined && CONVERSATION_ID.test(channel) ? channel : input.channel,
+        ...(ts === undefined || !isTs(ts) ? {} : { ts }),
+        ...(scheduledID === undefined ? {} : { scheduledID }),
+      }
+    },
+
+    async react(alias, input: { readonly channel: string; readonly ts: string; readonly name: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      // The same reaction from the same user is already there: Slack's `already_reacted` is the intent met.
+      await web(alias, "reactions.add", { channel: input.channel, timestamp: input.ts, name: input.name }, signal, { accept: ["already_reacted"] }, sessionID)
+    },
+
+    async unreact(alias, input: { readonly channel: string; readonly ts: string; readonly name: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      // A reaction the person already took off is not there: `no_reaction` is the intent met.
+      await web(alias, "reactions.remove", { channel: input.channel, timestamp: input.ts, name: input.name }, signal, { accept: ["no_reaction"] }, sessionID)
+    },
+
+    async invoke(alias, tool: string, input: Readonly<Record<string, unknown>>, call: ToolCall): Promise<ToolAnswer> {
+      return callTool(ctx, alias, server(alias), tool, input, call)
     },
   }
 }

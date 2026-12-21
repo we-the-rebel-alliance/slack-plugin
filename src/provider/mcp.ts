@@ -8,13 +8,10 @@
  */
 import type { Plugin } from "@opencode/plugin"
 import { needsSignIn, failure } from "../errors.ts"
-import type { ToolCall } from "./types.ts"
+import type { ToolAnswer, ToolCall } from "./types.ts"
 
 /** What one tool answered: its structured output, when it gave one, and its text parts. */
-export interface ToolAnswer {
-  readonly output?: unknown
-  readonly text: string
-}
+export type { ToolAnswer }
 
 type ToolHost = Pick<Plugin.Context, "tool">
 type ListedTool = Awaited<ReturnType<ToolHost["tool"]["list"]>>[number]

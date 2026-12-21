@@ -29,9 +29,9 @@ The plugin signs in through one Slack app, and every workspace uses it. The mani
 The plugin requests a subset of the manifest's scopes. [Configuration](../configuration.md) lists every default scope.
 The alias's `access` is the person's choice: Read-only asks the read scopes, and Read and write (the default) asks the
 read and write scopes. The public and private channel write scopes (`channels:write`, `groups:write`) are in the write
-set, so Slack's create-conversation tool can create a channel and invite named people. `chat:write`, `im:write` and
-`files:write` are in it too, so the actions can post, open a person's direct message, share files and delete the
-account's own message. One power is deliberately not default: `groups:history` for a private channel's history. A group
+set, so Slack's create-conversation tool can create a channel and invite named people. `chat:write`, `reactions:write`,
+`im:write` and `files:write` are in it too, so the actions can post, edit, schedule, delete, react, open a person's direct
+message and share files. One power is deliberately not default: `groups:history` for a private channel's history. A group
 message marked read needs `mpim:write`, which is not default either.
 
 Scopes are fixed when a sign-in is granted. After an upgrade that adds a scope, run `/connect` and sign in again.

@@ -6,7 +6,7 @@ import { test } from "node:test"
 import { checkManifest, sourceCategoryOf } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { manifest } from "../../src/manifest.ts"
 
-const SOURCE_IDS = ["slack.direct", "slack.mentions", "slack.workspace"] as const
+const SOURCE_IDS = ["slack.channels", "slack.direct", "slack.mentions", "slack.workspace"] as const
 
 test("every declared Slack source carries category chat and resolves through sourceCategoryOf", () => {
   const checked = checkManifest(manifest)

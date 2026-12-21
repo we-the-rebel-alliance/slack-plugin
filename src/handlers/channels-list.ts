@@ -26,8 +26,8 @@ export function channelsListHandler(context: HandlerContext): MethodHandler {
       if (input["source"] !== undefined && input["source"] !== "workspace") {
         throw failure("SOURCE_UNKNOWN", `channels_list lists channels for the source "workspace"`, "Leave source out, or pass \"workspace\".")
       }
-      const options = await context.provider.listChannels(call.account, call as ToolCall)
-      return { options: options.map((option) => ({ id: option.id, ...(option.label === undefined ? {} : { label: option.label }) })) }
+      const listed = await context.provider.listChannels(call.account, call as ToolCall)
+      return { options: listed.options.map((option) => ({ id: option.id, ...(option.label === undefined ? {} : { label: option.label }) })) }
     },
   }
 }

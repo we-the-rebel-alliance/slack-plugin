@@ -10,6 +10,7 @@ import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { failure, needsSignIn } from "../../src/errors.ts"
 import { serverName } from "../../src/accounts.ts"
 import type {
+  ChannelListing,
   ChannelOption,
   ChannelPage,
   ChannelRead,
@@ -234,6 +235,37 @@ export interface Deleted {
   readonly ts: string
 }
 
+/** One message the fake edited. */
+export interface Edited {
+  readonly alias: string
+  readonly channel: string
+  readonly ts: string
+  readonly text: string
+}
+
+/** One message the fake scheduled. */
+export interface Scheduled {
+  readonly alias: string
+  readonly channel: string
+  readonly text: string
+  readonly postAt: string
+}
+
+/** One reaction the fake added or removed. */
+export interface Reaction {
+  readonly alias: string
+  readonly channel: string
+  readonly ts: string
+  readonly name: string
+}
+
+/** One of Slack's own MCP tools the fake ran. */
+export interface Invoked {
+  readonly alias: string
+  readonly tool: string
+  readonly input: Readonly<Record<string, unknown>>
+}
+
 /** The ts every fake reply answers: after every synthetic message, so a receipt is distinguishable. */
 export const REPLY_TS = "1795085000.000700"
 
@@ -244,6 +276,10 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
   readonly invites: Invite[]
   readonly shares: Shared[]
   readonly deletes: Deleted[]
+  readonly edits: Edited[]
+  readonly scheduled: Scheduled[]
+  readonly reactions: Reaction[]
+  readonly invoked: Invoked[]
   readonly opened: { readonly alias: string; readonly user: string }[]
 } {
   const marks: MarkedRead[] = []
@@ -251,6 +287,10 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
   const invites: Invite[] = []
   const shares: Shared[] = []
   const deletes: Deleted[] = []
+  const edits: Edited[] = []
+  const scheduled: Scheduled[] = []
+  const reactions: Reaction[] = []
+  const invoked: Invoked[] = []
   const opened: { alias: string; user: string }[] = []
   const workspace = (alias: string): FakeWorkspace => {
     if (options.signedOut?.includes(alias)) throw needsSignIn(alias, serverName(alias), "this read")
@@ -288,6 +328,10 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     invites,
     shares,
     deletes,
+    edits,
+    scheduled,
+    reactions,
+    invoked,
     opened,
     asOf: () => options.asOf ?? AS_OF,
 
@@ -313,8 +357,8 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
       return { messages: result.items, ...(result.next === undefined ? {} : { next: result.next }) }
     },
 
-    async listChannels(alias): Promise<readonly ChannelOption[]> {
-      return workspace(alias).channels
+    async listChannels(alias): Promise<ChannelListing> {
+      return { options: workspace(alias).channels, truncated: false }
     },
 
     async search(alias, input: Readonly<Record<string, string>>): Promise<SearchPage> {
@@ -402,6 +446,33 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     async deleteMessage(alias, input: { readonly channel: string; readonly ts: string }) {
       described(alias, input.channel)
       deletes.push({ alias, channel: input.channel, ts: input.ts })
+    },
+
+    async editMessage(alias, input: { readonly channel: string; readonly ts: string; readonly text: string }) {
+      described(alias, input.channel)
+      edits.push({ alias, channel: input.channel, ts: input.ts, text: input.text })
+    },
+
+    async scheduleMessage(alias, input: { readonly channel: string; readonly text: string; readonly postAt: string }) {
+      described(alias, input.channel)
+      scheduled.push({ alias, channel: input.channel, text: input.text, postAt: input.postAt })
+      return { channel: input.channel, ts: REPLY_TS, scheduledID: "Q0AASCHED01" }
+    },
+
+    async react(alias, input: { readonly channel: string; readonly ts: string; readonly name: string }) {
+      described(alias, input.channel)
+      reactions.push({ alias, channel: input.channel, ts: input.ts, name: input.name })
+    },
+
+    async unreact(alias, input: { readonly channel: string; readonly ts: string; readonly name: string }) {
+      described(alias, input.channel)
+      reactions.push({ alias, channel: input.channel, ts: input.ts, name: input.name })
+    },
+
+    async invoke(alias, tool: string, input: Readonly<Record<string, unknown>>) {
+      workspace(alias)
+      invoked.push({ alias, tool, input })
+      return { text: `${tool} answered for ${alias}` }
     },
   }
 }

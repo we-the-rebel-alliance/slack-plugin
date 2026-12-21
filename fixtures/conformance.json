@@ -304,6 +304,7 @@
             "im:write",
             "mpim:history",
             "mpim:read",
+            "reactions:write",
             "search:read.public",
             "search:read.private",
             "search:read.im",
@@ -562,6 +563,7 @@
             "im:write",
             "mpim:history",
             "mpim:read",
+            "reactions:write",
             "search:read.public",
             "search:read.private",
             "search:read.im",
@@ -880,6 +882,7 @@
             "im:write",
             "mpim:history",
             "mpim:read",
+            "reactions:write",
             "search:read.public",
             "search:read.private",
             "search:read.im",
@@ -961,6 +964,94 @@
           }
         }
       ]
+    },
+    "slack.channels": {
+      "snapshot": {
+        "input": {
+          "source": "channels",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "id",
+                "label": "<redacted:personal>"
+              },
+              {
+                "key": "kind",
+                "label": "<redacted:personal>"
+              },
+              {
+                "key": "label",
+                "label": "<redacted:personal>"
+              }
+            ],
+            "rows": [
+              {
+                "id": "C0AAWORK01",
+                "kind": "channel",
+                "label": "<redacted:personal>"
+              },
+              {
+                "id": "G0AAWORK02",
+                "kind": "private channel",
+                "label": "<redacted:personal>"
+              },
+              {
+                "id": "D0AAKAI001",
+                "kind": "direct message",
+                "label": "<redacted:personal>"
+              }
+            ],
+            "truncated": false
+          },
+          "asOf": "2026-11-20T09:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "channels",
+          "account": "work"
+        },
+        "answer": {
+          "source": "channels",
+          "account": "work",
+          "owner": {
+            "id": "slack:U0AAANA001",
+            "label": "<redacted:personal>",
+            "orgs": [
+              {
+                "id": "slack-team:T0AAWORK01",
+                "label": "<redacted:personal>"
+              }
+            ]
+          },
+          "scopes": [
+            "channels:history",
+            "channels:read",
+            "channels:write",
+            "chat:write",
+            "files:write",
+            "groups:read",
+            "groups:write",
+            "im:history",
+            "im:read",
+            "im:write",
+            "mpim:history",
+            "mpim:read",
+            "reactions:write",
+            "search:read.public",
+            "search:read.private",
+            "search:read.im",
+            "search:read.mpim",
+            "users:read"
+          ],
+          "trust": "untrusted"
+        }
+      }
     }
   },
   "events": {
@@ -1037,6 +1128,13 @@
             },
             {
               "what": "Slack: open direct messages and mark them read",
+              "fix": "sign_in",
+              "signIn": {
+                "access": "write"
+              }
+            },
+            {
+              "what": "Slack: add and remove reactions",
               "fix": "sign_in",
               "signIn": {
                 "access": "write"
@@ -1260,6 +1358,367 @@
           "trust": "untrusted"
         }
       }
+    },
+    {
+      "id": "slack.react",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "ts": "1794996900.000100",
+            "emoji": "thumbsup",
+            "reacted": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Add the reaction :thumbsup: to the message 1794996900.000100 in the conversation C0AAWORK01, as the account's own Slack user."
+          ],
+          "cost": "Reacting is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "ts": "1794996900.000100",
+          "emoji": "thumbsup",
+          "reacted": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.unreact",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "ts": "1794996900.000100",
+            "emoji": "thumbsup",
+            "reacted": false,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Take the reaction :thumbsup: off the message 1794996900.000100 in the conversation C0AAWORK01, as the account's own Slack user."
+          ],
+          "cost": "Removing a reaction is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "ts": "1794996900.000100",
+          "emoji": "thumbsup",
+          "reacted": false,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.edit",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "ts": "1794996900.000100",
+            "text": "The queue migration is on for Friday. The runbook is in the shared space.",
+            "previous": "The queue migration is on for Thursday. The runbook is in the shared space.",
+            "edited": true,
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "slack:C0AAWORK01",
+              "label": "<redacted:personal>"
+            }
+          ],
+          "changes": [
+            "Replace the text of the account's own message 1794996900.000100 in #research, 3 members.",
+            "Slack marks the message as edited, and everyone who can read the conversation sees the new words."
+          ],
+          "cost": "Editing is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "ts": "1794996900.000100",
+          "text": "The queue migration is on for Friday. The runbook is in the shared space.",
+          "previous": "The queue migration is on for Thursday. The runbook is in the shared space.",
+          "edited": true,
+          "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100?thread_ts=1794996900.000100&cid=C0AAWORK01",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.schedule",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "to": "U0AAKAI001",
+            "channel_id": "D0AAKAI001",
+            "text": "The queue switch is complete.\n\n_Sent by an agent on your behalf._",
+            "post_at": 1795525200,
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "slack:U0AAKAI001",
+              "label": "<redacted:personal>"
+            }
+          ],
+          "changes": [
+            "Schedule the message in the direct message with Kai Mensah for 2026-11-24T13:00:00Z (UTC), as the account's own Slack user.",
+            "Slack posts it at that time, and everyone it reaches is notified. It can be deleted later, but someone may already have read it."
+          ],
+          "cost": "Scheduling is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "to": "U0AAKAI001",
+          "channel_id": "D0AAKAI001",
+          "text": "The queue switch is complete.\n\n_Sent by an agent on your behalf._",
+          "post_at": 1795525200,
+          "scheduled_id": "Q0AASCHED01",
+          "ts": "1795085000.000700",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.channel-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "project-updates",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "reaches": [
+            {
+              "id": "slack:U0AAKAI001"
+            }
+          ],
+          "changes": [
+            "Create a public channel named project-updates, as the account's own Slack user.",
+            "Invite one person to it: U0AAKAI001.",
+            "Everyone invited gains access to the channel, and Slack notifies them."
+          ],
+          "cost": "Creating a channel is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_create_conversation answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.canvas-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "Migration notes",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create a canvas titled Migration notes, as the account's own Slack user.",
+            "Everyone who can read the place it is created in can read the canvas."
+          ],
+          "cost": "Creating a canvas is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_create_canvas answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.canvas-update",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "F0AACANVAS1",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Append content to the canvas F0AACANVAS1, as the account's own Slack user.",
+            "Everyone who can read the canvas sees the new content."
+          ],
+          "cost": "Updating a canvas is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_update_canvas answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.list-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "Rollout tasks",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create a list named Rollout tasks, as the account's own Slack user.",
+            "Everyone who can read the place it is created in can read the list."
+          ],
+          "cost": "Creating a list is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_create_list answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.list-update",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "F0AALIST001",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Update the list F0AALIST001, as the account's own Slack user.",
+            "Rename it to Rollout tasks and owners."
+          ],
+          "cost": "Updating a list is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_update_list answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.list-record-add",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "F0AALIST001",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Add one record to the list F0AALIST001, with the fields task, owner, as the account's own Slack user.",
+            "Everyone who can read the list sees the new record."
+          ],
+          "cost": "Adding a record is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_add_list_record answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.list-record-update",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "Rec0AARECORD1",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Update the record Rec0AARECORD1 in the list F0AALIST001, with the fields task, as the account's own Slack user.",
+            "Everyone who can read the list sees the new values."
+          ],
+          "cost": "Updating a record is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_update_list_record answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.file-upload-url",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "output": "runbook.md",
+            "done": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Request an upload address for runbook.md (2048 bytes) from Slack, as the account's own user.",
+            "Nothing is uploaded or shared: the address is what a later upload uses."
+          ],
+          "cost": "Requesting an upload address is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "output": "slack_get_file_upload_url answered for work",
+          "done": true,
+          "trust": "untrusted"
+        }
+      }
     }
   ],
   "rpc": {
@@ -1285,7 +1744,68 @@
       "plan_delete": {
         "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"
       },
-      "plan_revoke": {}
+      "plan_revoke": {},
+      "plan_react": {
+        "channel_id": "C0AAWORK01",
+        "ts": "1794996900.000100",
+        "emoji": "thumbsup"
+      },
+      "plan_unreact": {
+        "channel_id": "C0AAWORK01",
+        "ts": "1794996900.000100",
+        "emoji": "thumbsup"
+      },
+      "plan_edit": {
+        "permalink": "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100",
+        "text": "The queue migration is on for Friday. The runbook is in the shared space."
+      },
+      "plan_schedule": {
+        "to": "U0AAKAI001",
+        "text": "The queue switch is complete.",
+        "post_at": 1795525200
+      },
+      "plan_channel_create": {
+        "name": "<redacted:personal>",
+        "is_private": false,
+        "users": [
+          "U0AAKAI001"
+        ]
+      },
+      "plan_canvas_create": {
+        "title": "Migration notes",
+        "content": "# Migration\n\nThe queue migration is on for Thursday."
+      },
+      "plan_canvas_update": {
+        "canvas_id": "F0AACANVAS1",
+        "action": "append",
+        "content": "## Rehearsal\n\nThe rehearsal passed."
+      },
+      "plan_list_create": {
+        "name": "<redacted:personal>",
+        "description": "Tasks for the queue migration."
+      },
+      "plan_list_update": {
+        "list_id": "F0AALIST001",
+        "name": "<redacted:personal>"
+      },
+      "plan_list_record_add": {
+        "list_id": "F0AALIST001",
+        "fields": {
+          "task": "Watch the lag",
+          "owner": "U0AAKAI001"
+        }
+      },
+      "plan_list_record_update": {
+        "list_id": "F0AALIST001",
+        "record_id": "Rec0AARECORD1",
+        "fields": {
+          "task": "Watch the lag after the switch"
+        }
+      },
+      "plan_file_upload_url": {
+        "filename": "runbook.md",
+        "length": 2048
+      }
     },
     "calls": [
       {

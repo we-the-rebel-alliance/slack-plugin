@@ -12,17 +12,39 @@ import type { SlackProvider } from "../provider/types.ts"
 import { accountsHandler } from "./accounts.ts"
 import { channelInviteHandler, planChannelInviteHandler } from "./channel-invite.ts"
 import { channelsListHandler } from "./channels-list.ts"
+import { channelsSnapshotHandler } from "./channels-snapshot.ts"
 import { deleteHandler, planDeleteHandler } from "./delete.ts"
 import { directListHandler } from "./direct-list.ts"
+import { editHandler, planEditHandler } from "./edit.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { markReadHandler, planMarkReadHandler } from "./mark-read.ts"
 import { mentionsListHandler } from "./mentions-list.ts"
 import { probeHandler } from "./probe.ts"
+import { planReactHandler, planUnreactHandler, reactHandler, unreactHandler } from "./reactions.ts"
 import { planReplyHandler, replyHandler } from "./reply.ts"
 import { planRevokeHandler, revokeHandler } from "./revoke.ts"
+import { planScheduleHandler, scheduleHandler } from "./schedule.ts"
 import { planSendHandler, sendHandler } from "./send.ts"
 import { statusHandler } from "./status.ts"
 import { directThreadReadHandler, threadReadHandler } from "./thread-read.ts"
+import {
+  canvasCreateHandler,
+  canvasUpdateHandler,
+  channelCreateHandler,
+  fileUploadUrlHandler,
+  listCreateHandler,
+  listRecordAddHandler,
+  listRecordUpdateHandler,
+  listUpdateHandler,
+  planCanvasCreateHandler,
+  planCanvasUpdateHandler,
+  planChannelCreateHandler,
+  planFileUploadUrlHandler,
+  planListCreateHandler,
+  planListRecordAddHandler,
+  planListRecordUpdateHandler,
+  planListUpdateHandler,
+} from "./tools.ts"
 
 /** What every handler knows: the manifest, the aliases, the options, the provider and what setup could not do. */
 export interface HandlerContext {
@@ -66,5 +88,30 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     channel_invite: channelInviteHandler(context),
     plan_revoke: planRevokeHandler(context),
     revoke: revokeHandler(context),
+    plan_react: planReactHandler(context),
+    react: reactHandler(context),
+    plan_unreact: planUnreactHandler(context),
+    unreact: unreactHandler(context),
+    plan_edit: planEditHandler(context),
+    edit: editHandler(context),
+    plan_schedule: planScheduleHandler(context),
+    schedule: scheduleHandler(context),
+    plan_channel_create: planChannelCreateHandler(context),
+    channel_create: channelCreateHandler(context),
+    plan_canvas_create: planCanvasCreateHandler(context),
+    canvas_create: canvasCreateHandler(context),
+    plan_canvas_update: planCanvasUpdateHandler(context),
+    canvas_update: canvasUpdateHandler(context),
+    plan_list_create: planListCreateHandler(context),
+    list_create: listCreateHandler(context),
+    plan_list_update: planListUpdateHandler(context),
+    list_update: listUpdateHandler(context),
+    plan_list_record_add: planListRecordAddHandler(context),
+    list_record_add: listRecordAddHandler(context),
+    plan_list_record_update: planListRecordUpdateHandler(context),
+    list_record_update: listRecordUpdateHandler(context),
+    plan_file_upload_url: planFileUploadUrlHandler(context),
+    file_upload_url: fileUploadUrlHandler(context),
+    channels_snapshot: channelsSnapshotHandler(context),
   }
 }

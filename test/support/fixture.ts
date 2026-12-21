@@ -39,6 +39,20 @@ const SEND_TO = "U0AAKAI001"
 const SEND_TEXT = "The rollout plan is ready for your review."
 /** The work account's own message, which the delete action records removing. */
 const DELETE_PERMALINK = "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"
+/** The message the reaction actions and the edit record. The emoji field is `emoji`, which the kit's redaction keeps. */
+const REACTION = { channel_id: "C0AAWORK01", ts: "1794996900.000100", emoji: "thumbsup" }
+const EDIT_TEXT = "The queue migration is on for Friday. The runbook is in the shared space."
+/** The scheduled message, its time fixed in the future of the fixture. */
+const SCHEDULE = { to: SEND_TO, text: "The queue switch is complete.", post_at: 1795525200 }
+/** The MCP-backed actions' inputs. */
+const CHANNEL_CREATE = { name: "project-updates", is_private: false, users: ["U0AAKAI001"] }
+const CANVAS_CREATE = { title: "Migration notes", content: "# Migration\n\nThe queue migration is on for Thursday." }
+const CANVAS_UPDATE = { canvas_id: "F0AACANVAS1", action: "append", content: "## Rehearsal\n\nThe rehearsal passed." }
+const LIST_CREATE = { name: "Rollout tasks", description: "Tasks for the queue migration." }
+const LIST_UPDATE = { list_id: "F0AALIST001", name: "Rollout tasks and owners" }
+const LIST_RECORD_ADD = { list_id: "F0AALIST001", fields: { task: "Watch the lag", owner: "U0AAKAI001" } }
+const LIST_RECORD_UPDATE = { list_id: "F0AALIST001", record_id: "Rec0AARECORD1", fields: { task: "Watch the lag after the switch" } }
+const FILE_UPLOAD_URL = { filename: "runbook.md", length: 2048 }
 
 /** The fields of a preview §8 defines, as the fixture records them. */
 function previewOf(answer: unknown): Record<string, unknown> {
@@ -60,7 +74,7 @@ async function refusalOf(work: () => Promise<unknown>): Promise<string> {
 
 /**
  * Every recording the kit reads: the two accounts, both sources with their pages, probes, the detail, the suggest
- * read, status, the five actions' previews and commits, and the RPC confirmation of the plugin's writes.
+ * read, status, every action's previews and commits, the new source's snapshot, and the RPC confirmation of the plugin's writes.
  */
 /** Redact the personal values a fixture carries, then re-hash the events whose actors changed. */
 function redacted(value: unknown): unknown {
@@ -115,14 +129,40 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const replyCommit = await run("reply", { planId: "plan_fixture_reply_1" }, "work", replyPreview)
   const sendPreview = await run("plan_send", { to: SEND_TO, text: SEND_TEXT })
   const sendCommit = await run("send", { planId: "plan_fixture_send_1" }, "work", sendPreview)
-  const deletePreview = await run("plan_delete", { permalink: DELETE_PERMALINK })
-  const deleteCommit = await run("delete", { planId: "plan_fixture_delete_1" }, "work", deletePreview)
   const markReadPreview = await run("plan_mark_read", MARK_READ)
   const markReadCommit = await run("mark_read", { planId: "plan_fixture_mark_read_1" }, "work", markReadPreview)
   const invitePreview = await run("plan_channel_invite", INVITE)
   const inviteCommit = await run("channel_invite", { planId: "plan_fixture_invite_1" }, "work", invitePreview)
   const revokePreview = await run("plan_revoke", {})
   const revokeCommit = await run("revoke", { planId: "plan_fixture_revoke_1" }, "work", revokePreview)
+  const reactPreview = await run("plan_react", REACTION)
+  const reactCommit = await run("react", { planId: "plan_fixture_react_1" }, "work", reactPreview)
+  const unreactPreview = await run("plan_unreact", REACTION)
+  const unreactCommit = await run("unreact", { planId: "plan_fixture_unreact_1" }, "work", unreactPreview)
+  const editPreview = await run("plan_edit", { permalink: DELETE_PERMALINK, text: EDIT_TEXT })
+  const editCommit = await run("edit", { planId: "plan_fixture_edit_1" }, "work", editPreview)
+  // The delete runs last, because it removes the message the edit and the reaction above read.
+  const deletePreview = await run("plan_delete", { permalink: DELETE_PERMALINK })
+  const deleteCommit = await run("delete", { planId: "plan_fixture_delete_1" }, "work", deletePreview)
+  const schedulePreview = await run("plan_schedule", SCHEDULE)
+  const scheduleCommit = await run("schedule", { planId: "plan_fixture_schedule_1" }, "work", schedulePreview)
+  const channelCreatePreview = await run("plan_channel_create", CHANNEL_CREATE)
+  const channelCreateCommit = await run("channel_create", { planId: "plan_fixture_channel_create_1" }, "work", channelCreatePreview)
+  const canvasCreatePreview = await run("plan_canvas_create", CANVAS_CREATE)
+  const canvasCreateCommit = await run("canvas_create", { planId: "plan_fixture_canvas_create_1" }, "work", canvasCreatePreview)
+  const canvasUpdatePreview = await run("plan_canvas_update", CANVAS_UPDATE)
+  const canvasUpdateCommit = await run("canvas_update", { planId: "plan_fixture_canvas_update_1" }, "work", canvasUpdatePreview)
+  const listCreatePreview = await run("plan_list_create", LIST_CREATE)
+  const listCreateCommit = await run("list_create", { planId: "plan_fixture_list_create_1" }, "work", listCreatePreview)
+  const listUpdatePreview = await run("plan_list_update", LIST_UPDATE)
+  const listUpdateCommit = await run("list_update", { planId: "plan_fixture_list_update_1" }, "work", listUpdatePreview)
+  const listRecordAddPreview = await run("plan_list_record_add", LIST_RECORD_ADD)
+  const listRecordAddCommit = await run("list_record_add", { planId: "plan_fixture_list_record_add_1" }, "work", listRecordAddPreview)
+  const listRecordUpdatePreview = await run("plan_list_record_update", LIST_RECORD_UPDATE)
+  const listRecordUpdateCommit = await run("list_record_update", { planId: "plan_fixture_list_record_update_1" }, "work", listRecordUpdatePreview)
+  const fileUploadUrlPreview = await run("plan_file_upload_url", FILE_UPLOAD_URL)
+  const fileUploadUrlCommit = await run("file_upload_url", { planId: "plan_fixture_file_upload_url_1" }, "work", fileUploadUrlPreview)
+  const channelsSnapshot = await run("channels_snapshot", { source: "channels" })
   // The personal sign-in holds only the read scopes, so its status shows what a Read and write sign-in would add.
   const statusTable = handlersWith(createFakeProvider({ asOf: AS_OF, scopes: { personal: READ_SCOPES } }))
   const status = await statusTable["status"]!.run({}, callFor("default"))
@@ -200,6 +240,10 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
           { id: "slack.direct.thread", event: { thread: WORK_THREAD }, answer: await run("direct_thread_read", { scope: {}, fields: { thread: WORK_THREAD } }) },
         ],
       },
+      "slack.channels": {
+        snapshot: { input: { source: "channels", account: "work" }, answer: channelsSnapshot },
+        probe: { input: { source: "channels", account: "work" }, answer: await run("probe", { source: "channels" }) },
+      },
     },
     events: {
       emitted: ["changed"],
@@ -225,6 +269,18 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       { id: "slack.mark-read", preview: { answer: previewOf(markReadPreview) }, commit: { answer: markReadCommit } },
       { id: "slack.channel-invite", preview: { answer: previewOf(invitePreview) }, commit: { answer: inviteCommit } },
       { id: "slack.revoke", preview: { answer: previewOf(revokePreview) }, commit: { answer: revokeCommit } },
+      { id: "slack.react", preview: { answer: previewOf(reactPreview) }, commit: { answer: reactCommit } },
+      { id: "slack.unreact", preview: { answer: previewOf(unreactPreview) }, commit: { answer: unreactCommit } },
+      { id: "slack.edit", preview: { answer: previewOf(editPreview) }, commit: { answer: editCommit } },
+      { id: "slack.schedule", preview: { answer: previewOf(schedulePreview) }, commit: { answer: scheduleCommit } },
+      { id: "slack.channel-create", preview: { answer: previewOf(channelCreatePreview) }, commit: { answer: channelCreateCommit } },
+      { id: "slack.canvas-create", preview: { answer: previewOf(canvasCreatePreview) }, commit: { answer: canvasCreateCommit } },
+      { id: "slack.canvas-update", preview: { answer: previewOf(canvasUpdatePreview) }, commit: { answer: canvasUpdateCommit } },
+      { id: "slack.list-create", preview: { answer: previewOf(listCreatePreview) }, commit: { answer: listCreateCommit } },
+      { id: "slack.list-update", preview: { answer: previewOf(listUpdatePreview) }, commit: { answer: listUpdateCommit } },
+      { id: "slack.list-record-add", preview: { answer: previewOf(listRecordAddPreview) }, commit: { answer: listRecordAddCommit } },
+      { id: "slack.list-record-update", preview: { answer: previewOf(listRecordUpdatePreview) }, commit: { answer: listRecordUpdateCommit } },
+      { id: "slack.file-upload-url", preview: { answer: previewOf(fileUploadUrlPreview) }, commit: { answer: fileUploadUrlCommit } },
     ],
     rpc: {
       inputs: {
@@ -234,6 +290,18 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         plan_send: { to: SEND_TO, text: SEND_TEXT },
         plan_delete: { permalink: DELETE_PERMALINK },
         plan_revoke: {},
+        plan_react: REACTION,
+        plan_unreact: REACTION,
+        plan_edit: { permalink: DELETE_PERMALINK, text: EDIT_TEXT },
+        plan_schedule: SCHEDULE,
+        plan_channel_create: CHANNEL_CREATE,
+        plan_canvas_create: CANVAS_CREATE,
+        plan_canvas_update: CANVAS_UPDATE,
+        plan_list_create: LIST_CREATE,
+        plan_list_update: LIST_UPDATE,
+        plan_list_record_add: LIST_RECORD_ADD,
+        plan_list_record_update: LIST_RECORD_UPDATE,
+        plan_file_upload_url: FILE_UPLOAD_URL,
       },
       calls: [{ method: "mark_read", ask: "denied", expect: { code: "PERMISSION_DENIED" } }],
     },

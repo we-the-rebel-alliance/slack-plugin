@@ -540,6 +540,198 @@
       "mcp:slack_update_list_record": {
         "class": "write",
         "accounts": "optional"
+      },
+      "plan_react": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "react": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "reactions.add"
+        ],
+        "commits": "plan_react",
+        "effect": "ask"
+      },
+      "plan_unreact": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "unreact": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "reactions.remove"
+        ],
+        "commits": "plan_unreact",
+        "effect": "ask"
+      },
+      "plan_edit": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.replies",
+          "conversations.info",
+          "users.info"
+        ],
+        "plans": true
+      },
+      "edit": {
+        "class": "send",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.replies",
+          "chat.update"
+        ],
+        "commits": "plan_edit",
+        "effect": "ask"
+      },
+      "plan_schedule": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "users.info",
+          "conversations.open",
+          "conversations.info"
+        ],
+        "plans": true
+      },
+      "schedule": {
+        "class": "send",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "chat.scheduleMessage"
+        ],
+        "commits": "plan_schedule",
+        "effect": "ask"
+      },
+      "plan_channel_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "channel_create": {
+        "class": "share",
+        "accounts": "optional",
+        "operations": [
+          "slack_create_conversation"
+        ],
+        "commits": "plan_channel_create",
+        "effect": "ask"
+      },
+      "plan_canvas_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "canvas_create": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_create_canvas"
+        ],
+        "commits": "plan_canvas_create",
+        "effect": "ask"
+      },
+      "plan_canvas_update": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "canvas_update": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_update_canvas"
+        ],
+        "commits": "plan_canvas_update",
+        "effect": "ask"
+      },
+      "plan_list_create": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "list_create": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_create_list"
+        ],
+        "commits": "plan_list_create",
+        "effect": "ask"
+      },
+      "plan_list_update": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "list_update": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_update_list"
+        ],
+        "commits": "plan_list_update",
+        "effect": "ask"
+      },
+      "plan_list_record_add": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "list_record_add": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_add_list_record"
+        ],
+        "commits": "plan_list_record_add",
+        "effect": "ask"
+      },
+      "plan_list_record_update": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "list_record_update": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_update_list_record"
+        ],
+        "commits": "plan_list_record_update",
+        "effect": "ask"
+      },
+      "plan_file_upload_url": {
+        "class": "read",
+        "accounts": "optional",
+        "plans": true
+      },
+      "file_upload_url": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "slack_get_file_upload_url"
+        ],
+        "commits": "plan_file_upload_url",
+        "effect": "ask"
+      },
+      "channels_snapshot": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "slack_list_user_channels"
+        ]
       }
     },
     "sources": [
@@ -665,6 +857,31 @@
         "urlHosts": [
           "*.slack.com"
         ]
+      },
+      {
+        "id": "slack.channels",
+        "kind": "snapshot",
+        "category": "chat",
+        "output": "table",
+        "method": "channels_snapshot",
+        "input": {
+          "source": "channels"
+        },
+        "service": {
+          "id": "slack.messages",
+          "label": "Slack"
+        },
+        "operations": [
+          "slack_list_user_channels"
+        ],
+        "signals": [
+          "bus"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536
       }
     ],
     "actions": [
@@ -1085,6 +1302,958 @@
           "required": [
             "account",
             "revoked"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.react",
+        "effect": "local",
+        "reversible": true,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace",
+            "slack.direct",
+            "slack.mentions"
+          ]
+        },
+        "preview": "plan_react",
+        "commit": "react",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "channel_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^[CDG][A-Z0-9]{8,12}$",
+              "description": "The channel (C…, G…) or direct message (D…) the message is in"
+            },
+            "ts": {
+              "type": "string",
+              "title": "Message ts",
+              "pattern": "^\\d{9,11}\\.\\d{6}$",
+              "description": "The ts of the message to react to"
+            },
+            "emoji": {
+              "type": "string",
+              "title": "Emoji",
+              "pattern": "^[a-z0-9_+-]{1,100}$",
+              "description": "The emoji's Slack name, without colons, such as thumbsup"
+            }
+          },
+          "required": [
+            "channel_id",
+            "ts",
+            "emoji"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "ts": {
+              "type": "string"
+            },
+            "emoji": {
+              "type": "string"
+            },
+            "reacted": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "ts",
+            "emoji",
+            "reacted",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.unreact",
+        "effect": "local",
+        "reversible": true,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace",
+            "slack.direct",
+            "slack.mentions"
+          ]
+        },
+        "preview": "plan_unreact",
+        "commit": "unreact",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "channel_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^[CDG][A-Z0-9]{8,12}$",
+              "description": "The channel (C…, G…) or direct message (D…) the message is in"
+            },
+            "ts": {
+              "type": "string",
+              "title": "Message ts",
+              "pattern": "^\\d{9,11}\\.\\d{6}$",
+              "description": "The ts of the message to take the reaction off"
+            },
+            "emoji": {
+              "type": "string",
+              "title": "Emoji",
+              "pattern": "^[a-z0-9_+-]{1,100}$",
+              "description": "The emoji's Slack name, without colons, such as thumbsup"
+            }
+          },
+          "required": [
+            "channel_id",
+            "ts",
+            "emoji"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "ts": {
+              "type": "string"
+            },
+            "emoji": {
+              "type": "string"
+            },
+            "reacted": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "ts",
+            "emoji",
+            "reacted",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.edit",
+        "effect": "notify",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace",
+            "slack.direct"
+          ]
+        },
+        "preview": "plan_edit",
+        "commit": "edit",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "permalink": {
+              "type": "string",
+              "title": "Permalink",
+              "description": "The Slack permalink of a message this account posted, as send or reply answered it"
+            },
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "The message's new text, exactly as it will replace the old one"
+            }
+          },
+          "required": [
+            "permalink",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "ts": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "previous": {
+              "type": "string"
+            },
+            "edited": {
+              "type": "boolean"
+            },
+            "permalink": {
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "ts",
+            "text",
+            "edited",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.schedule",
+        "effect": "notify",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace",
+            "slack.direct"
+          ]
+        },
+        "preview": "plan_schedule",
+        "commit": "schedule",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "to": {
+              "type": "string",
+              "title": "Recipient",
+              "pattern": "^[CGUW][A-Z0-9]{8,12}$",
+              "description": "Who the message is for: one person's user id (U…, W…), looked up now, or a channel id (C…, G…). A direct message's D… id is refused: address the person instead."
+            },
+            "text": {
+              "type": "string",
+              "title": "Text",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off."
+            },
+            "post_at": {
+              "type": "integer",
+              "title": "Post at",
+              "minimum": 1,
+              "description": "When Slack posts the message, as a Unix time in seconds, in the future."
+            }
+          },
+          "required": [
+            "to",
+            "text",
+            "post_at"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "post_at": {
+              "type": "integer"
+            },
+            "scheduled_id": {
+              "type": "string"
+            },
+            "ts": {
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "to",
+            "channel_id",
+            "text",
+            "post_at",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.channel-create",
+        "effect": "notify",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_channel_create",
+        "commit": "channel_create",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "name": {
+              "type": "string",
+              "title": "Channel name",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "The channel's name, without #, such as project-updates"
+            },
+            "is_private": {
+              "type": "boolean",
+              "title": "Private",
+              "description": "Create a private channel; a public one when false or left out"
+            },
+            "users": {
+              "type": "array",
+              "title": "People",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "string",
+                "pattern": "^[UW][A-Z0-9]{2,20}$"
+              },
+              "description": "The people to invite, by user id (U… or W…); optional"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.canvas-create",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_canvas_create",
+        "commit": "canvas_create",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "title": {
+              "type": "string",
+              "title": "Title",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The canvas's title"
+            },
+            "content": {
+              "type": "string",
+              "title": "Content",
+              "minLength": 1,
+              "maxLength": 100000,
+              "description": "The canvas's content, as Markdown"
+            }
+          },
+          "required": [
+            "title",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.canvas-update",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_canvas_update",
+        "commit": "canvas_update",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "canvas_id": {
+              "type": "string",
+              "title": "Canvas",
+              "pattern": "^[A-Za-z0-9_-]{6,64}$",
+              "description": "The canvas's id, from a canvas read"
+            },
+            "action": {
+              "type": "string",
+              "title": "Where",
+              "enum": [
+                "append",
+                "prepend",
+                "replace"
+              ],
+              "default": "append",
+              "description": "Where the Markdown goes: append to the end, prepend to the start, or replace the canvas"
+            },
+            "content": {
+              "type": "string",
+              "title": "Content",
+              "minLength": 1,
+              "maxLength": 100000,
+              "description": "The Markdown to write into the canvas"
+            }
+          },
+          "required": [
+            "canvas_id",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.list-create",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_list_create",
+        "commit": "list_create",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The list's name"
+            },
+            "description": {
+              "type": "string",
+              "title": "Description",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The list's description, as Markdown; optional"
+            },
+            "columns": {
+              "type": "array",
+              "title": "Columns",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "title": "Column",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The column's display name"
+                  },
+                  "type": {
+                    "type": "string",
+                    "title": "Type",
+                    "enum": [
+                      "text",
+                      "rich_text",
+                      "number",
+                      "currency",
+                      "rating",
+                      "select",
+                      "multi_select",
+                      "date",
+                      "user",
+                      "checkbox",
+                      "email",
+                      "phone",
+                      "channel",
+                      "attachment"
+                    ],
+                    "description": "What the column holds"
+                  },
+                  "options": {
+                    "type": "object",
+                    "title": "Choices",
+                    "description": "For a select column: its allowed choices",
+                    "additionalProperties": true
+                  }
+                },
+                "required": [
+                  "name",
+                  "type"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The list's columns, in order; optional"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.list-update",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_list_update",
+        "commit": "list_update",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "list_id": {
+              "type": "string",
+              "title": "List",
+              "pattern": "^[A-Za-z0-9_-]{6,64}$",
+              "description": "The list's id, from a list read"
+            },
+            "name": {
+              "type": "string",
+              "title": "Name",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The list's new name; leave it out to keep the name"
+            },
+            "description": {
+              "type": "string",
+              "title": "Description",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The list's new description, as Markdown; leave it out to keep the description"
+            }
+          },
+          "required": [
+            "list_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.list-record-add",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_list_record_add",
+        "commit": "list_record_add",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "list_id": {
+              "type": "string",
+              "title": "List",
+              "pattern": "^[A-Za-z0-9_-]{6,64}$",
+              "description": "The list's id, from a list read"
+            },
+            "fields": {
+              "type": "object",
+              "title": "Fields",
+              "description": "The record's fields, by column name, as Slack takes them",
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "list_id",
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.list-record-update",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_list_record_update",
+        "commit": "list_record_update",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "list_id": {
+              "type": "string",
+              "title": "List",
+              "pattern": "^[A-Za-z0-9_-]{6,64}$",
+              "description": "The list's id, from a list read"
+            },
+            "record_id": {
+              "type": "string",
+              "title": "Record",
+              "pattern": "^[A-Za-z0-9_-]{6,64}$",
+              "description": "The record's id, from a list read"
+            },
+            "fields": {
+              "type": "object",
+              "title": "Fields",
+              "description": "The record's new field values, by column name",
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "list_id",
+            "record_id",
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.file-upload-url",
+        "effect": "local",
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "preview": "plan_file_upload_url",
+        "commit": "file_upload_url",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "description": "The account alias, such as work; omit it when the plugin has one account.",
+              "title": "Account"
+            },
+            "filename": {
+              "type": "string",
+              "title": "Filename",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "The file's name, including its extension"
+            },
+            "length": {
+              "type": "integer",
+              "title": "Size",
+              "minimum": 1,
+              "description": "The file's size in bytes"
+            }
+          },
+          "required": [
+            "filename",
+            "length"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "result": {},
+            "done": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "output",
+            "done",
+            "trust"
           ],
           "additionalProperties": false
         }

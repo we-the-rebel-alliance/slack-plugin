@@ -7,16 +7,28 @@
       "status": "Conditional",
       "benefit": "Check which Slack workspace and user an account reaches before reading a conversation.",
       "setup": "Use a supported host. Set up one account alias per workspace and sign in to each account separately.",
-      "operations": ["status", "accounts_list", "probe"]
+      "operations": [
+        "status",
+        "accounts_list",
+        "probe"
+      ]
     },
     {
       "id": "threads",
       "name": "Catch up on a conversation",
       "area": "Messages",
       "status": "Conditional",
-      "benefit": "Find a discussion in a channel you can read and follow the conversation back to the original thread.",
+      "benefit": "Find a discussion in a channel you can read, list the conversations an account can see, and follow a thread back to its start.",
       "setup": "Sign in to the right workspace and choose an accessible channel. Private history needs additional permissions.",
-      "operations": ["channels_list", "events_list", "thread_read", "mcp:slack_list_user_channels", "mcp:slack_read_channel", "mcp:slack_read_thread"]
+      "operations": [
+        "channels_list",
+        "channels_snapshot",
+        "events_list",
+        "thread_read",
+        "mcp:slack_list_user_channels",
+        "mcp:slack_read_channel",
+        "mcp:slack_read_thread"
+      ]
     },
     {
       "id": "discover",
@@ -25,52 +37,112 @@
       "status": "Conditional",
       "benefit": "Find a public discussion, check who joined a channel and identify the right colleague.",
       "setup": "Use the signed-in workspace server. Slack must offer the requested tools and grant the necessary scopes.",
-      "operations": ["mcp:slack_search_public", "mcp:slack_search_users", "mcp:slack_search_channels", "mcp:slack_read_user_profile", "mcp:slack_list_channel_members"]
+      "operations": [
+        "mcp:slack_search_public",
+        "mcp:slack_search_users",
+        "mcp:slack_search_channels",
+        "mcp:slack_read_user_profile",
+        "mcp:slack_list_channel_members"
+      ]
     },
     {
       "id": "post",
       "name": "Prepare a message or reply",
       "area": "Messages",
       "status": "Conditional",
-      "benefit": "Review the destination and text before sending a message or replying to a thread.",
+      "benefit": "Review the destination, text and time before sending, editing or scheduling a message or a reply.",
       "setup": "Use a writable alias with the required Slack scopes. A commit needs confirmation or a matching host grant.",
-      "operations": ["plan_reply", "reply", "plan_send", "send"]
+      "operations": [
+        "plan_reply",
+        "reply",
+        "plan_send",
+        "send",
+        "plan_edit",
+        "edit",
+        "plan_schedule",
+        "schedule"
+      ]
     },
     {
       "id": "manage",
       "name": "Review changes before committing",
       "area": "Actions",
       "status": "Conditional",
-      "benefit": "Preview a deletion, read marker, channel invitation or account disconnection before committing that change.",
+      "benefit": "Preview a deletion, read marker, channel invitation, reaction or account disconnection before committing that change.",
       "setup": "Use the correct alias and the required permissions. Commits require approval or a matching grant. Deletion is irreversible.",
-      "operations": ["plan_delete", "delete", "plan_mark_read", "mark_read", "plan_channel_invite", "channel_invite", "plan_revoke", "revoke"]
+      "operations": [
+        "plan_delete",
+        "delete",
+        "plan_mark_read",
+        "mark_read",
+        "plan_channel_invite",
+        "channel_invite",
+        "plan_revoke",
+        "revoke",
+        "plan_react",
+        "react",
+        "plan_unreact",
+        "unreact"
+      ]
     },
     {
       "id": "collaborate",
       "name": "Work with lists and canvases",
       "area": "Collaboration",
       "status": "Conditional",
-      "benefit": "Read a shared canvas or list and update records where Slack allows it.",
-      "setup": "The workspace server must offer these tools. Changes also depend on account scopes and host policy.",
-      "operations": ["mcp:slack_read_canvas", "mcp:slack_read_list", "mcp:slack_add_list_record", "mcp:slack_create_canvas", "mcp:slack_create_list", "mcp:slack_update_canvas", "mcp:slack_update_list", "mcp:slack_update_list_record"]
+      "benefit": "Read a shared canvas or list, create one, and add or update its records where Slack allows it.",
+      "setup": "The workspace server must offer these tools. Each change is previewed, then committed after the person confirms.",
+      "operations": [
+        "mcp:slack_read_canvas",
+        "mcp:slack_read_list",
+        "mcp:slack_add_list_record",
+        "mcp:slack_create_canvas",
+        "mcp:slack_create_list",
+        "mcp:slack_update_canvas",
+        "mcp:slack_update_list",
+        "mcp:slack_update_list_record",
+        "plan_canvas_create",
+        "canvas_create",
+        "plan_canvas_update",
+        "canvas_update",
+        "plan_list_create",
+        "list_create",
+        "plan_list_update",
+        "list_update",
+        "plan_list_record_add",
+        "list_record_add",
+        "plan_list_record_update",
+        "list_record_update"
+      ]
     },
     {
       "id": "conversation-tools",
       "name": "Start conversations and add reactions",
       "area": "Collaboration",
       "status": "Conditional",
-      "benefit": "Find an emoji, inspect reactions or start a conversation through the tools offered by Slack.",
-      "setup": "Requires the corresponding server tools and Slack permissions. Check account access before requesting a change.",
-      "operations": ["mcp:slack_create_conversation", "mcp:slack_search_emojis", "mcp:slack_add_reaction", "mcp:slack_get_reactions"]
+      "benefit": "Create a channel with named people in it, find an emoji, or inspect reactions through the tools Slack offers.",
+      "setup": "Requires the corresponding server tools and Slack permissions. A channel creation is previewed, then committed.",
+      "operations": [
+        "mcp:slack_create_conversation",
+        "mcp:slack_search_emojis",
+        "mcp:slack_add_reaction",
+        "mcp:slack_get_reactions",
+        "plan_channel_create",
+        "channel_create"
+      ]
     },
     {
       "id": "upload",
       "name": "Request an upload location",
       "area": "Files",
       "status": "Limited",
-      "benefit": "An upload location can be requested when the server permits it. The raw completion tool is denied.",
-      "setup": "Requires a writable account. Use the reviewed send action to share files.",
-      "operations": ["mcp:slack_get_file_upload_url"]
+      "benefit": "Request an upload address, then share the uploaded file with the reviewed send action. The raw completion tool is denied.",
+      "setup": "Requires a writable account. The address request is previewed, then committed.",
+      "operations": [
+        "plan_file_upload_url",
+        "file_upload_url",
+        "mcp:slack_get_file_upload_url"
+      ]
     },
     {
       "id": "denied",
@@ -79,7 +151,17 @@
       "status": "Limited",
       "benefit": "Identify the declared methods that the manifest explicitly denies.",
       "setup": "These entries document policy. They are unavailable as direct calls and are excluded from customer examples.",
-      "operations": ["mentions_list", "direct_list", "direct_thread_read", "mcp:slack_complete_file_upload", "mcp:slack_read_file", "mcp:slack_schedule_message", "mcp:slack_search_public_and_private", "mcp:slack_send_message", "mcp:slack_send_message_draft"]
+      "operations": [
+        "mentions_list",
+        "direct_list",
+        "direct_thread_read",
+        "mcp:slack_complete_file_upload",
+        "mcp:slack_read_file",
+        "mcp:slack_schedule_message",
+        "mcp:slack_search_public_and_private",
+        "mcp:slack_send_message",
+        "mcp:slack_send_message_draft"
+      ]
     }
   ],
   "stories": [

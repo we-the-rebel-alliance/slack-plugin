@@ -434,6 +434,151 @@ test("search forwards sort_dir and after to assistant.search.context and reports
   assert.equal(page.pageLimitReached, true)
 })
 
+test("editMessage replaces one message's text with chat.update, as the alias's own user", async () => {
+  let seen: { url: string; body: string; authorization: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body), authorization: (init.headers as Record<string, string>)["authorization"]! }
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, channel: "C0AAWORK01", ts: "1794996900.000100" }) }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, () => provider.editMessage("work", { channel: "C0AAWORK01", ts: "1794996900.000100", text: "A shorter note." }))
+  assert.equal(seen?.url, "https://slack.com/api/chat.update")
+  assert.equal(seen?.authorization, `Bearer ${ACCESS}`)
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), { channel: "C0AAWORK01", ts: "1794996900.000100", text: "A shorter note." })
+})
+
+test("editMessage maps Slack's refusals to the contract's codes", async () => {
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const cases: { error: string; code: string }[] = [
+    { error: "cant_update_message", code: "PERMISSION_DENIED" },
+    { error: "message_not_found", code: "INPUT_INVALID" },
+    { error: "ratelimited", code: "RATE_LIMITED" },
+  ]
+  for (const item of cases) {
+    const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: item.error }) })) as unknown as typeof globalThis.fetch
+    try {
+      await withFetch(stub, () => provider.editMessage("work", { channel: "C0AAWORK01", ts: "1794996900.000100", text: "Rewritten." }))
+      assert.fail(`expected ${item.code} for ${item.error}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      assert.match(message, new RegExp(`^${item.code}: `), item.error)
+      assert.equal(message.includes(ACCESS), false, "the token never appears in a refusal")
+    }
+  }
+})
+
+test("scheduleMessage posts post_at with chat.scheduleMessage and answers the scheduled id", async () => {
+  let seen: { url: string; body: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body) }
+    return {
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ ok: true, channel: "C0AAWORK01", ts: "1795085000.000700", scheduled_message_id: "Q0AASCHED01" }),
+    }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const answer = await withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "The queue switch is complete.", postAt: "1795525200", threadTs: "1795081200.000500" }))
+  assert.deepEqual(answer, { channel: "C0AAWORK01", ts: "1795085000.000700", scheduledID: "Q0AASCHED01" })
+  assert.equal(seen?.url, "https://slack.com/api/chat.scheduleMessage")
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), {
+    channel: "C0AAWORK01",
+    text: "The queue switch is complete.",
+    post_at: "1795525200",
+    thread_ts: "1795081200.000500",
+  })
+})
+
+test("scheduleMessage keeps the planned channel when Slack answers no channel or ts", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: true, scheduled_message_id: "Q0AASCHED01" }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  assert.deepEqual(await withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt: "1795525200" })), {
+    channel: "C0AAWORK01",
+    scheduledID: "Q0AASCHED01",
+  })
+})
+
+test("react adds the account's reaction with reactions.add, and already_reacted is the intent met", async () => {
+  let seen: { url: string; body: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body) }
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, () => provider.react("work", { channel: "C0AAWORK01", ts: "1794996900.000100", name: "thumbsup" }))
+  assert.equal(seen?.url, "https://slack.com/api/reactions.add")
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), { channel: "C0AAWORK01", timestamp: "1794996900.000100", name: "thumbsup" })
+
+  const already = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "already_reacted" }) })) as unknown as typeof globalThis.fetch
+  await withFetch(already, () => provider.react("work", { channel: "C0AAWORK01", ts: "1794996900.000100", name: "thumbsup" }))
+})
+
+test("unreact removes the account's reaction with reactions.remove, and no_reaction is the intent met", async () => {
+  let seen: { url: string; body: string } | undefined
+  const stub = (async (url: string, init: RequestInit) => {
+    seen = { url, body: String(init.body) }
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, () => provider.unreact("work", { channel: "C0AAWORK01", ts: "1794996900.000100", name: "thumbsup" }))
+  assert.equal(seen?.url, "https://slack.com/api/reactions.remove")
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), { channel: "C0AAWORK01", timestamp: "1794996900.000100", name: "thumbsup" })
+
+  const absent = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "no_reaction" }) })) as unknown as typeof globalThis.fetch
+  await withFetch(absent, () => provider.unreact("work", { channel: "C0AAWORK01", ts: "1794996900.000100", name: "thumbsup" }))
+})
+
+test("react and unreact still refuse a Slack error that is not the intent met", async () => {
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  for (const [method, error] of [["react", "too_many_emoji"], ["unreact", "invalid_name"]] as const) {
+    const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error }) })) as unknown as typeof globalThis.fetch
+    await assert.rejects(() => withFetch(stub, () => provider[method]("work", { channel: "C0AAWORK01", ts: "1794996900.000100", name: "thumbsup" })), /INPUT_INVALID:/, error)
+  }
+})
+
+test("invoke runs one of the alias's Slack tools, and passes exactly the vendor input it was given", async () => {
+  const seen: { id?: string; input?: unknown } = {}
+  const ctx = {
+    tool: {
+      list: async () => [
+        {
+          id: "slack-work_slack_create_canvas",
+          execute: async (input: unknown) => {
+            seen.input = input
+            return { output: { result: "Canvas created" }, content: [] }
+          },
+        },
+      ],
+    },
+    mcp: { list: async () => ({ data: [] }) },
+    integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+  }
+  const provider = createSlackProvider(ctx as never)
+  const answer = await provider.invoke("work", "slack_create_canvas", { title: "Migration notes", content: "# Notes" }, callFor("work") as never)
+  assert.deepEqual(seen.input, { title: "Migration notes", content: "# Notes" })
+  assert.equal(answer.text, "Canvas created")
+})
+
+test("invoke refuses a tool the alias's server does not list, and keeps a host refusal as PERMISSION_DENIED", async () => {
+  const missing = createSlackProvider({ tool: { list: async () => [] }, mcp: { list: async () => ({ data: [] }) }, integration: { connection: { active: async () => undefined, resolve: async () => undefined } } } as never)
+  await assert.rejects(() => missing.invoke("work", "slack_create_list", { name: "Tasks" }, callFor("work") as never), /NEEDS_SIGN_IN:/)
+  const denied = createSlackProvider({
+    tool: {
+      list: async () => [
+        {
+          id: "slack-work_slack_create_list",
+          execute: async () => {
+            throw Object.assign(new Error("blocked"), { _tag: "Permission.BlockedError" })
+          },
+        },
+      ],
+    },
+    mcp: { list: async () => ({ data: [] }) },
+    integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+  } as never)
+  await assert.rejects(() => denied.invoke("work", "slack_create_list", { name: "Tasks" }, callFor("work") as never), /PERMISSION_DENIED:/)
+})
+
 test("a provider failure is the contract's failure", () => {
   assert.throws(() => {
     throw failure("TOO_LARGE", "a page over the limit", "Read less.")

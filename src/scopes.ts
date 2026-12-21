@@ -33,6 +33,7 @@ const SCOPE_NEEDS: Readonly<Record<string, string>> = {
   "im:write": "open direct messages and mark them read",
   "mpim:history": "read group messages",
   "mpim:read": "list group messages",
+  "reactions:write": "add and remove reactions",
   "search:read.public": "search public channels",
   "search:read.private": "search private channels",
   "search:read.im": "search direct messages",
