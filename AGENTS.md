@@ -7,21 +7,7 @@ silent, they decide.
 
 ## What this plugin is
 
-Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server
-has no tool for: the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions, the
-user's direct feed (direct messages, group messages, mentions and own replies), a snapshot of the conversations an
-account can see, and a probe of the signed-in owner; every mention and direct item carries its sender, its conversation
-and thread and its Slack permalink. Its own writes are the commits of its eighteen actions: `slack.send` (`send`), which
-resolves the conversation from a person's user id or a channel id and names who it reaches, `slack.reply` (`reply`),
-`slack.edit` (`edit`), `slack.schedule` (`schedule`), `slack.react` (`react`), `slack.unreact`
-(`unreact`), `slack.delete` (`delete`), `slack.mark-read` (`mark_read`), `slack.channel-invite` (`channel_invite`),
-`slack.channel-create` (`channel_create`), `slack.canvas-create` (`canvas_create`), `slack.canvas-update`
-(`canvas_update`), `slack.list-create` (`list_create`), `slack.list-update` (`list_update`), `slack.list-record-add`
-(`list_record_add`), `slack.list-record-update` (`list_record_update`), `slack.file-upload-url` (`file_upload_url`) and
-`slack.revoke` (`revoke`). Slack's raw send, draft, schedule and file-share tools are `effect: deny`, so the send action
-is the way to post. Each account alias is one Slack workspace with its own OAuth sign-in, and one global
-Slack-app integration carries the client ID every alias signs in with. The alias's `access` is the person's choice, and
-`status` reports what a ready account cannot do yet as the contract's shortfall, with the fix that allows it.
+Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server lacks: the workspace feed, a thread detail, the conversation list, mentions, the direct feed (DMs, group messages, mentions and own replies), a channels snapshot (`slack.channels`) and an owner probe; mention and direct items carry sender, conversation, thread and permalink. Its own writes are the commits of its eighteen actions: `slack.send`, `slack.reply`, `slack.edit`, `slack.schedule`, `slack.react`, `slack.unreact`, `slack.delete`, `slack.mark-read`, `slack.channel-invite`, `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update`, `slack.file-upload-url` and `slack.revoke`. Slack's raw send, draft, schedule and file-share tools stay `effect: deny`. Each alias is one workspace with its own OAuth sign-in under one global Slack-app client ID; `status` reports shortfalls and fixes.
 
 ## Names
 
