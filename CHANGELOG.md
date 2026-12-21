@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.13 (2026-12-21)
 
 - **Four sources.** Adds the `slack.channels` snapshot source, a `table` of the conversations an account can see, read by
   `channels_snapshot` through `slack_list_user_channels`. The workspace, mentions and direct feeds are unchanged.
@@ -13,6 +13,9 @@
   recorded `inputSchema` declares (`canvas_id` with `action`, `columns`, `updated_columns`, `content_length`). The
   `slack.draft` action is not declared: it would commit through `slack_send_message_draft`, which stays `effect: deny`.
 - **`reactions:write`** joins the Read and write default scopes, and the app manifest and connection screens describe it.
+- The channel snapshot source and the twelve new actions arrived in `#116`.
+- `package.json`, `package-lock.json`, the built `dist/index.js`, `fixtures/conformance.json`, the install pins and this
+  changelog name version `0.0.13`.
 
 ## 0.0.12 (2026-12-20)
 
