@@ -105,6 +105,12 @@ export interface ToolCall {
   progress(update?: Readonly<Record<string, unknown>>): Promise<void>
 }
 
+/** What one of Slack's own MCP tools answered: its structured output, when it gave one, and its text parts. */
+export interface ToolAnswer {
+  readonly output?: unknown
+  readonly text: string
+}
+
 /** The input of one channel read, as Slack's `slack_read_channel` tool takes it. */
 export interface ChannelRead {
   readonly channel_id: string
@@ -147,6 +153,16 @@ export interface SlackProvider {
   invite(alias: string, input: { readonly channel: string; readonly users: readonly string[] }, signal?: AbortSignal, sessionID?: string): Promise<void>
   /** `chat.postMessage`, as the alias's own sign-in: `text` in `channel`, under `threadTs` when given. Answers the posted ts. */
   postMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly threadTs?: string }, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly ts: string }>
+  /** `chat.update`, as the alias's own sign-in: replaces the text of one of the account's own messages. */
+  editMessage(alias: string, input: { readonly channel: string; readonly ts: string; readonly text: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
+  /** `chat.scheduleMessage`: posts `text` in `channel` at `postAt`, a Unix time in seconds. Answers the message's own ts. */
+  scheduleMessage(alias: string, input: { readonly channel: string; readonly text: string; readonly postAt: string; readonly threadTs?: string }, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly ts?: string; readonly scheduledID?: string }>
+  /** `reactions.add`, as the alias's own sign-in: the account's reaction `name` on one message. */
+  react(alias: string, input: { readonly channel: string; readonly ts: string; readonly name: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
+  /** `reactions.remove`, as the alias's own sign-in: takes the account's reaction `name` off one message. */
+  unreact(alias: string, input: { readonly channel: string; readonly ts: string; readonly name: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
+  /** One of Slack's own MCP tools, run through the alias's server: the vendor tool decides its input and answer. */
+  invoke(alias: string, tool: string, input: Readonly<Record<string, unknown>>, call: ToolCall): Promise<ToolAnswer>
   /** `users.info`: who one user id is. */
   user(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackUser>
   /** `conversations.info`: what one conversation is and how many people it reaches. */

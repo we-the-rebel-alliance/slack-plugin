@@ -32,13 +32,15 @@ more. `slack_slack_read_thread` reads one thread from its channel and parent ts.
 ## Consume a feed
 
 - `tools.slack.events_list` lists the messages of the channels a call confirms, oldest first. Its scope is
-  `{ "channels": ["C…", "D…"] }`; `tools.slack.channels_list` lists the conversations a person may confirm.
+  `{ "channels": ["C…", "D…"] }`.
+- `tools.slack.channels_list` lists the conversations a person may confirm for the workspace source;
+  `tools.slack.channels_snapshot` answers the same conversations as a table snapshot, which a dashboard binds to.
 - `tools.slack.mentions_list` lists the signed-in user's mentions, each with its sender, its conversation and thread and
   its permalink. It is `effect: deny`, so it is denied at every level until a later allow rule names it.
 - `tools.slack.direct_list` lists direct messages, group messages, mentions and the user's own replies (`self: true`),
   oldest first, with a 45-second overlap lookback cursor for late-indexed search results. It is `effect: deny`, so it is
   denied at every level until a later allow rule names it.
-- All three take a cursor and answer one. Keep it per source and alias, and advance it to the returned cursor;
+- All three feeds take a cursor and answer one. Keep it per source and alias, and advance it to the returned cursor;
   `refused[]` names anything left out for good. With no cursor, a read starts 24 hours back. For `events_list` and
   `mentions_list`, the cursor keeps `since` and the scope: passing the same filter with the cursor never repeats or
   skips an event. `direct_list` is the exception: once caught up, its cursor re-lists the trailing 45-second window to

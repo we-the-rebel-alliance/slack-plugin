@@ -30,11 +30,13 @@ Fixtures and tests are synthetic: every person, channel, message and token in `f
 The default list is the consent-list reads (`channels:read`, `groups:read`, `im:read`, `mpim:read`), public-channel
 search, the user profile, the private and direct-message searches the mentions source uses, direct-message and
 group-message history, the public and private channel write scopes (`channels:write`, `groups:write`), `chat:write`,
-`im:write` and `files:write`. The write scopes let Slack's `slack_create_conversation` tool create a channel and invite
-the people named in `user_ids`, let the `channel_invite` commit add people to a channel that already exists, and let the `mark_read` commit mark
-a channel or a direct message read. `chat:write` lets the `slack.send` and `slack.reply` actions post with
-`chat.postMessage` and the `slack.delete` action remove the account's own message. `im:write` lets `slack.send` open the
-direct message with the person it names, and `files:write` lets it share the files it previewed.
+`reactions:write`, `im:write` and `files:write`. The write scopes let Slack's `slack_create_conversation` tool create a
+channel and invite the people named in `user_ids`, let the `channel_invite` commit add people to a channel that already
+exists, and let the `mark_read` commit mark a channel or a direct message read. `chat:write` lets the `slack.send`,
+`slack.reply`, `slack.edit` and `slack.schedule` actions post, edit and schedule with `chat.postMessage`, `chat.update` and
+`chat.scheduleMessage`, and the `slack.delete` action remove the account's own message. `reactions:write` lets the
+`slack.react` and `slack.unreact` actions add and remove the account's own reaction. `im:write` lets `slack.send` open
+the direct message with the person it names, and `files:write` lets it share the files it previewed.
 
 A scope the sign-in does not hold is a shortfall, never a widened grant: `sign_in` names the choice that would allow it,
 `settings` says this deployment's options do not ask for it, and `provider_admin` says the Slack app does not offer it.

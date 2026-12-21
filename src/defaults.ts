@@ -37,13 +37,14 @@ export const READ_SCOPES: readonly string[] = [
   "users:read",
 ]
 
-/** What a Read and write sign-in adds: creating a channel and inviting people, posting, sharing files and marking read. */
+/** What a Read and write sign-in adds: creating a channel and inviting people, posting, reacting, sharing files and marking read. */
 export const WRITE_SCOPES: readonly string[] = [
   "channels:write",
   "chat:write",
   "files:write",
   "groups:write",
   "im:write",
+  "reactions:write",
 ]
 
 /** The user scopes every sign-in may ask for unless the alias's profile names fewer. */
@@ -60,6 +61,7 @@ export const DEFAULT_SCOPES: readonly string[] = [
   "im:write",
   "mpim:history",
   "mpim:read",
+  "reactions:write",
   "search:read.public",
   "search:read.private",
   "search:read.im",

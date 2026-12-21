@@ -7,15 +7,19 @@ for the teams whose agents read and change their Slack content.
 
 On top of Slack's tools the plugin adds the reads Slack's MCP server has no tool for: a cursor-based workspace feed, a
 thread detail, the conversation list a person confirms, the user's mentions, the user's direct feed (direct messages,
-group messages, mentions and own replies), and a probe of the signed-in owner. It
-declares five actions, each previewed and then committed only after the person confirms: `slack.send` writes to one
+group messages, mentions and own replies), a snapshot of the conversations an account can see, and a probe of the
+signed-in owner. It
+declares nineteen actions, each previewed and then committed only after the person confirms: `slack.send` writes to one
 person, by their user id, or one channel, and names who it reaches; `slack.reply` answers a permalink's message in its
-thread; `slack.delete` removes the account's own message; `slack.mark-read` marks a conversation read; and
-`slack.channel-invite` invites people to a channel that already exists. Its own writes are those commits. Slack's raw
-send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send` resolved it. Slack's
-create-conversation tool creates a channel and invites the people named in the same `share` call; a Read and write
-sign-in asks for the write scopes these need, and a Read-only one does not. `status` lists what a ready account cannot do
-yet and whether a new sign-in, this deployment's settings, or the Slack app's administrator would allow it.
+thread; `slack.edit` replaces the account's own message text; `slack.schedule` posts a message later; `slack.draft` saves
+a draft; `slack.react` and `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's
+own message; `slack.mark-read` marks a conversation read; `slack.channel-invite` invites people to an existing channel;
+`slack.channel-create` creates one with named people; the canvas, list and upload actions change a canvas, change or add
+to a list, and request an upload address; and `slack.revoke` disconnects one alias. Its own writes are those commits.
+Slack's raw send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send` resolved it.
+Slack's create-conversation tool creates a channel and invites the people named in the same `share` call; a Read and
+write sign-in asks for the write scopes these need, and a Read-only one does not. `status` lists what a ready account
+cannot do yet and whether a new sign-in, this deployment's settings, or the Slack app's administrator would allow it.
 
 ## How it fits together
 

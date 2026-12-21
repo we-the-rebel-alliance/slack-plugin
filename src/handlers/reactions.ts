@@ -1,0 +1,182 @@
+/**
+ * `plan_react` and `react`, `plan_unreact` and `unreact`: one reaction on one message, previewed and then committed
+ * (contract §8).
+ *
+ * A reaction is the account's own: `reactions.add` and `reactions.remove` act as the signed-in Slack user, and nobody
+ * else's reaction is touched. The preview validates the conversation, the message ts and the emoji name, and writes
+ * nothing: adding a reaction again, or removing one that is not there, meets the intent, so the commit accepts Slack's
+ * `already_reacted` and `no_reaction` answers instead of refusing them. The commit takes only `{ planId }`, checks the
+ * plan is this action's and the account's, and nudges every app with `changed` for the workspace and direct feeds.
+ */
+import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { failure } from "../errors.ts"
+import type { HandlerContext } from "./index.ts"
+import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { CONVERSATION_ID, isTs } from "./messages.ts"
+import { actionInput, plannedFor, previewSchema } from "./preview.ts"
+
+/** A Slack emoji name, without its colons: `thumbsup`, `+1`, `heavy_check_mark`. */
+const EMOJI = /^[a-z0-9_+-]{1,100}$/
+
+/** The input both the action and the preview take. */
+const REACTION_INPUT: JsonSchema = {
+  type: "object",
+  properties: {
+    channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C…, G…) or direct message (D…) the message is in" },
+    ts: { type: "string", title: "Message ts", pattern: "^\\d{9,11}\\.\\d{6}$", description: "The ts of the message to react to" },
+    name: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" },
+  },
+  required: ["channel_id", "ts", "name"],
+  additionalProperties: false,
+}
+
+/** The answer both commits give: the reaction's address and whether it is now there. */
+function reactionAnswer(): JsonSchema {
+  return {
+    type: "object",
+    properties: {
+      account: { type: "string" },
+      channel_id: { type: "string" },
+      ts: { type: "string" },
+      name: { type: "string" },
+      reacted: { type: "boolean" },
+      trust: { type: "string", enum: ["untrusted"] },
+    },
+    required: ["account", "channel_id", "ts", "name", "reacted", "trust"],
+    additionalProperties: false,
+  }
+}
+
+/** The `react` answer, shared by the action's declaration and the commit's output. */
+export const REACT_OUTPUT = reactionAnswer()
+/** The `unreact` answer, shared by the action's declaration and the commit's output. */
+export const UNREACT_OUTPUT = reactionAnswer()
+
+/** The preview's input, and the action's, which adds the account selector. */
+export const REACT_INPUT = REACTION_INPUT
+export const REACT_ACTION_INPUT = actionInput(REACTION_INPUT)
+
+/** The unreact preview's input: the same fields, worded for taking a reaction off. */
+const UNREACT_INPUT: JsonSchema = {
+  type: "object",
+  properties: {
+    channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C…, G…) or direct message (D…) the message is in" },
+    ts: { type: "string", title: "Message ts", pattern: "^\\d{9,11}\\.\\d{6}$", description: "The ts of the message to take the reaction off" },
+    name: { type: "string", title: "Emoji", pattern: EMOJI.source, description: "The emoji's Slack name, without colons, such as thumbsup" },
+  },
+  required: ["channel_id", "ts", "name"],
+  additionalProperties: false,
+}
+
+/** The unreact action's input, which adds the account selector. */
+export const UNREACT_ACTION_INPUT = actionInput(UNREACT_INPUT)
+
+/** The conversation, message and emoji a reaction names, or a refusal. */
+function reactionOf(input: Readonly<Record<string, unknown>>): { readonly channel: string; readonly ts: string; readonly name: string } {
+  const channel = input["channel_id"]
+  const ts = input["ts"]
+  const name = input["name"]
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
+    throw failure("INPUT_INVALID", "the reaction's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.")
+  }
+  if (typeof ts !== "string" || !isTs(ts)) {
+    throw failure("INPUT_INVALID", "the reaction's ts is not a Slack message ts", "Pass a ts such as 1700000000.000100.")
+  }
+  if (typeof name !== "string" || !EMOJI.test(name)) {
+    throw failure("INPUT_INVALID", "the reaction's name is not a Slack emoji name", "Pass the name without colons, such as thumbsup or +1.")
+  }
+  return { channel, ts, name }
+}
+
+/** The reaction a stored plan holds, or a refusal when it is not this action's plan for this account. */
+function planned(value: unknown, method: "react" | "unreact", account: string): { readonly channel: string; readonly ts: string; readonly name: string } {
+  const plan = plannedFor(value, method, account)
+  const output = plan["output"] as Readonly<Record<string, unknown>>
+  const channel = output["channel_id"]
+  const ts = output["ts"]
+  const name = output["name"]
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof name !== "string" || !EMOJI.test(name)) {
+    throw failure("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, `Plan the reaction again, then commit the new planId.`)
+  }
+  return { channel, ts, name }
+}
+
+/** `plan_react`: preview adding the account's reaction, without adding it. */
+export function planReactHandler(_context: HandlerContext): MethodHandler {
+  return {
+    description:
+      "Preview adding a reaction from the account's own Slack user to one message: the conversation, the message ts and the emoji, with nothing added. " +
+      "It answers the planId that react commits.",
+    input: REACT_INPUT,
+    output: previewSchema("react", REACT_OUTPUT),
+    async run(input, call: MethodCall) {
+      const target = reactionOf(input)
+      return {
+        method: "react",
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: true, trust: "untrusted" as const },
+        changes: [`Add the reaction :${target.name}: to the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
+        cost: "Reacting is free; Slack's own rate limits apply.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `react`: commit a planned reaction with `reactions.add`. */
+export function reactHandler(context: HandlerContext): MethodHandler {
+  return {
+    description:
+      "Commit a plan_react: add the reaction it previewed to the same message, as the account's own Slack user. " +
+      "A reaction the account already gave is not an error. It takes only the planId plan_react answered.",
+    input: COMMIT_INPUT,
+    output: REACT_OUTPUT,
+    async run(_input, call: MethodCall) {
+      const target = planned(call.plan, "react", call.account)
+      await context.provider.react(call.account, target, call.signal, call.sessionID)
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "react" })
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "react" })
+      return { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: true, trust: "untrusted" as const }
+    },
+  }
+}
+
+/** `plan_unreact`: preview taking the account's reaction off a message, without removing it. */
+export function planUnreactHandler(_context: HandlerContext): MethodHandler {
+  return {
+    description:
+      "Preview taking the account's own reaction off one message: the conversation, the message ts and the emoji, with nothing removed. " +
+      "It answers the planId that unreact commits.",
+    input: UNREACT_INPUT,
+    output: previewSchema("unreact", UNREACT_OUTPUT),
+    async run(input, call: MethodCall) {
+      const target = reactionOf(input)
+      return {
+        method: "unreact",
+        output: { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: false, trust: "untrusted" as const },
+        changes: [`Take the reaction :${target.name}: off the message ${target.ts} in the conversation ${target.channel}, as the account's own Slack user.`],
+        cost: "Removing a reaction is free; Slack's own rate limits apply.",
+        trust: "untrusted" as const,
+      }
+    },
+  }
+}
+
+/** `unreact`: commit a planned removal with `reactions.remove`. */
+export function unreactHandler(context: HandlerContext): MethodHandler {
+  return {
+    description:
+      "Commit a plan_unreact: take the reaction it previewed off the same message, as the account's own Slack user. " +
+      "A reaction the account had not given is not an error. It takes only the planId plan_unreact answered.",
+    input: COMMIT_INPUT,
+    output: UNREACT_OUTPUT,
+    async run(_input, call: MethodCall) {
+      const target = planned(call.plan, "unreact", call.account)
+      await context.provider.unreact(call.account, target, call.signal, call.sessionID)
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "unreact" })
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "unreact" })
+      return { account: call.account, channel_id: target.channel, ts: target.ts, name: target.name, reacted: false, trust: "untrusted" as const }
+    },
+  }
+}

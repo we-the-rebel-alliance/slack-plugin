@@ -72,10 +72,18 @@ is denied at every level until a later allow rule names it for the automation's 
 
 The `mark_read` commit emits `rpc.slack.changed` with `{ capability, account, reason: "write" }` for both
 `slack.workspace` and `slack.direct`. The other actions' commits emit the same events: `reply` with reason `"reply"`,
-`send` with `"send"` and `delete` with `"delete"`. `channel_invite` emits `changed` for `slack.workspace` with reason
-`"invite"`. An app that
+`send` with `"send"`, `delete` with `"delete"`, `react` and `unreact` with `"react"` and `"unreact"`, `edit` with
+`"edit"`, and `schedule` with `"schedule"`. `channel_invite`, `draft`, `channel_create`, `canvas_create`,
+`canvas_update`, `list_create`, `list_update`, `list_record_add`, `list_record_update` and `file_upload_url` emit
+`changed` for `slack.workspace` with the method's own reason. An app that
 receives one re-reads that source for that account through RPC; the event carries no content. A missed nudge costs a
 re-read, never data.
+
+## The conversation snapshot
+
+`slack.channels` is a snapshot, not a feed: a consumer reads it on demand with `tools.slack.channels_snapshot` and gets
+one table row per conversation the account can see, with no message read. It is the list a dashboard shows beside the
+feeds, refreshed on the same `bus` nudge that tells it the workspace changed.
 
 ## App-driven reads
 

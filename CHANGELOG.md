@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Four sources.** Adds the `slack.channels` snapshot source, a `table` of the conversations an account can see, read by
+  `channels_snapshot` through `slack_list_user_channels`. The workspace, mentions and direct feeds are unchanged.
+- **Nineteen actions.** Adds thirteen preview-then-commit actions beside the existing six: `slack.react`, `slack.unreact`,
+  `slack.edit` and `slack.schedule` on Slack's Web API (`reactions.add`, `reactions.remove`, `chat.update`,
+  `chat.scheduleMessage`), and `slack.draft`, `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`,
+  `slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update` and
+  `slack.file-upload-url` through the alias's own Slack MCP tools. Every commit takes only `{ planId }`, checks the plan
+  is its own method's and account's, and emits `changed`.
+- **`reactions:write`** joins the Read and write default scopes, and the app manifest and connection screens describe it.
+
 ## 0.0.12 (2026-12-20)
 
 - Export Slack connection instructions, permission descriptions and icons for neutral and branded hosts.

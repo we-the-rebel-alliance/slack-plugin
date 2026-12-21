@@ -32,9 +32,17 @@ refusal: say what was refused and why.
 ## What it can do
 
 The plugin's own methods: `status`, `accounts_list`, `probe`, `events_list`, `thread_read`, `channels_list`,
-`mentions_list`, `direct_list`, `direct_thread_read`, and five actions, each a preview and a commit: `slack.send`
+`mentions_list`, `direct_list`, `direct_thread_read`, and nineteen actions, each a preview and a commit: `slack.send`
 (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`), `slack.delete` (`plan_delete`, `delete`),
 `slack.mark-read` (`plan_mark_read`, `mark_read`) and `slack.channel-invite` (`plan_channel_invite`, `channel_invite`).
+The reaction, edit, schedule, draft, channel-create, canvas, list and upload actions follow the same pattern: `slack.react`
+(`plan_react`, `react`), `slack.unreact` (`plan_unreact`, `unreact`), `slack.edit` (`plan_edit`, `edit`), `slack.schedule`
+(`plan_schedule`, `schedule`), `slack.draft` (`plan_draft`, `draft`), `slack.channel-create` (`plan_channel_create`,
+`channel_create`), `slack.canvas-create` (`plan_canvas_create`, `canvas_create`), `slack.canvas-update`
+(`plan_canvas_update`, `canvas_update`), `slack.list-create` (`plan_list_create`, `list_create`), `slack.list-update`
+(`plan_list_update`, `list_update`), `slack.list-record-add` (`plan_list_record_add`, `list_record_add`),
+`slack.list-record-update` (`plan_list_record_update`, `list_record_update`) and `slack.file-upload-url`
+(`plan_file_upload_url`, `file_upload_url`).
 Slack's own MCP tools are passed through for search, channel and thread reads,
 canvases, lists, reactions and conversations; `slack-search` covers the read workflow, and their names are the plugin's
 tool names (`slack_slack_read_channel`, …). For a feed, `tools.slack.events_list` reads the workspace source,
@@ -104,10 +112,12 @@ it to the preview's text at plan time, so the person approving sees exactly what
 that same text, so an agent cannot drop it. An alias turns it off for itself alone with `"attribution": false` in its
 profile; another alias keeps it. Never ask for it to be turned off to fit a message: shorten the message instead.
 
-To create a channel and invite named people, call Slack's create-conversation tool with `channel_name` and their
-`user_ids`. It creates the channel and invites them in one `share` call, which asks at `ask-changes` and is off at
-`read-only`. For a channel that already exists, preview with `tools.slack.plan_channel_invite`, passing `channel` and
-`users` (one to 100 user ids), show the person the channel and the people, then commit with
+To create a channel and invite named people, preview with `tools.slack.plan_channel_create`, passing the channel's `name`,
+whether it is `is_private`, and one to 100 `users` by user id, show the person the name and the people, then commit with
+`tools.slack.channel_create` and the plan's `planId`. It is a `share`, and its commit asks at every access level and is
+off at `read-only`; the commit runs Slack's own create-conversation tool, which creates the channel and invites the
+people in one call. For a channel that already exists, preview with `tools.slack.plan_channel_invite`, passing `channel`
+and `users` (one to 100 user ids), show the person the channel and the people, then commit with
 `tools.slack.channel_invite` and the plan's `planId`. It is a `share` too, and its commit asks at every access level
 and is off at `read-only`. Slack refuses the whole list if anyone cannot
 join, and a call that names one person already in the channel is the one accepted case, so invite only the people who
@@ -117,6 +127,25 @@ Read and write. If a tool is missing, call `tools.slack.status` rather than repo
 channels: it lists a shortfall with what the account cannot do and its fix. A `sign_in` shortfall needs the person to
 sign in again with Read and write; a `provider_admin` one is a scope the Slack app's administrator adds from
 `docs/slack-app-manifest.json`; a `settings` one means this deployment's options do not ask for it.
+
+## React, edit and schedule
+
+- `slack.react` and `slack.unreact`: preview with `tools.slack.plan_react` or `tools.slack.plan_unreact`, passing the
+  `channel_id`, the message `ts` and the emoji `name` without colons, then commit with `tools.slack.react` or
+  `tools.slack.unreact` and the plan's `planId`. They touch only the account's own reaction, need `reactions:write`, and
+  treat an already-given or already-absent reaction as done.
+- `slack.edit`: preview with `tools.slack.plan_edit`, passing the message's `permalink` and the new `text`, then commit
+  with `tools.slack.edit`. It changes only the account's own message and refuses anyone else's. Do not add the agent line
+  to an edit: the message keeps the line its first send or reply gave it.
+- `slack.schedule`: preview with `tools.slack.plan_schedule`, passing `to` (a person's user id, or a channel id), the
+  `text` and `post_at`, a Unix time in seconds in the future, then commit with `tools.slack.schedule`. A direct message's
+  `D…` id is refused, as for a send, and the text ends with the agent line.
+
+Canvases and lists: `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`,
+`slack.list-record-add` and `slack.list-record-update` each preview with their `plan_*` method and commit with the same
+name without the prefix, running Slack's own tool. An upload address is `slack.file-upload-url`: preview with
+`tools.slack.plan_file_upload_url` and the file's `filename` and `length`, then commit with
+`tools.slack.file_upload_url`; nothing is uploaded until the file's bytes go to the address it answers.
 
 ## Refusals are reported, never worked around
 

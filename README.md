@@ -53,9 +53,10 @@ for the teams whose agents read and change their Slack content.
 - Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
   and the exact text, and posts them only after the person confirms. It carries the same line saying an agent sent it.
 - Deletes a message the account itself posted, behind one confirmation.
-- Reacts to a message and uploads a file.
+- Edits the account's own message, schedules a message for a later time, and saves a draft.
+- Reacts to a message, takes its own reaction off, and requests an upload address.
 - Creates a channel and invites named people to it, invites people to a channel that already exists, and creates and
-  updates canvases and lists.
+  updates canvases and lists and their records.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
 
@@ -83,12 +84,15 @@ for the teams whose agents read and change their Slack content.
   plugin classifies them for access and does not proxy them.
 - **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
   sign-in, cursors and tool rules.
-- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `mentions_list`, `direct_list`,
-  `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
-- **Five declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
-  who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.delete` removes the
-  account's own message; `slack.mark-read` marks a conversation read; and `slack.channel-invite` adds people to an
-  existing channel. Each previews, then commits only the plan the person confirmed.
+- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`,
+  `direct_list`, `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
+- **Nineteen declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
+  who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.edit` replaces the
+  account's own text; `slack.schedule` posts a message later; `slack.draft` saves a draft; `slack.react` and
+  `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own message; `slack.mark-read`
+  marks a conversation read; `slack.channel-invite` adds people to an existing channel; `slack.channel-create` creates
+  one with named people; the canvas, list and upload actions change canvases and lists and request an upload address; and
+  `slack.revoke` disconnects one alias. Each previews, then commits only the plan the person confirmed.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
 - **Confirmed writes.** The actions' commits and Slack's writes need an OpenCode ask or a host-signed grant; an allow
@@ -222,6 +226,33 @@ MIT. See [LICENSE](LICENSE).
 | `mcp:slack_update_canvas` | write | optional | none |
 | `mcp:slack_update_list` | write | optional | none |
 | `mcp:slack_update_list_record` | write | optional | none |
+| `plan_react` | read | optional | none |
+| `react` | write | optional | `auth.test`, `reactions.add` |
+| `plan_unreact` | read | optional | none |
+| `unreact` | write | optional | `auth.test`, `reactions.remove` |
+| `plan_edit` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
+| `edit` | send | optional | `auth.test`, `conversations.replies`, `chat.update` |
+| `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
+| `schedule` | send | optional | `auth.test`, `chat.scheduleMessage` |
+| `plan_draft` | read | optional | none |
+| `draft` | send | optional | `slack_send_message_draft` |
+| `plan_channel_create` | read | optional | none |
+| `channel_create` | share | optional | `slack_create_conversation` |
+| `plan_canvas_create` | read | optional | none |
+| `canvas_create` | write | optional | `slack_create_canvas` |
+| `plan_canvas_update` | read | optional | none |
+| `canvas_update` | write | optional | `slack_update_canvas` |
+| `plan_list_create` | read | optional | none |
+| `list_create` | write | optional | `slack_create_list` |
+| `plan_list_update` | read | optional | none |
+| `list_update` | write | optional | `slack_update_list` |
+| `plan_list_record_add` | read | optional | none |
+| `list_record_add` | write | optional | `slack_add_list_record` |
+| `plan_list_record_update` | read | optional | none |
+| `list_record_update` | write | optional | `slack_update_list_record` |
+| `plan_file_upload_url` | read | optional | none |
+| `file_upload_url` | write | optional | `slack_get_file_upload_url` |
+| `channels_snapshot` | read | optional | `slack_list_user_channels` |
 
 ### Sources
 
@@ -230,6 +261,7 @@ MIT. See [LICENSE](LICENSE).
 | `slack.workspace` | events | `message` | `events_list` | free |
 | `slack.mentions` | events | `message` | `mentions_list` | free |
 | `slack.direct` | events | `message` | `direct_list` | free |
+| `slack.channels` | snapshot | `table` | `channels_snapshot` | free |
 
 ### Actions
 
@@ -241,6 +273,19 @@ MIT. See [LICENSE](LICENSE).
 | `slack.mark-read` | local | `plan_mark_read` | `mark_read` |
 | `slack.channel-invite` | notify | `plan_channel_invite` | `channel_invite` |
 | `slack.revoke` | local | `plan_revoke` | `revoke` |
+| `slack.react` | local | `plan_react` | `react` |
+| `slack.unreact` | local | `plan_unreact` | `unreact` |
+| `slack.edit` | notify | `plan_edit` | `edit` |
+| `slack.schedule` | notify | `plan_schedule` | `schedule` |
+| `slack.draft` | local | `plan_draft` | `draft` |
+| `slack.channel-create` | notify | `plan_channel_create` | `channel_create` |
+| `slack.canvas-create` | local | `plan_canvas_create` | `canvas_create` |
+| `slack.canvas-update` | local | `plan_canvas_update` | `canvas_update` |
+| `slack.list-create` | local | `plan_list_create` | `list_create` |
+| `slack.list-update` | local | `plan_list_update` | `list_update` |
+| `slack.list-record-add` | local | `plan_list_record_add` | `list_record_add` |
+| `slack.list-record-update` | local | `plan_list_record_update` | `list_record_update` |
+| `slack.file-upload-url` | local | `plan_file_upload_url` | `file_upload_url` |
 
 ### Bus events
 

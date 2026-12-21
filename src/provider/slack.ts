@@ -24,6 +24,7 @@ import type {
   SlackProvider,
   SlackUser,
   ThreadRead,
+  ToolAnswer,
   ToolCall,
 } from "./types.ts"
 
@@ -313,6 +314,47 @@ export function createSlackProvider(
 
     async deleteMessage(alias, input: { readonly channel: string; readonly ts: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
       await web(alias, "chat.delete", { channel: input.channel, ts: input.ts }, signal, undefined, sessionID)
+    },
+
+    async editMessage(alias, input: { readonly channel: string; readonly ts: string; readonly text: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      await web(alias, "chat.update", { channel: input.channel, ts: input.ts, text: input.text }, signal, undefined, sessionID)
+    },
+
+    async scheduleMessage(
+      alias,
+      input: { readonly channel: string; readonly text: string; readonly postAt: string; readonly threadTs?: string },
+      signal?: AbortSignal,
+      sessionID?: string,
+    ): Promise<{ readonly channel: string; readonly ts?: string; readonly scheduledID?: string }> {
+      const params = {
+        channel: input.channel,
+        text: input.text,
+        post_at: input.postAt,
+        ...(input.threadTs === undefined ? {} : { thread_ts: input.threadTs }),
+      }
+      const { body } = await web(alias, "chat.scheduleMessage", params, signal, undefined, sessionID)
+      const channel = text(body["channel"])
+      const ts = text(body["ts"])
+      const scheduledID = text(body["scheduled_message_id"])
+      return {
+        channel: channel !== undefined && CONVERSATION_ID.test(channel) ? channel : input.channel,
+        ...(ts === undefined || !isTs(ts) ? {} : { ts }),
+        ...(scheduledID === undefined ? {} : { scheduledID }),
+      }
+    },
+
+    async react(alias, input: { readonly channel: string; readonly ts: string; readonly name: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      // The same reaction from the same user is already there: Slack's `already_reacted` is the intent met.
+      await web(alias, "reactions.add", { channel: input.channel, timestamp: input.ts, name: input.name }, signal, { accept: ["already_reacted"] }, sessionID)
+    },
+
+    async unreact(alias, input: { readonly channel: string; readonly ts: string; readonly name: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      // A reaction the person already took off is not there: `no_reaction` is the intent met.
+      await web(alias, "reactions.remove", { channel: input.channel, timestamp: input.ts, name: input.name }, signal, { accept: ["no_reaction"] }, sessionID)
+    },
+
+    async invoke(alias, tool: string, input: Readonly<Record<string, unknown>>, call: ToolCall): Promise<ToolAnswer> {
+      return callTool(ctx, alias, server(alias), tool, input, call)
     },
   }
 }

@@ -24,8 +24,9 @@ Two ways into Slack, both with the account's own sign-in:
   `slack_read_channel`, `slack_read_thread` and `slack_list_user_channels` through the host's executor for
   `<server>_<tool>`, with the caller's own context. The person's rules for that tool apply to the inner call, and the
   plugin never sees the MCP credential.
-- **Slack's Web API.** `probe`, `mentions_list`, `direct_list` and the five actions' plans and commits use
-  `auth.test`, `assistant.search.context`, `conversations.mark`, `conversations.invite`, `chat.postMessage`,
+- **Slack's Web API.** `probe`, `mentions_list`, `direct_list`, the reactions, the edit, the schedule and the plans and
+  commits of the actions that have no vendor tool use `auth.test`, `assistant.search.context`, `conversations.mark`,
+  `conversations.invite`, `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`,
   `chat.delete`, `conversations.open`, `conversations.info`, `conversations.replies`, `users.info` and
   `files.completeUploadExternal` at `https://slack.com/api/`. They resolve the alias's MCP sign-in through
   `ctx.integration.connection` (OpenCode refreshes it near expiry) and put the access token in one `Authorization`
