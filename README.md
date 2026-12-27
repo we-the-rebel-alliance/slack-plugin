@@ -113,11 +113,12 @@ every time on direct calls.
   follows the access level. Slack's text, permissions and raw tools stay outside the confirmed plan.
 - **What works on stock OpenCode.** All 73 methods, including the eight tool-backed actions, preview and commit on
   stock OpenCode.
-- **Seven private reads ask.** `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search, Slack's
-  file read, Slack's canvas read and Slack's list read carry `effect: "ask"`, so they ask freshly every time with
-  `metadata.required: true` and no saved answer at every access level, under `all` too. `events_list` and `thread_read`
-  refuse direct and group direct messages (pointing to `direct_list` and `direct_thread_read`), and raw
-  `slack_read_channel` and `slack_read_thread` force a question unless the id is already known as a channel. `direct_thread_read` takes the
+- **Four private reads ask.** Slack's private search (`slack_search_public_and_private`), file read (`slack_read_file`),
+  canvas read (`slack_read_canvas`) and list read (`slack_read_list`) carry `effect: "ask"`, so they ask freshly every
+  time with `metadata.required: true` and no saved answer at every access level, under `all` too. `mentions_list`,
+  `direct_list` and `direct_thread_read` follow the person's access rules. `events_list` and `thread_read` refuse direct
+  and group direct messages (pointing to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and
+  `slack_read_thread` force a question unless the id is already known as a channel. `direct_thread_read` takes the
   stable `slack-thread:<channel>:<ts>` field from a selected `direct_list` event, pins its live bounded in-memory page
   snapshot(s) at entry, and requires the same account, workspace, user, session, scopes and trusted credential revision.
   It revalidates the binding, revocation and pinned snapshots after async work before delivery, refuses paths without a
@@ -211,12 +212,12 @@ MIT. See [LICENSE](LICENSE).
 | `status` | read | none | `auth.test` |
 | `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
-| `events_list` | read | optional | `auth.test`, `conversations.info`, `slack_read_channel` |
-| `thread_read` | read | optional | `auth.test`, `conversations.info`, `slack_read_thread` |
-| `channels_list` | read | optional | `slack_list_user_channels` |
+| `events_list` | read | optional | `auth.test`, `conversations.info`, `conversations.history`, `users.conversations`, `slack_list_user_channels`, `slack_read_channel` |
+| `thread_read` | read | optional | `auth.test`, `conversations.info`, `conversations.replies`, `slack_read_thread` |
+| `channels_list` | read | optional | `users.conversations`, `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
-| `direct_thread_read` | read | optional | `auth.test`, `assistant.search.context`, `slack_read_thread` |
+| `direct_thread_read` | read | optional | `auth.test`, `assistant.search.context`, `conversations.replies`, `slack_read_thread` |
 | `plan_reply` | read | optional | `auth.test`, `conversations.info`, `users.info` |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.info`, `files.info` |
@@ -280,7 +281,7 @@ MIT. See [LICENSE](LICENSE).
 | `list_record_update` | write | optional | `auth.test`, `slack_update_list_record` |
 | `plan_file_upload_url` | read | optional | `auth.test` |
 | `file_upload_url` | write | optional | `auth.test`, `slack_get_file_upload_url` |
-| `channels_snapshot` | read | optional | `slack_list_user_channels` |
+| `channels_snapshot` | read | optional | `users.conversations`, `slack_list_user_channels` |
 
 ### Sources
 

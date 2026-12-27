@@ -93,7 +93,7 @@ test("the manifest declares direct_list, direct_thread_read and slack.direct wit
   assert.equal(detailMethod.class, "read")
   assert.equal(detailMethod.accounts, "optional")
   assert.equal(detailMethod.effect, undefined)
-  assert.deepEqual(detailMethod.operations, ["auth.test", "assistant.search.context", "slack_read_thread"])
+  assert.deepEqual(detailMethod.operations, ["auth.test", "assistant.search.context", "conversations.replies", "slack_read_thread"])
 
   const source = manifest.sources.find((entry) => entry.id === "slack.direct")
   assert.ok(source !== undefined, "slack.direct is declared")
@@ -108,7 +108,7 @@ test("the manifest declares direct_list, direct_thread_read and slack.direct wit
   assert.deepEqual(source.signals, ["bus"])
   assert.equal(source.private, true)
   assert.deepEqual(source.cost, { class: "free" })
-  assert.deepEqual(source.maxBytes, 65536)
+  assert.equal(source.maxBytes, 65536)
   assert.deepEqual(source.urlHosts, ["*.slack.com"])
   assert.deepEqual(source.details, [{ id: "slack.direct.thread", method: "direct_thread_read", from: ["thread"] }])
 

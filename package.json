@@ -290,6 +290,9 @@
         "operations": [
           "auth.test",
           "conversations.info",
+          "conversations.history",
+          "users.conversations",
+          "slack_list_user_channels",
           "slack_read_channel"
         ]
       },
@@ -299,6 +302,7 @@
         "operations": [
           "auth.test",
           "conversations.info",
+          "conversations.replies",
           "slack_read_thread"
         ]
       },
@@ -306,6 +310,7 @@
         "class": "read",
         "accounts": "optional",
         "operations": [
+          "users.conversations",
           "slack_list_user_channels"
         ]
       },
@@ -331,6 +336,7 @@
         "operations": [
           "auth.test",
           "assistant.search.context",
+          "conversations.replies",
           "slack_read_thread"
         ]
       },
@@ -812,6 +818,7 @@
         "class": "read",
         "accounts": "optional",
         "operations": [
+          "users.conversations",
           "slack_list_user_channels"
         ]
       }

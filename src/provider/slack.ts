@@ -263,6 +263,68 @@ export function createSlackProvider(
     }
     return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
   }
+  const listConversations = async (
+    alias: string,
+    call: ToolCall,
+    opts: { readonly types: string; readonly maxPages: number; readonly maxItems: number; readonly excludeArchived: boolean; readonly excludeDirect: boolean },
+  ): Promise<ChannelListing> => {
+    const seen = new Map<string, ChannelOption>()
+    const used = new Set<string>()
+    let cursor: string | undefined
+    // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
+    let truncated = false
+    for (let page = 0; page < opts.maxPages; page++) {
+      let answer: ToolAnswer
+      if (broker?.isBroker(alias) === true) {
+        const params: Record<string, string> = {
+          types: opts.types,
+          limit: "200",
+          ...(opts.excludeArchived ? { exclude_archived: "true" } : {}),
+          ...(cursor === undefined ? {} : { cursor }),
+        }
+        const { body } = await web(alias, "users.conversations", params, call.signal, undefined, call.sessionID)
+        if (!Array.isArray(body["channels"])) {
+          throw failure("UNAVAILABLE", `Slack's users.conversations returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        const filtered = opts.excludeDirect
+          ? body["channels"].filter((entry) => {
+              if (!isRecord(entry)) return false
+              const id = typeof entry["id"] === "string" ? entry["id"] : ""
+              if (id.startsWith("D")) return false
+              if (entry["is_im"] === true || entry["is_mpim"] === true) return false
+              return true
+            })
+          : body["channels"]
+        answer = { output: { ...body, channels: filtered }, text: "" }
+      } else {
+        const toolInput = {
+          types: opts.types,
+          limit: 200,
+          ...(opts.excludeArchived ? { exclude_archived: true } : {}),
+          ...(cursor === undefined ? {} : { cursor }),
+        }
+        answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", toolInput, call, mcpAllowance)
+      }
+      const listed = channelOptions(answer)
+      for (const option of listed.options) {
+        if (opts.excludeDirect && option.id.startsWith("D")) continue
+        if (seen.has(option.id)) continue
+        if (seen.size >= opts.maxItems) {
+          truncated = true
+          break
+        }
+        seen.set(option.id, option)
+      }
+      if (truncated || listed.next === undefined) break
+      if (used.has(listed.next) || page === opts.maxPages - 1) {
+        truncated = true
+        break
+      }
+      cursor = listed.next
+      used.add(cursor)
+    }
+    return { options: [...seen.values()], truncated }
+  }
   return {
     asOf: () => new Date().toISOString(),
 
@@ -333,7 +395,8 @@ export function createSlackProvider(
           ...(input.latest === undefined ? {} : { latest: input.latest }),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         }
-        const { body } = await web(alias, "conversations.history", params, call.signal, undefined, call.sessionID)
+        // Keep message text intact so handlers' `screenEvents` detects and refuses secret-bearing messages/threads.
+        const { body } = await web(alias, "conversations.history", params, call.signal, { rawBody: true }, call.sessionID)
         return channelPage({ output: body, text: "" })
       }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
@@ -348,7 +411,8 @@ export function createSlackProvider(
           limit: String(input.limit ?? 100),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         }
-        const { body } = await web(alias, "conversations.replies", params, call.signal, undefined, call.sessionID)
+        // Keep message text intact so handlers' `screenEvents` applies whole-thread secret refusal.
+        const { body } = await web(alias, "conversations.replies", params, call.signal, { rawBody: true }, call.sessionID)
         return channelPage({ output: body, text: "" })
       }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_thread", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
@@ -356,105 +420,23 @@ export function createSlackProvider(
     },
 
     async listChannels(alias, call: ToolCall): Promise<ChannelListing> {
-      const seen = new Map<string, ChannelOption>()
-      const used = new Set<string>()
-      let cursor: string | undefined
-      // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
-      let truncated = false
-      for (let page = 0; page < LIST_PAGES; page++) {
-        let answer: ToolAnswer
-        if (broker?.isBroker(alias) === true) {
-          const { body } = await web(
-            alias,
-            "users.conversations",
-            { types: CHANNEL_TYPES, limit: "200", ...(cursor === undefined ? {} : { cursor }) },
-            call.signal,
-            undefined,
-            call.sessionID,
-          )
-          const rawChannels = Array.isArray(body["channels"]) ? body["channels"] : []
-          for (const entry of rawChannels) {
-            if (!isRecord(entry) || typeof entry["id"] !== "string" || !CONVERSATION_ID.test(entry["id"])) continue
-            const isIm = entry["is_im"]
-            const isMpim = entry["is_mpim"]
-            if (typeof isIm !== "boolean" || typeof isMpim !== "boolean") continue
-            const kind: ConversationKind = isIm ? "im" : isMpim ? "mpim" : entry["is_private"] === true || entry["is_group"] === true ? "private" : "public"
-            onConversation?.(alias, call.sessionID, { id: entry["id"], kind, archived: entry["is_archived"] === true })
-          }
-          answer = { output: body, text: "" }
-        } else {
-          answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call, mcpAllowance)
-        }
-        const listed = channelOptions(answer)
-        for (const option of listed.options) {
-          if (seen.has(option.id)) continue
-          if (seen.size >= MAX_OPTIONS) {
-            // Slack listed more conversations than a confirm screen takes: the rest are unread.
-            truncated = true
-            break
-          }
-          seen.set(option.id, option)
-        }
-        if (truncated || listed.next === undefined) break
-        // A cursor already used would read the same page again, so paging cannot go further: the list is short.
-        if (used.has(listed.next) || page === LIST_PAGES - 1) {
-          truncated = true
-          break
-        }
-        cursor = listed.next
-        used.add(cursor)
-      }
-      return { options: [...seen.values()], truncated }
+      return listConversations(alias, call, {
+        types: CHANNEL_TYPES,
+        maxPages: LIST_PAGES,
+        maxItems: MAX_OPTIONS,
+        excludeArchived: false,
+        excludeDirect: false,
+      })
     },
 
-    async listAllChannels(alias, call: ToolCall, options?: { readonly types?: string }): Promise<ChannelListing> {
-      const types = options?.types ?? WORKSPACE_CHANNEL_TYPES
-      const seen = new Map<string, ChannelOption>()
-      const used = new Set<string>()
-      let cursor: string | undefined
-      let truncated = false
-      for (let page = 0; page < DISCOVER_PAGES; page++) {
-        let answer: ToolAnswer
-        if (broker?.isBroker(alias) === true) {
-          const { body } = await web(
-            alias,
-            "users.conversations",
-            { types, limit: "200", ...(cursor === undefined ? {} : { cursor }) },
-            call.signal,
-            undefined,
-            call.sessionID,
-          )
-          const rawChannels = Array.isArray(body["channels"]) ? body["channels"] : []
-          for (const entry of rawChannels) {
-            if (!isRecord(entry) || typeof entry["id"] !== "string" || !CONVERSATION_ID.test(entry["id"])) continue
-            const isIm = entry["is_im"]
-            const isMpim = entry["is_mpim"]
-            if (typeof isIm !== "boolean" || typeof isMpim !== "boolean") continue
-            const kind: ConversationKind = isIm ? "im" : isMpim ? "mpim" : entry["is_private"] === true || entry["is_group"] === true ? "private" : "public"
-            onConversation?.(alias, call.sessionID, { id: entry["id"], kind, archived: entry["is_archived"] === true })
-          }
-          answer = { output: body, text: "" }
-        } else {
-          answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call, mcpAllowance)
-        }
-        const listed = channelOptions(answer)
-        for (const option of listed.options) {
-          if (seen.has(option.id)) continue
-          if (seen.size >= MAX_DISCOVERED_CHANNELS) {
-            truncated = true
-            break
-          }
-          seen.set(option.id, option)
-        }
-        if (truncated || listed.next === undefined) break
-        if (used.has(listed.next) || page === DISCOVER_PAGES - 1) {
-          truncated = true
-          break
-        }
-        cursor = listed.next
-        used.add(cursor)
-      }
-      return { options: [...seen.values()], truncated }
+    async listAllChannels(alias, call: ToolCall, options?: { readonly types?: string; readonly excludeArchived?: boolean; readonly excludeDirect?: boolean }): Promise<ChannelListing> {
+      return listConversations(alias, call, {
+        types: options?.types ?? WORKSPACE_CHANNEL_TYPES,
+        maxPages: DISCOVER_PAGES,
+        maxItems: MAX_DISCOVERED_CHANNELS,
+        excludeArchived: options?.excludeArchived === true,
+        excludeDirect: options?.excludeDirect === true,
+      })
     },
 
     async search(alias, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage> {

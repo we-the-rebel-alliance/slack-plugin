@@ -379,6 +379,7 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   const data = record(output)
   const meta = record(data["response_metadata"])
   const label = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim().replace(/\s+/g, " ").slice(0, 120) : undefined)
+  const cursorOf = (value: unknown) => (typeof value === "string" && value.trim() !== "" && value.trim().length <= 4096 ? value.trim() : undefined)
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item): ChannelOption[] => {
       const entry = record(item)
@@ -386,7 +387,7 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
       const name = label(entry["name"])
       return id === undefined ? [] : [{ id, ...(name === undefined ? {} : { label: name }) }]
     })
-    const next = label(meta["next_cursor"]) ?? label(data["next_cursor"])
+    const next = cursorOf(meta["next_cursor"]) ?? cursorOf(data["next_cursor"])
     return next === undefined ? { options } : { options, next }
   }
   return channelLayout(answer.text)

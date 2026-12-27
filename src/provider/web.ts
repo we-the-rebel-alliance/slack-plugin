@@ -169,6 +169,8 @@ function inputNext(method: SlackApiMethod, error: string): string {
  */
 export interface WebCallOptions {
   readonly accept?: readonly string[]
+  /** Return Slack's JSON without scrubbing secret-shaped strings; used only for reads that run `screenEvents`. */
+  readonly rawBody?: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -401,7 +403,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   // An accepted error is the call's answer: the caller asked for something that is already true.
   if (body["ok"] === true || options.accept?.includes(error) === true) {
     const scopes = grantedScopes(scopesHeader)
-    return { body: scrub(body) as Record<string, unknown>, ...(scopes === undefined ? {} : { scopes }) }
+    return { body: options.rawBody === true ? body : (scrub(body) as Record<string, unknown>), ...(scopes === undefined ? {} : { scopes }) }
   }
 
   if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)

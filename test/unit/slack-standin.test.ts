@@ -1,14 +1,15 @@
 /**
- * End-to-end tests for Slack Items 1 to 3 against an in-process Slack Web API stand-in.
+ * End-to-end tests against an in-process Slack Web API stand-in.
  *
  * Covers zero-config channel discovery beyond 16 channels, excluding channels, reading mentions and direct messages
  * without forced confirmation, private-channel history scopes (`groups:history`), broker-mode credential revisions
  * for `direct_list`/`direct_thread_read`, broker-mode Web API reads (`users.conversations`, `conversations.history`,
- * `conversations.replies`), and manifest scope parity.
+ * `conversations.replies`), secret screening in broker mode, compact cursor invariants, and manifest scope parity.
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
+import { encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { DEFAULT_SCOPES, READ_SCOPES, WRITE_SCOPES } from "../../src/defaults.ts"
@@ -40,6 +41,8 @@ interface StandinState {
   readonly channels: readonly StandinChannel[]
   readonly calls: { readonly method: string; readonly params: Record<string, string>; readonly auth: string | null }[]
   failScope?: { readonly method: string; readonly channel: string; readonly needed: string }
+  dropChannelsField?: boolean
+  longCursorPrefix?: string
 }
 
 function createSlackStandin(state: StandinState): typeof globalThis.fetch {
@@ -76,17 +79,22 @@ function createSlackStandin(state: StandinState): typeof globalThis.fetch {
     }
 
     if (method === "users.conversations") {
+      if (state.dropChannelsField === true) return json({ ok: true })
       const types = new Set((params["types"] ?? "public_channel").split(","))
+      const excludeArchived = params["exclude_archived"] === "true"
       const filtered = state.channels.filter((ch) => {
+        if (excludeArchived && ch.is_archived === true) return false
         if (ch.is_im === true) return types.has("im")
         if (ch.is_mpim === true) return types.has("mpim")
         if (ch.is_private === true) return types.has("private_channel")
         return types.has("public_channel")
       })
       const limit = Number(params["limit"] ?? "200")
-      const offset = Number(params["cursor"] ?? "0")
+      const prefix = state.longCursorPrefix ?? ""
+      const rawCursor = params["cursor"] ?? ""
+      const offset = rawCursor.startsWith(prefix) ? Number(rawCursor.slice(prefix.length) || "0") : Number(rawCursor || "0")
       const slice = filtered.slice(offset, offset + limit)
-      const next = offset + limit < filtered.length ? String(offset + limit) : ""
+      const next = offset + limit < filtered.length ? `${prefix}${offset + limit}` : ""
       return json({
         ok: true,
         channels: slice.map((ch) => ({
@@ -299,7 +307,7 @@ function sampleWorkspace(count = 20): StandinState {
   }
 }
 
-test("item 3c: DEFAULT_SCOPES matches docs/slack-app-manifest.json exactly and includes groups:history, mpim:write and reactions:write", () => {
+test("DEFAULT_SCOPES matches docs/slack-app-manifest.json exactly and includes groups:history, mpim:write and reactions:write", () => {
   const app = JSON.parse(readFileSync(new URL("../../docs/slack-app-manifest.json", import.meta.url), "utf8")) as {
     readonly oauth_config: { readonly scopes: { readonly user: readonly string[] } }
   }
@@ -310,7 +318,7 @@ test("item 3c: DEFAULT_SCOPES matches docs/slack-app-manifest.json exactly and i
   assert.ok(WRITE_SCOPES.includes("reactions:write"))
 })
 
-test("item 2: missing groups:history is reported as a shortfall and surfaced as SCOPE_MISSING on private channels", async () => {
+test("missing groups:history is reported as a shortfall and surfaced as SCOPE_MISSING on explicit private channels", async () => {
   const withoutGroups = DEFAULT_SCOPES.filter((s) => s !== "groups:history")
   const shortfalls = shortfallsFor(policyOf({ access: "write" }, DEFAULT_SCOPES), withoutGroups)
   assert.ok(shortfalls.some((s) => /private channel/i.test(s.what)))
@@ -330,7 +338,7 @@ test("item 2: missing groups:history is reported as a shortfall and surfaced as 
   )
 })
 
-test("item 3a: broker accounts expose a stable opaque credentialRevision and allow direct_list and direct_thread_read", async () => {
+test("broker accounts expose a stable opaque credentialRevision and allow direct_list and direct_thread_read", async () => {
   const state = sampleWorkspace(4)
   const tokenRef = { value: ["xoxp", "standin", "broker", "one"].join("-") }
   const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
@@ -360,7 +368,7 @@ test("item 3a: broker accounts expose a stable opaque credentialRevision and all
   })
 })
 
-test("item 3b: broker mode reads channels, threads and channel lists via Slack Web API without MCP tools", async () => {
+test("broker mode reads channels, threads and channel lists via Slack Web API without MCP tools", async () => {
   const state = sampleWorkspace(3)
   const tokenRef = { value: ["xoxp", "standin", "webapi"].join("-") }
   const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
@@ -384,7 +392,7 @@ test("item 3b: broker mode reads channels, threads and channel lists via Slack W
   })
 })
 
-test("item 1a and 1b: empty events.channels discovers all joined channels (>16) including private ones, and events.excludeChannels removes channels", async () => {
+test("empty events.channels discovers all joined channels (>16) including private ones, and events.excludeChannels removes channels", async () => {
   const state = sampleWorkspace(20)
   const tokenRef = { value: ["xoxp", "standin", "auto"].join("-") }
   const context = makeBrokerContext(
@@ -419,14 +427,208 @@ test("item 1a and 1b: empty events.channels discovers all joined channels (>16) 
     assert.equal(seen.has("C0STANDIN04"), false)
     assert.equal(seen.has("G0STANDIN05"), false)
     assert.equal(seen.has("G0STANDIN10"), true)
-    assert.equal(seen.has("C0STANDIN20".replace("C0STANDIN20", "G0STANDIN20")), true)
+    assert.equal(seen.has("G0STANDIN20"), true)
   })
 })
 
-test("item 1c: reading one's own mentions and direct messages does not ask at access all", () => {
+test("reading one's own mentions and direct messages does not ask at access all", () => {
   const rules = rulesFor(manifest, "all", ["corp"])
   assert.equal(evaluate(rules, "slack.mentions_list", "*"), "allow")
   assert.equal(evaluate(rules, "slack.direct_list", "*"), "allow")
   assert.equal(evaluate(rules, "slack.direct_thread_read", "*"), "allow")
   assert.equal(evaluate(rules, "slack.events_list", "*"), "allow")
+})
+
+test("broker mode preserves message text for secret screening and compact cursor does not count refused secrets against limit", async () => {
+  const fakeSecret = ["ghp", "A".repeat(36)].join("_")
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      {
+        id: "C0SECRET001",
+        name: "chan-secret",
+        messages: [
+          { ts: "1797725001.000100", user: "U0PEER0001", text: `key is ${fakeSecret}` },
+          { ts: "1797725002.000100", user: "U0PEER0001", text: "normal message after secret" },
+        ],
+      },
+      {
+        id: "C0THREAD002",
+        name: "chan-thread",
+        messages: [
+          { ts: "1797725010.000100", user: "U0PEER0001", text: "thread root" },
+          { ts: "1797725011.000100", user: "U0PEER0001", text: `reply ${fakeSecret}`, thread_ts: "1797725010.000100" },
+        ],
+      },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "secret"].join("-") }
+  const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const handlers = createHandlers(context)
+
+  await withFetch(createSlackStandin(state), async () => {
+    const page = (await handlers["events_list"]!.run(
+      { source: "workspace", since: SINCE, limit: 1 },
+      makeCall("corp") as never,
+    )) as {
+      readonly events: readonly { readonly external_id: string; readonly text: string }[]
+      readonly refused?: readonly { readonly external_id: string; readonly reason: string }[]
+      readonly more: boolean
+    }
+    assert.equal(page.refused?.length, 1)
+    assert.equal(page.refused?.[0]?.external_id, "C0SECRET001:1797725001.000100")
+    assert.equal(page.refused?.[0]?.reason, "secret")
+    assert.equal(page.events.length, 1)
+    assert.equal(page.events[0]?.external_id, "C0SECRET001:1797725002.000100")
+    assert.equal(page.events[0]?.text, "normal message after secret")
+    assert.equal(page.more, true)
+
+    await assert.rejects(
+      () =>
+        handlers["thread_read"]!.run(
+          { scope: { channels: ["C0THREAD002"] }, fields: { thread: "slack-thread:C0THREAD002:1797725010.000100" } },
+          makeCall("corp") as never,
+        ),
+      (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED",
+    )
+  })
+})
+
+test("compact mode rejects legacy v1 cursors and excludeChannels changes with CURSOR_INVALID", async () => {
+  const state = sampleWorkspace(3)
+  const tokenRef = { value: ["xoxp", "standin", "cursor"].join("-") }
+  const baseContext = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const handlers = createHandlers(baseContext)
+  const legacyCursor = encodeBoundCursor(
+    { plugin: "slack", source: "workspace", account: "corp" },
+    { c: { C0STANDIN01: "1797725000.000000" } },
+  )
+
+  await withFetch(createSlackStandin(state), async () => {
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE, cursor: legacyCursor }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+
+    const excludedContext = makeBrokerContext(
+      { accounts: { corp: { mode: "broker" } }, events: { excludeChannels: ["C0STANDIN01"] } },
+      tokenRef,
+    )
+    const excludedHandlers = createHandlers(excludedContext)
+    const first = (await excludedHandlers["events_list"]!.run(
+      { source: "workspace", since: SINCE, limit: 1 },
+      makeCall("corp") as never,
+    )) as { readonly cursor: string }
+
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE, cursor: first.cursor }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+  })
+})
+
+test("auto-discovery excludes archived, mpim and missing-groups:history channels without aborting public channels", async () => {
+  const withoutGroups = DEFAULT_SCOPES.filter((s) => s !== "groups:history")
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: withoutGroups,
+    channels: [
+      { id: "C0PUBLIC001", name: "general", messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "public ok" }] },
+      { id: "C0ARCH00002", name: "old", is_archived: true, messages: [{ ts: "1797725002.000100", user: "U0PEER0001", text: "archived" }] },
+      { id: "C0MPIM00003", name: "mpdm-a-b", is_mpim: true, messages: [{ ts: "1797725003.000100", user: "U0PEER0001", text: "group dm" }] },
+      { id: "G0PRIV00004", name: "secret-team", is_private: true, messages: [{ ts: "1797725004.000100", user: "U0PEER0001", text: "private" }] },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "autodisc"].join("-") }
+  const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const handlers = createHandlers(context)
+
+  await withFetch(createSlackStandin(state), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly ids?: { readonly channel_id?: string } }[]
+      readonly more: boolean
+    }
+    assert.deepEqual(
+      page.events.map((e) => e.ids?.channel_id),
+      ["C0PUBLIC001"],
+    )
+    assert.equal(page.more, false)
+  })
+})
+
+test("broker users.conversations fails on missing channels field and preserves next_cursor longer than 120 characters", async () => {
+  const tokenRef = { value: ["xoxp", "standin", "missing"].join("-") }
+  const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const handlers = createHandlers(context)
+
+  const brokenState: StandinState = { ...sampleWorkspace(2), dropChannelsField: true }
+  await withFetch(createSlackStandin(brokenState), () =>
+    assert.rejects(
+      () => handlers["channels_list"]!.run({ source: "workspace" }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    ),
+  )
+
+  const longCursorState: StandinState = { ...sampleWorkspace(2), longCursorPrefix: "cur_" + "x".repeat(140) + "_" }
+  await withFetch(createSlackStandin(longCursorState), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly ids?: { readonly channel_id?: string } }[]
+    }
+    assert.equal(page.events.length, 2)
+  })
+})
+
+test("explicit unsorted channel lists (>16) stay sorted when a channel is removed mid-drain", async () => {
+  const ids: string[] = []
+  for (let i = 1; i <= 18; i++) ids.push(`C0STANDIN${String(i).padStart(2, "0")}`)
+  const reversed = [...ids].reverse()
+  const base = sampleWorkspace(18)
+  const state: StandinState = {
+    ...base,
+    channels: base.channels.map((ch) => ({ ...ch, id: ch.id.replace(/^G/, "C") })),
+  }
+  const tokenRef = { value: ["xoxp", "standin", "sort"].join("-") }
+  const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } }, events: { channels: reversed } }, tokenRef)
+  const handlers = createHandlers(context)
+
+  await withFetch(createSlackStandin(state), async () => {
+    const first = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 2 }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly external_id: string }[]
+      readonly cursor: string
+      readonly more: boolean
+    }
+    assert.equal(first.events.length, 2)
+    assert.equal(first.more, true)
+    const seen = new Set(first.events.map((e) => e.external_id))
+
+    const withoutThird = reversed.filter((id) => id !== "C0STANDIN03")
+    const nextContext = makeBrokerContext({ accounts: { corp: { mode: "broker" } }, events: { channels: withoutThird } }, tokenRef)
+    const nextHandlers = createHandlers(nextContext)
+    let cursor = first.cursor
+    for (let i = 0; i < 20; i++) {
+      const page = (await nextHandlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 2, cursor }, makeCall("corp") as never)) as {
+        readonly events: readonly { readonly external_id: string }[]
+        readonly cursor: string
+        readonly more: boolean
+      }
+      for (const ev of page.events) {
+        assert.equal(seen.has(ev.external_id), false, `duplicate event ${ev.external_id}`)
+        seen.add(ev.external_id)
+      }
+      if (!page.more) break
+      cursor = page.cursor
+    }
+    assert.equal(seen.size, 17)
+  })
 })

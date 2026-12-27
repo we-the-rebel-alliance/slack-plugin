@@ -10,12 +10,12 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `status` | read | none | `auth.test` |
 | `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
-| `events_list` | read | optional | `auth.test`, `conversations.info`, `slack_read_channel` |
-| `thread_read` | read | optional | `auth.test`, `conversations.info`, `slack_read_thread` |
-| `channels_list` | read | optional | `slack_list_user_channels` |
+| `events_list` | read | optional | `auth.test`, `conversations.info`, `conversations.history`, `users.conversations`, `slack_list_user_channels`, `slack_read_channel` |
+| `thread_read` | read | optional | `auth.test`, `conversations.info`, `conversations.replies`, `slack_read_thread` |
+| `channels_list` | read | optional | `users.conversations`, `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
-| `direct_thread_read` | read | optional | `auth.test`, `assistant.search.context`, `slack_read_thread` |
+| `direct_thread_read` | read | optional | `auth.test`, `assistant.search.context`, `conversations.replies`, `slack_read_thread` |
 | `plan_reply` | read | optional | `auth.test`, `conversations.info`, `users.info` |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
 | `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.info`, `files.info` |
@@ -79,7 +79,7 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `list_record_update` | write | optional | `auth.test`, `slack_update_list_record` |
 | `plan_file_upload_url` | read | optional | `auth.test` |
 | `file_upload_url` | write | optional | `auth.test`, `slack_get_file_upload_url` |
-| `channels_snapshot` | read | optional | `slack_list_user_channels` |
+| `channels_snapshot` | read | optional | `users.conversations`, `slack_list_user_channels` |
 
 ### Sources
 

@@ -301,7 +301,7 @@ test("the four raw send denials stay off at every access level and every alias",
   }
 })
 
-test("the five sensitive reads ask at every level with required metadata and no saved answer", async () => {
+test("the four sensitive reads ask at every level with required metadata and no saved answer", async () => {
   const aliases = ["default", "work", "personal"]
   for (const level of ACCESS_LEVELS) {
     const rules = rulesFor(manifest, level, aliases)
