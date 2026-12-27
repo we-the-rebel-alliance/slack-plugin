@@ -18,7 +18,7 @@ selecting only the root and replies bound to that thread; a thread over the sour
 detail read takes is `TOO_LARGE` rather than cut.
 A `thread_read` with no scope or an empty scope reads only a thread in the configured `events.channels`; a scope that
 names the channel is required when no channel is configured, and never expands beyond the configured channels.
-`tools.slack.direct_thread_read` (`effect: ask`, asked freshly every time) takes the stable `thread` field from a selected `direct_list` event
+`tools.slack.direct_thread_read` takes the stable `thread` field from a selected `direct_list` event
 (`slack-thread:<channel>:<ts>`), pins the live bounded immutable snapshot(s) of that selected page at entry, and
 requires the same account, workspace, user, session, scopes and trusted credential revision within expiry. It
 revalidates the binding, revocation and pinned snapshots after async work before delivery, requires exact membership
@@ -47,8 +47,7 @@ starts 24 hours back. [Automations](../automations.md) has the timer recipe.
 ## Read the user's mentions and direct feed
 
 `mentions_list` lists the messages that mention the signed-in user, and `direct_list` lists direct messages, group
-messages, mentions and own replies together. Both are `effect: ask`, so they ask freshly every time with
-`metadata.required: true` and no saved answer at every access level:
+messages, mentions and own replies together. Both follow the person's access rules:
 
 ```js
 const page = await tools.slack.mentions_list({ account: "work" })
@@ -58,8 +57,8 @@ const direct = await tools.slack.direct_list({ account: "work" })
 ## Search
 
 Use Slack's own search tools: `slack_slack_search_public`, `slack_slack_search_channels` and
-`slack_slack_search_users`. For private channels and direct messages, `slack_slack_search_public_and_private` is
-`effect: ask` for the same reason as `mentions_list` and `direct_list`. The `slack-search` skill covers the full read workflow.
+`slack_slack_search_users`. For private channels and direct messages, `slack_slack_search_public_and_private` carries
+`effect: ask` and asks freshly every time. The `slack-search` skill covers the full read workflow.
 
 ## Where the account goes
 

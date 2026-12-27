@@ -6,7 +6,7 @@
  * with `actors[].self: true`.
  */
 import { encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
-import { PAGE_SCHEMA, eventsListResult, screenEvents, type PageExtras } from "@we-the-rebel-alliance/plugin-contract/events"
+import { PAGE_SCHEMA, eventsListResult, screenEvents, secretKinds, type PageExtras } from "@we-the-rebel-alliance/plugin-contract/events"
 import { findSource, maxBytesOf } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
@@ -227,11 +227,13 @@ async function readThreadDetail(
     )
   }
 
-  const events = [...found.values()]
-    .sort((a, b) => (micros(a.ts) < micros(b.ts) ? -1 : 1))
-    .map((message) => messageEvent(sourceName, call.account, thread.channel, message, afterIdentity.host, afterIdentity.userId))
+  const rawMessages = [...found.values()].sort((a, b) => (micros(a.ts) < micros(b.ts) ? -1 : 1))
+  const rawHasSecret = rawMessages.some(
+    (message) => secretKinds(message.text).length > 0 || secretKinds(message.text.replaceAll("\0", "")).length > 0,
+  )
+  const events = rawMessages.map((message) => messageEvent(sourceName, call.account, thread.channel, message, afterIdentity.host, afterIdentity.userId))
   const screened = screenEvents(events)
-  if (screened.refused.length > 0) {
+  if (rawHasSecret || screened.refused.length > 0) {
     // A detail page is whole or refused: a secret in any message refuses the whole thread, never a partial answer.
     const listMethod = sourceName === DIRECT_SOURCE ? "direct_list" : "events_list"
     throw failure(

@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.4",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.5",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -24,7 +24,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before changes, or reads only. |
 | `accounts` | object | none | One profile per account alias. Each alias is one Slack workspace with its own sign-in. |
 | `oauth` | object | none | The Slack app the sign-ins use. Set client_id here, or paste it in /connect under "Slack app client ID". |
-| `events` | object | none | What the workspace source reads when a call names no channels. A private channel's history needs groups:history, which is not a default scope. |
+| `events` | object | none | What the workspace source reads when a call names no channels. When empty, all joined public and private channels are read except excludeChannels. |
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect; another OpenCode release starts and is reported as untested by status. |
 | `connectorTokenEndpoint` | string | none | Optional host connector-token broker URL for broker-mode accounts. |
 <!-- /generated:configuration -->
@@ -33,7 +33,8 @@ Every option is set in the plugin's entry in `opencode.json`:
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `events.channels` | list of ids | `[]` | The channel ids a read uses when its call names no scope. Direct and group direct messages are refused by `events_list` (use `direct_list`). A private channel's history needs `groups:history`, which is not a default scope. |
+| `events.channels` | list of ids | `[]` | Optional channel ids a read uses when its call names no scope. When omitted or empty, `events_list` discovers all joined public and private channels automatically. Direct and group direct messages are refused by `events_list` (use `direct_list`). |
+| `events.excludeChannels` | list of ids | `[]` | Channel ids to omit when `events_list` discovers all joined channels automatically. |
 | `oauth.client_id` | string | none | The Slack app's client ID. The `/connect` "Slack app client ID" entry sets it otherwise. |
 | `oauth.client_secret` | string | none | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
 | `oauth.redirect_uri` | string | `http://localhost:8765/callback` | A redirect URL registered on the app. |
@@ -94,24 +95,24 @@ server's discovery, so a client ID metadata document stays available. A Slack si
 loopback redirect, because Slack publishes no client metadata document and no registration endpoint, so a sign-in
 without a redirect has nowhere to return to.
 
-The app's scopes must include every scope a sign-in asks for. The default list reads public and private messages,
+The app's scopes must include every scope a sign-in asks for. The default list matches `docs/slack-app-manifest.json` (all 20 user scopes): it reads public and private channels (`groups:history` included),
 direct and group messages, the user's profile, and the searches the mentions source uses. It also holds the public and
 private channel write scopes (`channels:write`, `groups:write`) that create a channel, invite people to it and mark it
 read. It holds `chat:write`, which the actions use to post, edit, schedule and delete, `reactions:write`, which
-`slack.react` and `slack.unreact` use, `im:write`, which `slack.send` uses to open a person's direct message, and
-`files:write`, which `slack.send` uses to share files. It deliberately leaves out `groups:history`.
+`slack.react` and `slack.unreact` use, `im:write`, which `slack.send` uses to open a person's direct message, `mpim:write`,
+which `slack.mark-read` uses to mark a group message read, and `files:write`, which `slack.send` uses to share files.
 
 ## Channels
 
-`events.channels` is the list of ids a read uses when its call names no scope. A `thread_read` with no scope or an empty
-scope reads only a thread in these channels; an explicit scope names the channel when this list is empty and is
-narrowed to this list when it is set, so neither a missing scope nor an empty one expands authority. A private
-channel's history needs `groups:history`, which is not a default scope: add it to the app and to `oauth.scopes` before
-reading a `G…` channel that is private. `channels:write` and `groups:write` are default: the `slack.channel-create`
+When `events.channels` is empty and a call names no scope, `events_list` discovers every public and private channel the
+signed-in user is a member of and pages through them with a compact cursor (no 16-channel limit). Set
+`events.excludeChannels` to omit channels from automatic discovery. A `thread_read` with no scope or an empty
+scope reads only a thread in `events.channels`; an explicit scope names the channel when `events.channels` is empty and is
+narrowed to `events.channels` when it is set. `groups:history` is a default scope, so private `G…` channels work out of
+the box; an older sign-in without it receives `SCOPE_MISSING` and a shortfall. `channels:write` and `groups:write` are default: the `slack.channel-create`
 commit runs Slack's `slack_create_conversation` tool with them to create a channel and invite people to it, the
 `channel_invite` commit uses them to invite people to a channel that already exists, and the `mark_read` commit uses them
-for a channel. The four raw send tools stay denied and the action-backed raw mutation tools ask every time on direct calls; these scopes serve their declared actions. A direct or group message
-marked read needs `im:write` or `mpim:write`, which are not default.
+for a channel. The four raw send tools stay denied and the action-backed raw mutation tools ask every time on direct calls; these scopes serve their declared actions. `im:write` and `mpim:write` are default scopes too.
 
 ## Access
 

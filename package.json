@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/slack-plugin",
-  "version": "0.0.0-beta.4",
+  "version": "0.0.0-beta.5",
   "private": true,
   "description": "OpenCode plugin for Slack: search and read messages, threads, channels, people, canvases, lists and files, with several workspaces at once",
   "keywords": [
@@ -230,14 +230,21 @@
         },
         "events": {
           "type": "object",
-          "description": "What the workspace source reads when a call names no channels. A private channel's history needs groups:history, which is not a default scope.",
+          "description": "What the workspace source reads when a call names no channels. When empty, all joined public and private channels are read except excludeChannels.",
           "properties": {
             "channels": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The channel ids events_list reads by default. Direct and group direct messages are refused (use direct_list). A private channel's history needs groups:history, which is not a default scope."
+              "description": "Optional channel ids events_list reads by default. When omitted or empty, events_list reads every public and private channel the user has joined. Direct and group direct messages are refused (use direct_list)."
+            },
+            "excludeChannels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Channel ids to omit when events_list discovers all joined channels automatically."
             }
           },
           "additionalProperties": false
@@ -283,6 +290,9 @@
         "operations": [
           "auth.test",
           "conversations.info",
+          "conversations.history",
+          "users.conversations",
+          "slack_list_user_channels",
           "slack_read_channel"
         ]
       },
@@ -292,6 +302,7 @@
         "operations": [
           "auth.test",
           "conversations.info",
+          "conversations.replies",
           "slack_read_thread"
         ]
       },
@@ -299,13 +310,13 @@
         "class": "read",
         "accounts": "optional",
         "operations": [
+          "users.conversations",
           "slack_list_user_channels"
         ]
       },
       "mentions_list": {
         "class": "read",
         "accounts": "optional",
-        "effect": "ask",
         "operations": [
           "auth.test",
           "assistant.search.context"
@@ -314,7 +325,6 @@
       "direct_list": {
         "class": "read",
         "accounts": "optional",
-        "effect": "ask",
         "operations": [
           "auth.test",
           "assistant.search.context"
@@ -323,10 +333,10 @@
       "direct_thread_read": {
         "class": "read",
         "accounts": "optional",
-        "effect": "ask",
         "operations": [
           "auth.test",
           "assistant.search.context",
+          "conversations.replies",
           "slack_read_thread"
         ]
       },
@@ -808,6 +818,7 @@
         "class": "read",
         "accounts": "optional",
         "operations": [
+          "users.conversations",
           "slack_list_user_channels"
         ]
       }
@@ -827,6 +838,7 @@
           "label": "Slack"
         },
         "operations": [
+          "users.conversations",
           "slack_list_user_channels"
         ],
         "signals": [
@@ -853,6 +865,8 @@
         },
         "operations": [
           "auth.test",
+          "conversations.info",
+          "conversations.history",
           "slack_read_channel"
         ],
         "scope": {
@@ -863,6 +877,7 @@
           "suggest": {
             "method": "channels_list",
             "operations": [
+              "users.conversations",
               "slack_list_user_channels"
             ]
           }

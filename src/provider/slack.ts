@@ -2,11 +2,13 @@
  * The real Slack provider: the alias's own MCP server for its reads, and its own credential for the Web API calls.
  * Every method takes the alias, so a call for `work` can only reach `slack-work`.
  */
+import { createHash } from "node:crypto"
 import type { Plugin } from "@opencode/plugin"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { serverName } from "../accounts.ts"
+import { MAX_DISCOVERED_CHANNELS } from "../defaults.ts"
 import { failure, needsSignIn } from "../errors.ts"
-import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
+import { channelOptions, channelPage, CONVERSATION_ID, extractCursorFromText, isTs, validateCursor } from "../handlers/messages.ts"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { callTool } from "./mcp.ts"
 import { credentials, currentCredential, webCall, webCallWithToken, type SlackApiMethod, type StoredCredential, type WebAnswer, type WebCallOptions } from "./web.ts"
@@ -39,9 +41,16 @@ const NAME = /^[^\u0000-\u001f\u007f]{1,200}$/
 /** A workspace's address in `auth.test`'s `url`: `https://<name>.slack.com/` or an Enterprise Grid one. */
 const WORKSPACE_URL = /^https:\/\/([a-z0-9][a-z0-9-]*\.(?:enterprise\.)?slack\.com)\/?$/i
 const CHANNEL_TYPES = "public_channel,private_channel,mpim,im"
+const WORKSPACE_CHANNEL_TYPES = "public_channel,private_channel"
 /** The most pages one channel-list read follows, and the most options it answers (a suggest caps at 64). */
 const LIST_PAGES = 5
 const MAX_OPTIONS = 64
+const DISCOVER_PAGES = 10
+
+/** Opaque digest of the current broker access token, matching `web.ts`'s `access:<sha256>` revision format. */
+function brokerRevision(token: string): string {
+  return `access:${createHash("sha256").update(token).digest("hex")}`
+}
 
 /** The most conversations.replies items one message lookup reads: the thread's parent and the message itself. */
 const REPLIES_LIMIT = 10
@@ -254,6 +263,94 @@ export function createSlackProvider(
     }
     return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
   }
+  const filterChannelEntries = (entries: readonly unknown[], opts: { readonly excludeArchived: boolean; readonly excludeDirect: boolean }) =>
+    opts.excludeDirect || opts.excludeArchived
+      ? entries.filter((entry) => {
+          if (!isRecord(entry)) return false
+          if (opts.excludeArchived && entry["is_archived"] === true) return false
+          if (opts.excludeDirect) {
+            const id = typeof entry["id"] === "string" ? entry["id"] : ""
+            if (id.startsWith("D")) return false
+            if (entry["is_im"] === true || entry["is_mpim"] === true) return false
+          }
+          return true
+        })
+      : entries
+  const listConversations = async (
+    alias: string,
+    call: ToolCall,
+    opts: { readonly types: string; readonly maxPages: number; readonly maxItems: number; readonly excludeArchived: boolean; readonly excludeDirect: boolean },
+  ): Promise<ChannelListing> => {
+    const seen = new Map<string, ChannelOption>()
+    const used = new Set<string>()
+    let cursor: string | undefined
+    // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
+    let truncated = false
+    for (let page = 0; page < opts.maxPages; page++) {
+      let answer: ToolAnswer
+      if (broker?.isBroker(alias) === true) {
+        const params: Record<string, string> = {
+          types: opts.types,
+          limit: "200",
+          ...(opts.excludeArchived ? { exclude_archived: "true" } : {}),
+          ...(cursor === undefined ? {} : { cursor }),
+        }
+        const { body } = await web(alias, "users.conversations", params, call.signal, undefined, call.sessionID)
+        if (!Array.isArray(body["channels"])) {
+          throw failure("UNAVAILABLE", `Slack's users.conversations returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        answer = { output: { ...body, channels: filterChannelEntries(body["channels"], opts) }, text: "" }
+      } else {
+        const toolInput = {
+          types: opts.types,
+          limit: 200,
+          ...(opts.excludeArchived ? { exclude_archived: true } : {}),
+          ...(cursor === undefined ? {} : { cursor }),
+        }
+        answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", toolInput, call, mcpAllowance)
+        const parseJson = (raw: string): unknown => {
+          try {
+            return JSON.parse(raw) as unknown
+          } catch {
+            return undefined
+          }
+        }
+        const fromOutput = typeof answer.output === "string" ? parseJson(answer.output) : answer.output
+        if (fromOutput !== undefined && !isRecord(fromOutput)) {
+          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        const fromText = isRecord(fromOutput) ? undefined : parseJson(answer.text)
+        if (fromText !== undefined && !isRecord(fromText)) {
+          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        const rawCandidate = isRecord(fromOutput) ? fromOutput : fromText
+        if (isRecord(rawCandidate)) {
+          if (!Array.isArray(rawCandidate["channels"])) {
+            throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+          }
+          answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" }
+        }
+      }
+      const listed = channelOptions(answer)
+      for (const option of listed.options) {
+        if (opts.excludeDirect && option.id.startsWith("D")) continue
+        if (seen.has(option.id)) continue
+        if (seen.size >= opts.maxItems) {
+          truncated = true
+          break
+        }
+        seen.set(option.id, option)
+      }
+      if (truncated || listed.next === undefined) break
+      if (used.has(listed.next) || page === opts.maxPages - 1) {
+        truncated = true
+        break
+      }
+      cursor = listed.next
+      used.add(cursor)
+    }
+    return { options: [...seen.values()], truncated }
+  }
   return {
     asOf: () => new Date().toISOString(),
 
@@ -261,7 +358,8 @@ export function createSlackProvider(
       if (broker?.isBroker(alias) === true) {
         const result = await callBrokerWithToken(alias, "auth.test", {}, signal, undefined, sessionID)
         await recheckBrokerToken(alias, result.token, signal, sessionID)
-        return identityOf(result.answer.body, alias, result.answer.scopes)
+        const identity = identityOf(result.answer.body, alias, result.answer.scopes)
+        return { ...identity, credentialRevision: brokerRevision(result.token) }
       }
       const before = await currentCredential(ctx, alias)
       if (before === undefined) throw needsSignIn(alias, server(alias), "auth.test")
@@ -283,7 +381,9 @@ export function createSlackProvider(
       if (broker?.isBroker(alias) === true) {
         const result = await callBrokerWithToken(alias, "auth.test", {}, signal, undefined, sessionID)
         await recheckBrokerToken(alias, result.token, signal, sessionID)
-        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(result.answer.body, alias, result.answer.scopes) }]
+        const revision = brokerRevision(result.token)
+        const identity = identityOf(result.answer.body, alias, result.answer.scopes)
+        return [{ credentialID: `broker:${alias}`, credentialRevision: revision, active: true, identity: { ...identity, credentialRevision: revision } }]
       }
       const storedCredentials = await credentials(ctx, alias)
       const found: SignedInAccount[] = []
@@ -313,50 +413,81 @@ export function createSlackProvider(
     },
 
     async readChannel(alias, input: ChannelRead, call: ToolCall): Promise<ChannelPage> {
+      if (broker?.isBroker(alias) === true) {
+        const params: Record<string, string> = {
+          channel: input.channel_id,
+          limit: String(input.limit ?? 100),
+          ...(input.oldest === undefined ? {} : { oldest: input.oldest }),
+          ...(input.latest === undefined ? {} : { latest: input.latest }),
+          ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+        }
+        // Scrub all metadata fields while keeping `messages[].text` intact so handlers' `screenEvents` refuses secret-bearing messages.
+        const { body } = await web(alias, "conversations.history", params, call.signal, { preserveMessageText: true }, call.sessionID)
+        return channelPage({ output: body, text: "" })
+      }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
       return channelPage(answer)
     },
 
     async readThread(alias, input: ThreadRead, call: ToolCall): Promise<ChannelPage> {
+      if (broker?.isBroker(alias) === true) {
+        const params: Record<string, string> = {
+          channel: input.channel_id,
+          ts: input.message_ts,
+          limit: String(input.limit ?? 100),
+          ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+        }
+        // Scrub all metadata fields while keeping `messages[].text` intact so handlers' `screenEvents` applies whole-thread refusal.
+        const { body } = await web(alias, "conversations.replies", params, call.signal, { preserveMessageText: true }, call.sessionID)
+        return channelPage({ output: body, text: "" })
+      }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_thread", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
       return channelPage(answer)
     },
 
     async listChannels(alias, call: ToolCall): Promise<ChannelListing> {
-      const seen = new Map<string, ChannelOption>()
-      const used = new Set<string>()
-      let cursor: string | undefined
-      // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
-      let truncated = false
-      for (let page = 0; page < LIST_PAGES; page++) {
-        const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call, mcpAllowance))
-        for (const option of listed.options) {
-          if (seen.has(option.id)) continue
-          if (seen.size >= MAX_OPTIONS) {
-            // Slack listed more conversations than a confirm screen takes: the rest are unread.
-            truncated = true
-            break
-          }
-          seen.set(option.id, option)
-        }
-        if (truncated || listed.next === undefined) break
-        // A cursor already used would read the same page again, so paging cannot go further: the list is short.
-        if (used.has(listed.next) || page === LIST_PAGES - 1) {
-          truncated = true
-          break
-        }
-        cursor = listed.next
-        used.add(cursor)
-      }
-      return { options: [...seen.values()], truncated }
+      return listConversations(alias, call, {
+        types: CHANNEL_TYPES,
+        maxPages: LIST_PAGES,
+        maxItems: MAX_OPTIONS,
+        excludeArchived: false,
+        excludeDirect: false,
+      })
+    },
+
+    async listAllChannels(alias, call: ToolCall, options?: { readonly types?: string; readonly excludeArchived?: boolean; readonly excludeDirect?: boolean }): Promise<ChannelListing> {
+      return listConversations(alias, call, {
+        types: options?.types ?? WORKSPACE_CHANNEL_TYPES,
+        maxPages: DISCOVER_PAGES,
+        maxItems: MAX_DISCOVERED_CHANNELS,
+        excludeArchived: options?.excludeArchived === true,
+        excludeDirect: options?.excludeDirect === true,
+      })
     },
 
     async search(alias, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage> {
       const { body } = await web(alias, "assistant.search.context", input, signal, undefined, sessionID)
       const results = isRecord(body["results"]) ? body["results"] : {}
       const messages = Array.isArray(results["messages"]) ? results["messages"] : []
-      const metadata = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
-      const next = text(metadata["next_cursor"])
+      const rawMeta = body["response_metadata"]
+      if (rawMeta !== undefined && rawMeta !== null && !isRecord(rawMeta)) {
+        throw failure("UNAVAILABLE", "Slack returned an unusable response_metadata field in its search page", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const metadata = isRecord(rawMeta) ? rawMeta : {}
+      const metaNext = validateCursor(metadata["next_cursor"], "search page")
+      const topNext = validateCursor(body["next_cursor"], "search page")
+      const paginationInfo = body["pagination_info"]
+      const infoNext =
+        typeof paginationInfo === "string"
+          ? extractCursorFromText(paginationInfo, "search page")
+          : paginationInfo !== undefined && paginationInfo !== null
+            ? validateCursor(paginationInfo, "search page")
+            : undefined
+      const cursors = [metaNext, topNext, infoNext].filter((value): value is string => value !== undefined)
+      if (cursors.some((value) => value !== cursors[0])) {
+        throw failure("UNAVAILABLE", "Slack returned contradictory pagination cursors in its search page", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const next = cursors[0]
       const pageLimitReached = body["page_limit_reached"] === true
       return {
         messages,

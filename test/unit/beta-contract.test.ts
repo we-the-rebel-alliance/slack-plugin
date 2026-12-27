@@ -74,9 +74,6 @@ const SEND_DENIALS = [
 ] as const
 
 const SENSITIVE_READS = [
-  "mentions_list",
-  "direct_list",
-  "direct_thread_read",
   "mcp:slack_search_public_and_private",
   "mcp:slack_read_file",
   "mcp:slack_read_canvas",
@@ -113,7 +110,7 @@ test("the manifest is v2, targets exact OpenCode 2.6.7 with tested empty, and ke
   assert.equal(checked.ok, true, checked.ok ? "" : checked.problems.join("\n"))
   assert.equal(manifest.version, 2)
   assert.equal(packageName, "@we-the-rebel-alliance/slack-plugin")
-  assert.equal(version, "0.0.0-beta.4")
+  assert.equal(version, "0.0.0-beta.5")
   assert.deepEqual(manifest.plugin.host, { opencode: "2.6.7", tested: [] })
   assert.equal(Object.keys(manifest.methods).length, 73)
   assert.equal(Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:")).length, 27)
@@ -304,7 +301,7 @@ test("the four raw send denials stay off at every access level and every alias",
   }
 })
 
-test("the five sensitive reads ask at every level with required metadata and no saved answer", async () => {
+test("the four sensitive reads ask at every level with required metadata and no saved answer", async () => {
   const aliases = ["default", "work", "personal"]
   for (const level of ACCESS_LEVELS) {
     const rules = rulesFor(manifest, level, aliases)
@@ -318,36 +315,26 @@ test("the five sensitive reads ask at every level with required metadata and no 
     }
   }
 
-  // An allow rule does not skip the fresh question for a sensitive read, and each call asks again.
+  // An allow rule lets own-account reads run without a forced prompt, while raw sensitive MCP reads keep asking freshly.
   const fake = createFakeProvider()
   const plugin = await registered(fake, "allow", { rules: [{ action: "*", resource: "*", effect: "allow" }] })
   try {
-    for (let call = 0; call < 2; call += 1) {
-      const before = plugin.asked.length
-      await plugin.callRpc("mentions_list", { account: "work", source: "mentions", since: SINCE })
-      const question = plugin.asked.slice(before).find((ask) => ask.action === "slack.mentions_list")
-      assert.ok(question !== undefined, "mentions_list asks the person")
-      const metadata = question.metadata as { readonly required?: unknown; readonly input?: unknown } | undefined
-      assert.equal(metadata?.required, true, "mentions_list asks with metadata.required")
-      assert.equal(typeof metadata?.input, "object", "mentions_list question carries its input summary")
-      assert.equal(question.save, undefined, "mentions_list offers no saved answer")
-    }
+    const beforeMentions = plugin.asked.length
+    await plugin.callRpc("mentions_list", { account: "work", source: "mentions", since: SINCE })
+    const mentionsAsk = plugin.asked.slice(beforeMentions).find((ask) => ask.action === "slack.mentions_list")
+    assert.notEqual((mentionsAsk?.metadata as { readonly required?: unknown } | undefined)?.required, true)
     const beforeDirect = plugin.asked.length
     const direct = (await plugin.callRpc("direct_list", { account: "work", source: "direct", since: SINCE })) as {
       readonly events: readonly { readonly thread: string | null }[]
     }
-    const directQuestion = plugin.asked.slice(beforeDirect).find((ask) => ask.action === "slack.direct_list")
-    assert.ok(directQuestion !== undefined, "direct_list asks the person")
-    assert.equal((directQuestion.metadata as { readonly required?: unknown } | undefined)?.required, true)
-    assert.equal(directQuestion.save, undefined, "direct_list offers no saved answer")
+    const directAsk = plugin.asked.slice(beforeDirect).find((ask) => ask.action === "slack.direct_list")
+    assert.notEqual((directAsk?.metadata as { readonly required?: unknown } | undefined)?.required, true)
     const thread = direct.events.find((event) => event.thread !== null)?.thread
     assert.ok(typeof thread === "string", "the direct page names a thread")
     const beforeThread = plugin.asked.length
     await plugin.callRpc("direct_thread_read", { account: "work", scope: {}, fields: { thread } })
-    const threadQuestion = plugin.asked.slice(beforeThread).find((ask) => ask.action === "slack.direct_thread_read")
-    assert.ok(threadQuestion !== undefined, "direct_thread_read asks the person")
-    assert.equal((threadQuestion.metadata as { readonly required?: unknown } | undefined)?.required, true)
-    assert.equal(threadQuestion.save, undefined, "direct_thread_read offers no saved answer")
+    const threadAsk = plugin.asked.slice(beforeThread).find((ask) => ask.action === "slack.direct_thread_read")
+    assert.notEqual((threadAsk?.metadata as { readonly required?: unknown } | undefined)?.required, true)
 
     for (const tool of ["slack_search_public_and_private", "slack_read_file", "slack_read_canvas", "slack_read_list"]) {
       const event = {
@@ -729,8 +716,7 @@ test("a search over public threads through the registered handler asks and retur
       readonly events: readonly { readonly external_id: string; readonly url: string | null; readonly thread: string | null }[]
     }
     const question = plugin.asked.find((ask) => ask.action === "slack.mentions_list")
-    assert.ok(question !== undefined, "mentions_list asks through the host")
-    assert.equal((question.metadata as { readonly required?: unknown } | undefined)?.required, true)
+    assert.notEqual((question?.metadata as { readonly required?: unknown } | undefined)?.required, true, "mentions_list does not force a prompt at access all")
     assert.deepEqual(
       page.events.map((event) => [event.external_id, event.url, event.thread]),
       [

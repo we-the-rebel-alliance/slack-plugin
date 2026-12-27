@@ -59,7 +59,7 @@ test("Read-only and Read and write split the default scopes with nothing missing
 test("a Read and write sign-in that holds every default scope has no shortfall", () => {
   const policy = policyOf({ access: "write" }, DEFAULT_SCOPES)
   assert.deepEqual(shortfallsFor(policy, DEFAULT_SCOPES), [])
-  assert.deepEqual(shortfallsFor(policy, [...DEFAULT_SCOPES, "groups:history"]), [], "a scope outside the defaults is not one")
+  assert.deepEqual(shortfallsFor(policy, [...DEFAULT_SCOPES, "emoji:read"]), [], "a scope outside the defaults is not one")
 })
 
 test("a missing write scope is a sign-in shortfall, and its answer preselects Read and write", () => {

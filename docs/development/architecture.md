@@ -29,14 +29,15 @@ Two ways into Slack, both with the account's own sign-in:
   snapshots at entry, revalidates the binding, revocation and pinned snapshots after async work before delivery, and
   requires exact membership in both directions; new snapshots created during the async read cannot authorise it. The
   store is bounded, expires entries and is never persisted. OAuth credential revisions come from the host-supplied
-  revision or resolved credential value, rechecked after async resolution and `auth.test`; a broker alias or connection
-  id alone is refused as unsupported. The eight tool-backed actions run Slack's own tool after their commit has asked
-  once. The guard lets exactly that inner call through without a second question, and a direct call to such a tool asks
-  every time.
-- **Slack's Web API.** `probe`, `mentions_list`, `direct_list`, the reactions, the edit, the schedule and the plans and
-  commits of the actions that have no vendor tool use `auth.test`, `assistant.search.context`, `conversations.mark`,
-  `conversations.invite`, `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`,
-  `chat.delete`, `conversations.open`, `conversations.info`, `conversations.replies`, `users.info` and
+  revision or resolved credential value, rechecked after async resolution and `auth.test`; broker mode derives an opaque
+  `access:<sha256>` revision from the broker token and rechecks it after `auth.test`. The eight tool-backed actions run
+  Slack's own tool after their commit has asked once. The guard lets exactly that inner call through without a second
+  question, and a direct call to such a tool asks every time.
+- **Slack's Web API.** `probe`, `mentions_list`, `direct_list`, the reactions, the edit, the schedule, broker-mode
+  channel listing/history reads and the plans and commits of the actions that have no vendor tool use `auth.test`,
+  `assistant.search.context`, `conversations.history`, `conversations.mark`, `conversations.invite`,
+  `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`, `chat.delete`,
+  `conversations.open`, `conversations.info`, `conversations.replies`, `users.conversations`, `users.info` and
   `files.completeUploadExternal` at `https://slack.com/api/`. They resolve the alias's MCP sign-in through
   `ctx.integration.connection` (OpenCode refreshes it near expiry) and put the access token in one `Authorization`
   header. `src/provider/web.ts` is the only module that reads it; it is never returned, stored, logged or put in an

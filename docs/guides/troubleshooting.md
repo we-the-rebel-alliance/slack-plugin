@@ -29,7 +29,7 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 | Code | Next step |
 |---|---|
-| `SCOPE_MISSING` | Slack named a scope the sign-in lacks, and the refusal carries the account and a shortfall. Follow the shortfall's `fix`: sign in again with Read and write for "sign_in"; add the scope to `oauth.scopes` and the alias's `scopes` for `settings`; ask the Slack app's administrator for `provider_admin`; for `none`, nothing allows it. A private channel's history needs `groups:history`; a group message marked read needs `mpim:write`; a send or a reply needs `chat:write`, a send to a person `im:write` and a send with files `files:write`, which are defaults; deleting a message in a private channel needs `groups:history`. Editing a message (`chat.update`) and scheduling one (`chat.scheduleMessage`) need `chat:write`; reacting or taking a reaction off (`reactions.add`, `reactions.remove`) needs `reactions:write`; both are defaults. Creating a channel and inviting people uses the default `channels:write` and `groups:write`; sign in again after an upgrade so the new defaults are granted. |
+| `SCOPE_MISSING` | Slack named a scope the sign-in lacks, and the refusal carries the account and a shortfall. Follow the shortfall's `fix`: sign in again with Read and write for "sign_in"; add the scope to `oauth.scopes` and the alias's `scopes` for `settings`; ask the Slack app's administrator for `provider_admin`; for `none`, nothing allows it. `groups:history`, `mpim:write`, `chat:write`, `im:write`, `files:write`, `reactions:write`, `channels:write` and `groups:write` are all default scopes; sign in again after an upgrade so the new defaults are granted. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Pass one of the aliases the failure lists. [Several workspaces](several-workspaces.md) has the steps. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope. Read again without it. |
 | `CURSOR_EXPIRED` | Slack no longer keeps that history. Read again without the cursor. |
@@ -47,10 +47,11 @@ is known, and make a new reviewed plan only after confirming no effect occurred.
 
 ## A private read asks
 
-`mentions_list`, `direct_list`, `direct_thread_read`, `slack_slack_search_public_and_private`,
-`slack_slack_read_file`, `slack_slack_read_canvas` and `slack_slack_read_list` carry `effect: ask`. They ask freshly
-every time with `metadata.required: true` and no saved answer at every access level, `all` included. A declined ask
-runs nothing. `events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
+`slack_slack_search_public_and_private`, `slack_slack_read_file`, `slack_slack_read_canvas` and `slack_slack_read_list`
+carry `effect: ask`. They ask freshly every time with `metadata.required: true` and no saved answer at every access
+level, `all` included. A declined ask runs nothing. The own-account reads `mentions_list`, `direct_list` and
+`direct_thread_read` read without prompting once connected, while keeping secret screening and binding checks.
+`events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
 `direct_thread_read`), and raw `slack_slack_read_channel` and `slack_slack_read_thread` force a question unless the id
 is already known as a channel.
 

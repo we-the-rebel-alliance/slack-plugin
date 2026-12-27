@@ -3,10 +3,10 @@
  * `slack_read_channel` and `slack_read_thread`.
  *
  * `events_list` and `thread_read` read channels only; direct messages and group direct messages go through `direct_list`
- * and `direct_thread_read`, which ask every time. An id starting with `D` is refused at once; every other id is checked
- * against Slack's `is_im` and `is_mpim` flags in `conversations.info`, remembered for the session. Unknown kinds fail
- * closed. Raw `slack_read_channel` and `slack_read_thread` calls go by the person's rules only for an id already known
- * as a channel; every other id is forced to ask.
+ * and `direct_thread_read`. An id starting with `D` is refused at once; every other id is checked against Slack's
+ * `is_im` and `is_mpim` flags in `conversations.info`, remembered for the session. Unknown kinds fail closed. Raw
+ * `slack_read_channel` and `slack_read_thread` calls go by the person's rules only for an id already known as a
+ * channel; every other id is forced to ask.
  */
 import type { McpCallClassifier } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -75,13 +75,13 @@ function directRefusal(method: "events_list" | "thread_read", id: string) {
     return failure(
       "PERMISSION_DENIED",
       `the conversation ${id} is a direct or group direct message, which events_list does not read`,
-      "Read direct and group direct messages with direct_list, which asks every time.",
+      "Read direct and group direct messages with direct_list.",
     )
   }
   return failure(
     "PERMISSION_DENIED",
     `the thread is in ${id}, which is a direct or group direct message, and thread_read does not read it`,
-    "Read direct and group direct message threads with direct_thread_read, which asks every time.",
+    "Read direct and group direct message threads with direct_thread_read.",
   )
 }
 

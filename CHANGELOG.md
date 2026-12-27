@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-27)
+
+- **Automatic channel discovery:** when `events.channels` and `scope.channels` are unset, `events_list` discovers all joined public and private channels using a compact cursor that stays within 1,024 characters for large workspaces. Raises the explicit `events.channels` cap from 16 to 1,000 channels (reading per-channel when auto-discovered or above 16 channels, oldest-first across up to 16 explicit channels; caller `scope.channels` stays capped at 64). Add `events.excludeChannels` to omit channels from automatic discovery.
+- **Own-account reads:** `mentions_list`, `direct_list` and `direct_thread_read` follow the person's access rules without forcing a confirmation prompt on every call. Raw sensitive MCP reads (`slack_search_public_and_private`, `slack_read_file`, `slack_read_canvas`, `slack_read_list`) keep asking freshly.
+- **Unified scopes:** adds `groups:history` (read) and `mpim:write` (write) to `DEFAULT_SCOPES`, `SCOPE_NEEDS` and `presentation.v1.json` so all 20 user scopes match `docs/slack-app-manifest.json`.
+- **Broker mode:** exposes an opaque `access:<sha256>` credential revision on broker accounts so `direct_list` and `direct_thread_read` bind and revalidate cleanly, and routes `readChannel`, `readThread`, `listChannels` and `listAllChannels` through Slack's Web API (`conversations.history`, `conversations.replies`, `users.conversations`) in broker mode.
+
 ## 0.0.0-beta.4 (2026-12-27)
 
 - **Release workflow:** passes `extra-build` to `reusable-plugin-release.yml` so the portable guide is built inside the release job when Actions artifact uploads are disabled (`v0.0.0-beta.3` has a tag but no release).

@@ -5,7 +5,7 @@
  * `channels`) and Markdown. The parser reads the JSON first and the labelled Markdown lines second. It reads only the
  * fields an event needs; a message's own formatting is never interpreted.
  */
-import { EVENT_LIMITS, makeEvent, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { EVENT_LIMITS, makeEvent, secretKinds, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import { failure } from "../errors.ts"
 import type { ChannelOption, ChannelPage, SlackMessage } from "../provider/types.ts"
 
@@ -21,6 +21,11 @@ export function cut(value: string, max: number): string {
 /** Slack's ts: whole seconds, a dot and microseconds. */
 const TS = /^(\d{9,11})\.(\d{1,6})$/
 const USER_ID = /\b([UWB][A-Z0-9]{6,})\b/
+const EXACT_USER_ID = /^[UWB][A-Z0-9]{6,20}$/
+
+/** Drop a non-body metadata string if it triggers the contract's secret detector (raw or with NUL bytes stripped). */
+const cleanMeta = (value: string | undefined): string | undefined =>
+  value !== undefined && secretKinds(value).length === 0 && secretKinds(value.replaceAll("\0", "")).length === 0 ? value : undefined
 
 type Data = Readonly<Record<string, unknown>>
 
@@ -54,9 +59,9 @@ const FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _]{0,30}?)(?:\*\*)?\s*:
 /** A line that only separates messages: `=== THREAD PARENT MESSAGE ===`, `--- Reply 2 of 5 ---`, a heading, a rule. */
 const SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/
 /** A pagination line, which belongs to no message. */
-const PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i
-const NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{6,})/i
+const PAGINATION = /^\s*(?:[-*]\s+)?(?:(\*{1,2})(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)[ \t]*[:=])/i
 const MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i
+const SINGLE_CURSOR_LINE = /^\*{0,2}["'`]?[^\s]+["'`]?\*{0,2}\.?$/
 
 type Key = "author" | "ts" | "thread" | "replies" | "permalink" | "text" | "ignored" | "after"
 const KEYS: Readonly<Record<string, Key>> = {
@@ -137,21 +142,30 @@ function blockMessage(lines: readonly string[]): SlackMessage | undefined {
   if (ts === undefined) return undefined
   const fromLink = permalink === undefined ? undefined : /[?&]thread_ts=(\d{9,11}\.\d{1,6})/.exec(permalink)?.[1]
   const thread = threadTs ?? fromLink
+  const safeName = cleanMeta(who.name)
+  const safeUser = who.user !== undefined && EXACT_USER_ID.test(who.user) ? who.user : undefined
+  const safePermalink = cleanMeta(permalink)
   return {
     ts,
-    ...who,
+    ...(safeUser === undefined ? {} : { user: safeUser }),
+    ...(safeName === undefined ? {} : { name: safeName }),
     text: body.join("\n").trim(),
     ...(thread === undefined ? {} : { threadTs: thread }),
     ...(replies === undefined ? {} : { replies }),
-    ...(permalink === undefined ? {} : { permalink }),
+    ...(safePermalink === undefined ? {} : { permalink: safePermalink }),
   }
 }
 
 /** The messages in Slack's Markdown text: blocks split at separator lines, and at a second author line. */
 function textMessages(content: string): SlackMessage[] {
   const blocks: string[][] = [[]]
-  for (const line of content.split(/\r?\n/)) {
-    if (PAGINATION.test(line)) continue
+  const lines = content.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (PAGINATION.test(line)) {
+      if (TRAILING_CURSOR_KEY.test(line) && isCursorContinuationLine(lines[i + 1])) i++
+      continue
+    }
     if (SEPARATOR.test(line)) {
       blocks.push([])
       continue
@@ -171,7 +185,7 @@ function objectMessage(item: unknown): SlackMessage | undefined {
   if (ts === undefined || !isTs(ts)) return undefined
   const user = text(data["user"]) ?? text(data["user_id"]) ?? text(data["bot_id"])
   const profile = record(data["user_profile"])
-  const name = text(data["user_name"]) ?? text(data["username"]) ?? text(profile["real_name"]) ?? text(profile["display_name"])
+  const name = cleanMeta(text(data["user_name"]) ?? text(data["username"]) ?? text(profile["real_name"]) ?? text(profile["display_name"]))
   const rawThreadTs = data["thread_ts"]
   let threadTs: string | undefined
   if (rawThreadTs !== undefined && rawThreadTs !== null) {
@@ -182,10 +196,10 @@ function objectMessage(item: unknown): SlackMessage | undefined {
     threadTs = value
   }
   const replies = data["reply_count"]
-  const permalink = text(data["permalink"])
+  const permalink = cleanMeta(text(data["permalink"]))
   return {
     ts,
-    ...(user !== undefined && USER_ID.test(user) ? { user } : {}),
+    ...(user !== undefined && EXACT_USER_ID.test(user) ? { user } : {}),
     ...(name === undefined ? {} : { name }),
     text: text(data["text"]) ?? "",
     ...(threadTs === undefined ? {} : { threadTs }),
@@ -203,11 +217,116 @@ const parsed = (value: unknown): unknown => {
   }
 }
 
+/** Validate one pagination cursor: string, <= 4,096 chars, and free of secret patterns. */
+export function validateCursor(value: unknown, where: string): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== "string") {
+    throw failure("UNAVAILABLE", `Slack returned a non-string pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const trimmed = value.trim()
+  if (trimmed === "") return undefined
+  if (trimmed.length > 4096 || trimmed.includes("\0") || secretKinds(trimmed).length > 0) {
+    throw failure("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  }
+  return trimmed
+}
+
+const CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i
+const CURSOR_KEY_SRC = String.raw`(?<![A-Za-z0-9_*-])(?:(\*{1,2})(?:next[ _]?cursor|cursor)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor)[ \t]*[:=])`
+const CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)?`, "gi")
+const CURSOR_KEY_TEST = new RegExp(CURSOR_KEY_SRC, "i")
+const TRAILING_CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*$`, "i")
+const UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-]+={0,2}$/
+
+function isCursorContinuationLine(raw: string | undefined): raw is string {
+  const trimmed = raw?.trim() ?? ""
+  return (
+    trimmed !== "" &&
+    !PAGINATION.test(trimmed) &&
+    !SEPARATOR.test(trimmed) &&
+    !FIELD.test(trimmed) &&
+    SINGLE_CURSOR_LINE.test(trimmed)
+  )
+}
+
+/** Screen a full pagination text line/field for secrets/length before extracting and validating every cursor token. */
+export function extractCursorFromText(raw: string, where: string): string | undefined {
+  validateCursor(raw, where)
+  const found: string[] = []
+  const bad = () => failure("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  for (const match of raw.matchAll(CURSOR_KEY)) {
+    const start = (match.index ?? 0) + match[0].length
+    const first = raw[start]
+    if (first === undefined || /[\s,;)\]]/.test(first)) continue
+    const leadStars = /^(\*{1,2})(?=["'`])/.exec(raw.slice(start))?.[1] ?? ""
+    const qStart = start + leadStars.length
+    const qFirst = raw[qStart]
+    if (qFirst === `"` || qFirst === `'` || qFirst === "`") {
+      const close = raw.indexOf(qFirst, qStart + 1)
+      if (close < 0) throw bad()
+      const inner = raw.slice(qStart + 1, close)
+      const periodInsideStars = leadStars !== "" && raw[close + 1] === "." && raw.slice(close + 2, close + 2 + leadStars.length) === leadStars
+      const starsAt = periodInsideStars ? close + 2 : close + 1
+      if (leadStars !== "" && raw.slice(starsAt, starsAt + leadStars.length) !== leadStars) throw bad()
+      const afterIdx = starsAt + leadStars.length
+      const afterClose = raw[afterIdx]
+      const afterPeriod = raw[afterIdx + 1]
+      const validAfterClose =
+        afterClose === undefined ||
+        /[\s,;)\]]/.test(afterClose) ||
+        (!periodInsideStars && afterClose === "." && (afterPeriod === undefined || /[\s,;)\]]/.test(afterPeriod)))
+      if (/["'`\r\n]/.test(inner) || !validAfterClose) throw bad()
+      const validated = validateCursor(inner, where)
+      if (validated !== undefined && !CURSOR_SENTINEL.test(validated)) found.push(validated)
+      continue
+    }
+    const token = /^[^\s,;)\]]+/.exec(raw.slice(start))?.[0] ?? ""
+    const strippedPeriod = token.endsWith(".") ? token.slice(0, -1) : token
+    const leadingStars = /^\*+/.exec(strippedPeriod)?.[0].length ?? 0
+    const trailingStars = /\*+$/.exec(strippedPeriod)?.[0].length ?? 0
+    if (leadingStars !== trailingStars) throw bad()
+    const clean = leadingStars > 0 ? strippedPeriod.slice(leadingStars, strippedPeriod.length - trailingStars) : strippedPeriod
+    if (clean === "" || !UNQUOTED_CURSOR.test(clean)) throw bad()
+    const validated = validateCursor(clean, where)
+    if (validated !== undefined && !CURSOR_SENTINEL.test(validated)) found.push(validated)
+  }
+  if (found.some((value) => value !== found[0])) {
+    throw failure("UNAVAILABLE", `Slack returned contradictory pagination cursors in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  }
+  return found[0]
+}
+
+/** Validate `response_metadata` on a structured Slack payload: absent/null -> `{}`, non-record -> `UNAVAILABLE`. */
+function metadataOf(data: Data, where: string): Data {
+  const rawMeta = data["response_metadata"]
+  if (rawMeta === undefined || rawMeta === null) return {}
+  if (!isRecord(rawMeta)) {
+    throw failure("UNAVAILABLE", `Slack returned an unusable response_metadata field in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  }
+  return rawMeta
+}
+
+/** Parse structured JSON from `answer.output` when it is an object (or JSON string object), falling back to JSON in `answer.text` only when `answer.output` is absent/non-JSON. */
+function jsonRecordOf(answer: { readonly output?: unknown; readonly text: string }): unknown {
+  const fromOutput = typeof answer.output === "string" ? parsed(answer.output) : answer.output
+  if (fromOutput !== undefined && !isRecord(fromOutput)) {
+    throw failure("UNAVAILABLE", "Slack returned a non-object structured answer", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (isRecord(fromOutput)) return fromOutput
+  const fromText = parsed(answer.text)
+  if (fromText !== undefined && !isRecord(fromText)) {
+    throw failure("UNAVAILABLE", "Slack returned a non-object structured answer", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  return fromText
+}
+
 /** The `has_more` flag and next cursor Slack's Markdown pagination lines carry, with consistency checks. */
 function markdownPagination(content: string): { readonly hasMore?: boolean; readonly cursor?: string } {
   let hasMore: boolean | undefined
   let cursor: string | undefined
-  for (const line of content.split(/\r?\n/)) {
+  const lines = content.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
     if (!PAGINATION.test(line)) continue
     if (/has[ _]?more/i.test(line)) {
       const value = MARKDOWN_HAS_MORE.exec(line)?.[1]?.toLowerCase()
@@ -220,7 +339,12 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
       }
       hasMore = parsed
     }
-    const found = NEXT_CURSOR.exec(line)?.[1]
+    let cursorLine = line
+    if (TRAILING_CURSOR_KEY.test(line) && isCursorContinuationLine(lines[i + 1])) {
+      cursorLine = `${line}\n${lines[i + 1]!.trim()}`
+      i++
+    }
+    const found = extractCursorFromText(cursorLine, "message page")
     if (found !== undefined) {
       if (cursor !== undefined && cursor !== found) {
         throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
@@ -236,11 +360,23 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
 
 /** One page of `slack_read_channel` or `slack_read_thread`: its messages, and the cursor of the next page, if any. */
 export function channelPage(answer: { readonly output?: unknown; readonly text: string }): ChannelPage {
-  const output = answer.output === undefined || typeof answer.output === "string" ? parsed(answer.output ?? answer.text) : answer.output
+  const output = jsonRecordOf(answer)
   const data = record(output)
-  const meta = record(data["response_metadata"])
-  const pagination = [text(meta["next_cursor"]), text(data["next_cursor"]), typeof data["pagination_info"] === "string" ? data["pagination_info"] : undefined]
-  const structuredNext = pagination[0] ?? pagination[1] ?? NEXT_CURSOR.exec(pagination[2] ?? "")?.[1]
+  const meta = metadataOf(data, "message page")
+  const metaCursor = validateCursor(meta["next_cursor"], "message page")
+  const dataCursor = validateCursor(data["next_cursor"], "message page")
+  const paginationInfo = data["pagination_info"]
+  const infoCursor =
+    typeof paginationInfo === "string"
+      ? extractCursorFromText(paginationInfo, "message page")
+      : paginationInfo !== undefined && paginationInfo !== null
+        ? validateCursor(paginationInfo, "message page")
+        : undefined
+  const cursors = [metaCursor, dataCursor, infoCursor].filter((value): value is string => value !== undefined)
+  if (cursors.some((value) => value !== cursors[0])) {
+    throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const structuredNext = cursors[0]
   const rawMessages = data["messages"]
   if (Array.isArray(rawMessages)) {
     const messages: SlackMessage[] = []
@@ -350,7 +486,6 @@ export function threadOf(key: unknown): { channel: string; ts: string } | undefi
 /** A conversation id Slack's answers and the manifest's scope accept. */
 export const CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/
 
-const LISTED_ID = /\b([CDG][A-Z0-9]{8,12})\b/
 /** Slack's Markdown channel list: a `### <name>` heading, then its own `- **ID:**` line. */
 function channelLayout(content: string): { options: ChannelOption[]; next?: string } {
   const lines = content.split(/\r?\n/)
@@ -359,13 +494,34 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
     const heading = /^###[ \t]+(.+?)\s*$/.exec(line)
     if (heading === null || (index > 0 && lines[index - 1]!.trim() !== "")) return
     const id = /^- \*\*ID:\*\*[ \t]*`?([CDG][A-Z0-9]{8,12})`?\s*$/.exec(lines[index + 1] ?? "")?.[1]
-    const name = heading[1]!.replace(/^#+/, "").trim().replace(/\s+/g, " ").slice(0, 120)
-    if (id !== undefined) options.push({ id, ...(name === "" ? {} : { label: name }) })
+    const cleanedHeading = cleanMeta(heading[1]!)
+    const name = cleanedHeading === undefined ? undefined : cleanedHeading.replace(/^#+/, "").trim().replace(/\s+/g, " ").slice(0, 120)
+    if (id !== undefined) options.push({ id, ...(name === undefined || name === "" ? {} : { label: name }) })
   })
   let end = lines.length - 1
   while (end >= 0 && lines[end]!.trim() === "") end--
-  const last = end < 0 ? "" : lines[end]!.trimEnd()
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? (/"([A-Za-z0-9+/=_-]{6,})"\s*$/.exec(last)?.[1] ?? NEXT_CURSOR.exec(last)?.[1]) : undefined
+  let paginationLine: string | undefined
+  if (end >= 0 && /^Pagination:/.test(lines[end]!) && lines[end - 1]?.trim() === "---") {
+    paginationLine = lines[end]!.trimEnd()
+  } else if (
+    end >= 1 &&
+    /^Pagination:/.test(lines[end - 1]!) &&
+    lines[end - 2]?.trim() === "---" &&
+    TRAILING_CURSOR_KEY.test(lines[end - 1]!) &&
+    isCursorContinuationLine(lines[end])
+  ) {
+    paginationLine = `${lines[end - 1]!.trimEnd()}\n${lines[end]!.trim()}`
+  }
+  const next =
+    paginationLine !== undefined
+      ? (extractCursorFromText(paginationLine, "channel list") ??
+        (!CURSOR_KEY_TEST.test(paginationLine) && !/cursor/i.test(paginationLine)
+          ? (() => {
+              const labelled = /\bnext(?:[ _]+page)?\s*:\s*"([A-Za-z0-9+/_-]+={0,2})"\.?\s*$/i.exec(paginationLine)?.[1]
+              return labelled !== undefined && labelled.length >= 4 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : undefined
+            })()
+          : undefined))
+      : undefined
   return next === undefined ? { options } : { options, next }
 }
 
@@ -375,19 +531,48 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
  * `#name` or `Name:` the same line gives.
  */
 export function channelOptions(answer: { readonly output?: unknown; readonly text: string }): { options: ChannelOption[]; next?: string } {
-  const output = answer.output === undefined || typeof answer.output === "string" ? parsed(answer.output ?? answer.text) : answer.output
+  const output = jsonRecordOf(answer)
   const data = record(output)
-  const meta = record(data["response_metadata"])
-  const label = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim().replace(/\s+/g, " ").slice(0, 120) : undefined)
+  const meta = metadataOf(data, "channel list")
+  const label = (value: unknown) => {
+    if (typeof value !== "string") return undefined
+    const cleaned = cleanMeta(value)
+    if (cleaned === undefined) return undefined
+    const normalized = cleaned.trim().replace(/\s+/g, " ")
+    return normalized === "" ? undefined : normalized.slice(0, 120)
+  }
+  const cursorOf = (value: unknown): string | undefined => validateCursor(value, "channel list")
+  const metaNext = cursorOf(meta["next_cursor"])
+  const dataNext = cursorOf(data["next_cursor"])
+  const paginationInfo = data["pagination_info"]
+  const infoNext =
+    typeof paginationInfo === "string"
+      ? extractCursorFromText(paginationInfo, "channel list")
+      : paginationInfo !== undefined && paginationInfo !== null
+        ? cursorOf(paginationInfo)
+        : undefined
+  const cursors = [metaNext, dataNext, infoNext].filter((value): value is string => value !== undefined)
+  if (cursors.some((value) => value !== cursors[0])) {
+    throw failure("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (data["channels"] !== undefined && !Array.isArray(data["channels"])) {
+    throw failure("UNAVAILABLE", "Slack returned an unusable channels field in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+  }
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item): ChannelOption[] => {
       const entry = record(item)
-      const id = typeof entry["id"] === "string" && LISTED_ID.test(entry["id"]) ? entry["id"] : undefined
+      const id = typeof entry["id"] === "string" && CONVERSATION_ID.test(entry["id"]) ? entry["id"] : undefined
       const name = label(entry["name"])
       return id === undefined ? [] : [{ id, ...(name === undefined ? {} : { label: name }) }]
     })
-    const next = label(meta["next_cursor"]) ?? label(data["next_cursor"])
+    const next = cursors[0]
     return next === undefined ? { options } : { options, next }
   }
-  return channelLayout(answer.text)
+  const markdown = channelLayout(answer.text)
+  const structuredNext = cursors[0]
+  if (structuredNext !== undefined && markdown.next !== undefined && structuredNext !== markdown.next) {
+    throw failure("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const next = structuredNext ?? markdown.next
+  return next === undefined ? { options: markdown.options } : { options: markdown.options, next }
 }

@@ -6,7 +6,7 @@
  * per-alias), optional broker settings, and the channel ids a read may use when a call names none. A bad value refuses
  * setup with `OPTIONS_INVALID` and a next step.
  */
-import { DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, MAX_CHANNELS, CHANNEL_ID } from "./defaults.ts"
+import { DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, MAX_DISCOVERED_CHANNELS, CHANNEL_ID } from "./defaults.ts"
 
 /** The Slack app an alias signs in with. */
 export interface OAuthOptions {
@@ -56,6 +56,8 @@ export interface SlackOptions {
   readonly oauth: OAuthOptions
   /** The channel and direct-message ids a read uses when its call names none. */
   readonly channels: readonly string[]
+  /** Channel ids to exclude when auto-discovering all joined channels. */
+  readonly excludeChannels: readonly string[]
   readonly connectorTokenEndpoint?: string
   readonly aliasAuth: Readonly<Record<string, AliasAuthSettings>>
 }
@@ -69,7 +71,7 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"])
 const TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events", "connectorTokenEndpoint"]
 const OAUTH_KEYS = ["client_id", "redirect_uri", "callback_port", "scopes", "client_secret", "auth_server_metadata_url"]
 const BROKER_KEYS = ["endpoint", "orgId", "connectorKind"]
-const EVENTS_KEYS = ["channels"]
+const EVENTS_KEYS = ["channels", "excludeChannels"]
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -378,11 +380,18 @@ export function readOptions(raw: unknown, env: Readonly<Record<string, string | 
     throw invalid("events.channels", "must be a list of channel ids", "List ids such as C0123ABCD45, or leave the option out and pass scope.channels with each read. Direct and group direct messages are refused by events_list (use direct_list).")
   }
   if (new Set(channels).size !== channels.length) throw invalid("events.channels", "lists an id twice", "Remove the duplicate id.")
-  if (channels.length > MAX_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_CHANNELS} ids`, `Keep the ${MAX_CHANNELS} channels that matter most.`)
+  if (channels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`)
+  const excludeChannels = events["excludeChannels"] ?? []
+  if (!Array.isArray(excludeChannels) || !excludeChannels.every((id) => typeof id === "string" && CHANNEL_ID.test(id))) {
+    throw invalid("events.excludeChannels", "must be a list of channel ids", "List ids such as C0123ABCD45 to omit from automatic discovery.")
+  }
+  if (new Set(excludeChannels).size !== excludeChannels.length) throw invalid("events.excludeChannels", "lists an id twice", "Remove the duplicate id.")
+  if (excludeChannels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.excludeChannels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`)
 
   return {
     oauth: globalOAuth,
     channels: [...(channels as readonly string[])],
+    excludeChannels: [...(excludeChannels as readonly string[])],
     ...(connectorTokenEndpoint === undefined ? {} : { connectorTokenEndpoint }),
     aliasAuth,
   }

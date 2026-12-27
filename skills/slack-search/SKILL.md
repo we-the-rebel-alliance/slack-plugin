@@ -32,8 +32,7 @@ an id already known as a channel; every other id forces a fresh question. A list
 `slack-thread:<channel>:<ts>`; `tools.slack.thread_read` reads a `slack.workspace` thread as a whole page of events
 under the confirmed channel scope, selecting only the root and replies bound to that thread and refusing an incomplete
 thread as `TOO_LARGE` when the bounded page budget ends with a cursor remaining. A listed direct event's thread field
-is the stable key `slack-thread:<channel>:<ts>`; `tools.slack.direct_thread_read` (`effect: ask`) asks freshly every
-time and pins the live
+is the stable key `slack-thread:<channel>:<ts>`; `tools.slack.direct_thread_read` pins the live
 bounded immutable in-memory snapshot(s) of that selected `direct_list` page at entry and requires the same account,
 workspace, user, session, scopes and trusted credential revision within expiry. It revalidates the binding, revocation
 and pinned snapshots after async work before delivery and requires exact thread/channel/root-time membership in both
@@ -48,17 +47,16 @@ item is refused before messages are returned; a thread whose detail budget ends 
 ## Consume a feed
 
 `tools.slack.mentions_list`, `tools.slack.direct_list` and `tools.slack.direct_thread_read` are absent from the tool
-list when disabled. When enabled they ask the person every time. Check with `search` once; if one is absent, stop and report it unavailable rather than calling it or probing again.
+list when disabled. Check with `search` once; if one is absent, stop and report it unavailable rather than calling it or probing again.
 
-- `tools.slack.events_list` lists the messages of the confirmed channels, oldest first. Its scope is
-  `{ "channels": ["C…"] }`. Direct and group direct messages are refused; read them with `tools.slack.direct_list`.
+- `tools.slack.events_list` lists messages in the configured channels, or every joined public and private channel when
+  `events.channels` is empty (omitting `events.excludeChannels`), oldest first. Direct and group direct messages are refused; read them with `tools.slack.direct_list`.
 - `tools.slack.channels_list` lists the conversations a person may confirm for the workspace source;
   `tools.slack.channels_snapshot` answers the same conversations as a table snapshot, which a dashboard binds to.
 - `tools.slack.mentions_list` lists the signed-in user's mentions, each with its sender, its conversation and thread and
-  its permalink. It is `effect: ask`, so it asks freshly every time at every access level, with no saved answer.
+  its permalink.
 - `tools.slack.direct_list` lists direct messages, group messages, mentions and the user's own replies (`self: true`),
-  oldest first, with a 45-second overlap lookback cursor for late-indexed search results. It is `effect: ask`, so it
-  asks freshly every time at every access level, with no saved answer.
+  oldest first, with a 45-second overlap lookback cursor for late-indexed search results.
 - All three feeds take a cursor and answer one. Keep it per source and alias, and advance it to the returned cursor;
   `refused[]` names anything left out for good. With no cursor, a read starts 24 hours back. For `events_list` and
   `mentions_list`, the cursor keeps `since` and the scope: passing the same filter with the cursor never repeats or

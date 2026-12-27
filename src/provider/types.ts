@@ -168,8 +168,14 @@ export interface SlackProvider {
   readChannel(alias: string, input: ChannelRead, call: ToolCall): Promise<ChannelPage>
   /** `slack_read_thread`, through the alias's own MCP server. */
   readThread(alias: string, input: ThreadRead, call: ToolCall): Promise<ChannelPage>
-  /** `slack_list_user_channels`, through the alias's own MCP server: the options, and whether a page was left unread. */
+  /** `slack_list_user_channels`, through the alias's own MCP server (or `users.conversations` in broker mode): the options, and whether a page was left unread. */
   listChannels(alias: string, call: ToolCall): Promise<ChannelListing>
+  /** All public and private channels the user is a member of, for zero-config workspace discovery. */
+  listAllChannels?(
+    alias: string,
+    call: ToolCall,
+    options?: { readonly types?: string; readonly excludeArchived?: boolean; readonly excludeDirect?: boolean },
+  ): Promise<ChannelListing>
   /** `assistant.search.context`, as the alias's own sign-in. */
   search(alias: string, input: Readonly<Record<string, string>>, signal?: AbortSignal, sessionID?: string): Promise<SearchPage>
   /** `conversations.mark`, as the alias's own sign-in. */

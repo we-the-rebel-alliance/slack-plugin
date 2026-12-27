@@ -80,20 +80,20 @@ function withMutableWorkAuth(
   return { provider, state }
 }
 
-test("the manifest declares direct_list, direct_thread_read and slack.direct with private-read ask, bus signal and thread detail", () => {
+test("the manifest declares direct_list, direct_thread_read and slack.direct with own-account reads, bus signal and thread detail", () => {
   const method = manifest.methods["direct_list"]
   assert.ok(method !== undefined, "direct_list is declared")
   assert.equal(method.class, "read")
   assert.equal(method.accounts, "optional")
-  assert.equal(method.effect, "ask")
+  assert.equal(method.effect, undefined)
   assert.deepEqual(method.operations, ["auth.test", "assistant.search.context"])
 
   const detailMethod = manifest.methods["direct_thread_read"]
   assert.ok(detailMethod !== undefined, "direct_thread_read is declared")
   assert.equal(detailMethod.class, "read")
   assert.equal(detailMethod.accounts, "optional")
-  assert.equal(detailMethod.effect, "ask")
-  assert.deepEqual(detailMethod.operations, ["auth.test", "assistant.search.context", "slack_read_thread"])
+  assert.equal(detailMethod.effect, undefined)
+  assert.deepEqual(detailMethod.operations, ["auth.test", "assistant.search.context", "conversations.replies", "slack_read_thread"])
 
   const source = manifest.sources.find((entry) => entry.id === "slack.direct")
   assert.ok(source !== undefined, "slack.direct is declared")
@@ -114,8 +114,8 @@ test("the manifest declares direct_list, direct_thread_read and slack.direct wit
 
   for (const level of ACCESS_LEVELS) {
     const rules = rulesFor(manifest, level, ["work", "personal"])
-    assert.equal(evaluate(rules, "slack.direct_list", "*"), "ask", `direct_list asks at ${level}`)
-    assert.equal(evaluate(rules, "slack.direct_thread_read", "*"), "ask", `direct_thread_read asks at ${level}`)
+    assert.equal(evaluate(rules, "slack.direct_list", "*"), "allow", `direct_list allows at ${level}`)
+    assert.equal(evaluate(rules, "slack.direct_thread_read", "*"), "allow", `direct_thread_read allows at ${level}`)
   }
   const allowed = [
     ...rulesFor(manifest, "all", ["work"]),
@@ -834,19 +834,15 @@ test("probe accepts source direct, thread_read stays workspace for unscoped gran
     const beforeDirect = plugin.asked.length
     const directPage = (await plugin.call("direct_list", { account: "work", source: "direct", since: SINCE })) as DirectPage
     assert.equal(directPage.source, "direct")
-    const directQuestion = plugin.asked.slice(beforeDirect).find((ask) => ask.action === "slack.direct_list")
-    assert.ok(directQuestion !== undefined, "direct_list asks through the register")
-    assert.equal((directQuestion.metadata as { readonly required?: unknown } | undefined)?.required, true)
-    assert.equal(directQuestion.save, undefined)
+    const directAsk = plugin.asked.slice(beforeDirect).find((ask) => ask.action === "slack.direct_list")
+    assert.notEqual((directAsk?.metadata as { readonly required?: unknown } | undefined)?.required, true)
     const thread = directPage.events.find((event) => event.thread !== null)?.thread
     assert.ok(typeof thread === "string")
     const beforeThread = plugin.asked.length
     const detail = (await plugin.call("direct_thread_read", { account: "work", scope: {}, fields: { thread } })) as DirectPage
     assert.equal(detail.source, "direct")
-    const threadQuestion = plugin.asked.slice(beforeThread).find((ask) => ask.action === "slack.direct_thread_read")
-    assert.ok(threadQuestion !== undefined, "direct_thread_read asks through the register")
-    assert.equal((threadQuestion.metadata as { readonly required?: unknown } | undefined)?.required, true)
-    assert.equal(threadQuestion.save, undefined)
+    const threadAsk = plugin.asked.slice(beforeThread).find((ask) => ask.action === "slack.direct_thread_read")
+    assert.notEqual((threadAsk?.metadata as { readonly required?: unknown } | undefined)?.required, true)
   } finally {
     await plugin.dispose()
   }

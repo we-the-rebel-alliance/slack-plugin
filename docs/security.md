@@ -6,9 +6,10 @@ The plugin talks to two Slack endpoints and nothing else:
 
 - `https://mcp.slack.com/mcp`, through the account's own MCP server, for Slack's tools;
 - `https://slack.com/api/`, for the Web API calls the plugin's own methods make: `auth.test`,
-  `assistant.search.context`, `conversations.mark`, `conversations.invite`, `chat.postMessage`, `chat.update`,
-  `chat.scheduleMessage`, `chat.delete`, `reactions.add`, `reactions.remove`, `conversations.open`,
-  `conversations.info`, `conversations.replies`, `users.info` and `files.completeUploadExternal`.
+  `assistant.search.context`, `users.conversations`, `conversations.history`, `conversations.mark`,
+  `conversations.invite`, `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `chat.delete`, `reactions.add`,
+  `reactions.remove`, `conversations.open`, `conversations.info`, `conversations.replies`, `users.info` and
+  `files.completeUploadExternal`.
 
 A read sends only what the call names: channel ids, a cursor bound to the account and scope, a thread key, a search
 query built from the signed-in user's own id. A write sends only the plan the person confirmed: the conversation, the
@@ -46,20 +47,16 @@ Slack tools, whose server holds the grant.
 A scope the sign-in does not hold is a shortfall, never a widened grant: "sign_in" names the choice that would allow it,
 `settings` says this deployment's options do not ask for it, and `provider_admin` says the Slack app does not offer it.
 
-One power is deliberately not default:
-
-- `groups:history`, needed to read a private channel's history. Add it to the app and to `oauth.scopes` before reading a
-  private `G…` channel.
-
-`mpim:write` is not default either; add it before the `mark_read` commit marks a group message read.
+`groups:history` (private channel history) and `mpim:write` (marking group messages read) are default scopes, so
+`DEFAULT_SCOPES` matches all 20 user scopes in `docs/slack-app-manifest.json`.
 Scopes are fixed when a sign-in is granted, so a person signs in again after an upgrade that adds one.
-
-`docs/slack-app-manifest.json` is a complete app manifest; the plugin requests a subset of it.
 
 ## Access and confirmation
 
 `access` is the ceiling and the contract enforces it: `read` methods run at every level, a `write` asks at `ask-changes`
-and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search, Slack's file read, Slack's canvas read and
+and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list` and
+`direct_thread_read` read the signed-in user's own account and follow the person's access rules without forcing a prompt
+on every call. Slack's private search, Slack's file read, Slack's canvas read and
 Slack's list read carry `effect: ask`, so they ask freshly every time with `metadata.required: true` and no saved answer
 at every access level, `all` included. `events_list` and `thread_read` refuse direct and group direct messages (pointing
 to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` force a question unless
@@ -89,8 +86,8 @@ the time of the send and refuses a direct message's own `D…` id, which can bel
 each selected page as its own immutable bounded in-memory snapshot of exact thread membership (thread keys and external
 ids only, never message content), bound to account, workspace, user, session, scopes and trusted credential revision
 with expiry; event thread keys and hashes carry no random handle. The provider derives that revision from a host
-revision or the resolved OAuth credential value and rechecks it after async resolution and `auth.test`; a broker alias
-or connection id alone cannot establish it, so that path is refused accurately. `direct_thread_read` requires the
+revision or the resolved OAuth credential value (and an opaque `access:<sha256>` digest in broker mode) and rechecks
+it after async resolution and `auth.test`. `direct_thread_read` requires the
 stable thread key, pins the live matching snapshot(s) at entry, re-reads the binding, revocation and pinned snapshots
 after async work and immediately before delivery, and requires exact membership in both directions: every returned
 message must be authorised and every authorised page message must be present, so a partial or empty detail never

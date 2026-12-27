@@ -14,28 +14,27 @@ service's own plugin instead.
 Install from a release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.4
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.5
 ```
 
-The beta tag for this package version is `v0.0.0-beta.4`; a later beta pins its own tag. A Git install does not update by itself: remove the
+The beta tag for this package version is `v0.0.0-beta.5`; a later beta pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 ## Create the Slack app
 
 The plugin signs in through one Slack app, and every workspace uses it. The manifest in
-[`docs/slack-app-manifest.json`](../slack-app-manifest.json) declares the app's scopes and redirect URL.
+[`docs/slack-app-manifest.json`](../slack-app-manifest.json) declares the app's 20 user scopes and default loopback redirect URL.
 
 1. Create an app from that manifest at [api.slack.com/apps](https://api.slack.com/apps).
-2. Add the redirect URL `http://localhost:8765/callback` under **OAuth & Permissions**, unless it is already there.
-3. Keep PKCE on if you do not paste a client secret. A secret is only for an app that cannot use PKCE.
+2. Add the redirect URL `http://localhost:8765/callback` under **OAuth & Permissions** for standalone OpenCode, unless it is already there. A hosted broker deployment replaces that URL with its own HTTPS callback URL (`<issuer>/v1/connectors/slack/callback`).
+3. Keep PKCE on if you do not paste a client secret. A secret is only for an app that cannot use PKCE. Enabling PKCE on Slack is a one-way change and makes refresh tokens expire after 30 days.
 
-The plugin requests a subset of the manifest's scopes. [Configuration](../configuration.md) lists every default scope.
-The alias's `access` is the person's choice: Read-only asks the read scopes, and Read and write (the default) asks the
-read and write scopes. The public and private channel write scopes (`channels:write`, `groups:write`) are in the write
+The plugin requests all 20 user scopes in the manifest by default. [Configuration](../configuration.md) lists every default scope.
+The alias's `access` is the person's choice: Read-only asks the read scopes (including `groups:history` for private channels), and Read and write (the default) asks the
+read and write scopes (including `mpim:write` for marking group messages read and `reactions:write` for reactions). The public and private channel write scopes (`channels:write`, `groups:write`) are in the write
 set, so Slack's create-conversation tool can create a channel and invite named people. `chat:write`, `reactions:write`,
-`im:write` and `files:write` are in it too, so the actions can post, edit, schedule, delete, react, open a person's direct
-message and share files. One power is deliberately not default: `groups:history` for a private channel's history. A group
-message marked read needs `mpim:write`, which is not default either.
+`im:write`, `mpim:write` and `files:write` are in it too, so the actions can post, edit, schedule, delete, react, open a person's direct
+message, mark group messages read and share files.
 
 Scopes are fixed when a sign-in is granted. After an upgrade that adds a scope, open `/mcps`, choose the server and sign
 in again (or run `opencode mcp auth <server>`).
