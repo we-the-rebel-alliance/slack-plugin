@@ -6,8 +6,11 @@
  * through the host's executor, so the person's rules for `<server>_<tool>` apply to the inner call as they do to a
  * direct one. The MCP server holds the credential; the plugin never sees it here.
  */
+import { randomUUID } from "node:crypto"
 import type { Plugin } from "@opencode/plugin"
+import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { needsSignIn, failure } from "../errors.ts"
+import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { ToolAnswer, ToolCall } from "./types.ts"
 
 /** What one tool answered: its structured output, when it gave one, and its text parts. */
@@ -33,19 +36,29 @@ function tagOf(error: unknown): string | undefined {
  * Run one of the alias's Slack tools. The account's server name is `<name>` for `default` and `<name>-<alias>`
  * otherwise, so the tool's id is `<server>_<tool>` (`slack-work_slack_read_channel`).
  */
-export async function callTool(host: ToolHost, alias: string, server: string, tool: string, input: Readonly<Record<string, unknown>>, call: ToolCall): Promise<ToolAnswer> {
+export async function callTool(
+  host: ToolHost,
+  alias: string,
+  server: string,
+  tool: string,
+  input: Readonly<Record<string, unknown>>,
+  call: ToolCall,
+  mcpAllowance?: McpActionAllowance,
+): Promise<ToolAnswer> {
   const id = `${server}_${tool}`
   const executor = (await host.tool.list()).find((entry) => entry.id === id)
   if (executor === undefined) {
     throw needsSignIn(alias, server, tool)
   }
+  const innerId = `call_${randomUUID()}`
+  const release = mcpAllowance?.dispatch(innerId, toolAction(server, tool))
   let result: Awaited<ReturnType<ListedTool["execute"]>>
   try {
     const context: ExecuteContext = {
       sessionID: call.sessionID as ExecuteContext["sessionID"],
       agent: call.agent as ExecuteContext["agent"],
       messageID: call.messageID as ExecuteContext["messageID"],
-      id: call.id as ExecuteContext["id"],
+      id: innerId as ExecuteContext["id"],
       signal: call.signal,
       progress: call.progress,
       // OpenCode's tool context carries `tool.call`, which lets a tool call another registered tool. The contract's
@@ -67,6 +80,8 @@ export async function callTool(host: ToolHost, alias: string, server: string, to
       throw failure("UNAVAILABLE", `OpenCode could not call Slack's ${tool}: the server ${server} is not connected`, `Sign in to the account's server (${server}) and try again.`)
     }
     throw failure("UNAVAILABLE", `Slack's ${tool} failed: ${message.split("\n", 1)[0] ?? "no message"}`, "Try again; if it keeps failing, read the plugin's status.")
+  } finally {
+    release?.()
   }
   const content = typeof result.content === "string" ? result.content : (result.content ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n")
   // Slack answers some tools as `{ result: <Markdown> }`; the Markdown is the answer, so its lines read as lines.

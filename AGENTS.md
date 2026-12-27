@@ -7,7 +7,7 @@ silent, they decide.
 
 ## What this plugin is
 
-Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server lacks: the workspace feed, a thread detail, the conversation list, mentions, the direct feed (DMs, group messages, mentions and own replies), a channels snapshot (`slack.channels`) and an owner probe; mention and direct items carry sender, conversation, thread and permalink. Its own writes are the commits of its eighteen actions: `slack.send`, `slack.reply`, `slack.edit`, `slack.schedule`, `slack.react`, `slack.unreact`, `slack.delete`, `slack.mark-read`, `slack.channel-invite`, `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update`, `slack.file-upload-url` and `slack.revoke`. Slack's raw send, draft, schedule and file-share tools stay `effect: deny`. Each alias is one workspace with its own OAuth sign-in under one global Slack-app client ID; `status` reports shortfalls and fixes.
+Slack's connector for OpenCode. It passes Slack's own MCP tools through unchanged and adds the reads Slack's MCP server lacks: the workspace feed, a thread detail, the conversation list, mentions, the direct feed (DMs, group messages, mentions and own replies), a channels snapshot (`slack.channels`) and an owner probe; mention and direct items carry sender, conversation, thread and permalink. Its own writes are the commits of its eighteen actions: `slack.send`, `slack.reply`, `slack.edit`, `slack.schedule`, `slack.react`, `slack.unreact`, `slack.delete`, `slack.mark-read`, `slack.channel-invite`, `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update`, `slack.file-upload-url` and `slack.revoke`. Slack's four raw send, draft, schedule and file-share tools stay `effect: deny`; the raw canvas, list, channel-creation and upload-address tools carry `effect: "ask"` and ask every time on direct calls; the raw reaction tool follows its `write` class. Each alias is one workspace with its own OAuth sign-in under one global Slack-app client ID; `status` reports shortfalls and fixes.
 
 ## Names
 
@@ -64,12 +64,13 @@ skills/           slack, the main skill, and slack-search, the search and read w
 7. **No secrets anywhere:** code, fixtures, docs, logs or status. The Web API token is read in one module and never
    leaves it.
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code.
-9. **One provider endpoint** in `src/provider/`, and the public OpenCode API only (`@opencode/plugin` 2.6.4).
+9. **One provider endpoint** in `src/provider/`, and the public OpenCode API only (`@opencode/plugin` 2.6.7).
 
 ## Contract wiring
 
-- **Gate the host first.** `assertHost(ctx, manifest)` at the top of `setup` refuses an untested release with
-  `HOST_UNTESTED` unless `allowUntestedHost` is true.
+- **Gate the host first.** `assertHost(ctx, manifest)` at the top of `setup` starts on any OpenCode version and reports
+  another version as untested; it refuses only when a required host function is missing, and names it. `allowUntestedHost`
+  is accepted and has no effect.
 - **Emit through the bus.** `register` builds the one writer; a handler emits with `call.bus.emit(...)`. Never call
   `ctx.rpc.register` or build a second bus.
 - **Reuse the output schemas.** `STATUS_SCHEMA` from `accounts`; `PAGE_SCHEMA`, `PROBE_SCHEMA`, `LIST_OPTIONS_SCHEMA`

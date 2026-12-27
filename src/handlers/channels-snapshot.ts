@@ -54,8 +54,8 @@ const kindOf = (option: ChannelOption): string => {
 export function channelsSnapshotHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Read the Slack conversations this account can see as a table snapshot: id, kind and label, one row each. " +
-      "It reads no message, and answers the `table` snapshot the slack.channels source binds to.",
+      "Slack: read visible conversations as the slack.channels table snapshot with id, kind and label per row, " +
+      "without reading messages.",
     input: INPUT,
     output: SNAPSHOT,
     async run(input, call) {

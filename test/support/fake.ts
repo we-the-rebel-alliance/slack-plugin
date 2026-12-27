@@ -18,6 +18,7 @@ import type {
   SearchPage,
   SignedInAccount,
   SlackConversation,
+  SlackFile,
   SlackIdentity,
   SlackMessage,
   SlackProvider,
@@ -48,6 +49,8 @@ export interface FakeWorkspace {
   readonly directs: Readonly<Record<string, string>>
   /** Every conversation `conversations.info` describes, by id. */
   readonly conversations: Readonly<Record<string, SlackConversation>>
+  /** Every file, canvas or list `files.info` describes, by id. */
+  readonly files?: Readonly<Record<string, SlackFile>>
 }
 
 const message = (ts: string, user: string, name: string, text: string, extra: { readonly threadTs?: string; readonly replies?: number } = {}): SlackMessage => ({
@@ -61,7 +64,7 @@ const message = (ts: string, user: string, name: string, text: string, extra: { 
 
 /** The `work` workspace: a research channel with a thread, a private channel, and a direct message. */
 export const WORK: FakeWorkspace = {
-  identity: { teamId: "T0AAWORK01", teamName: "Acme", userId: "U0AAANA001", userName: "Ana Silva", host: "acme.slack.com", scopes: DEFAULT_SCOPES },
+  identity: { teamId: "T0AAWORK01", teamName: "Acme", userId: "U0AAANA001", userName: "Ana Silva", host: "acme.slack.com", scopes: DEFAULT_SCOPES, credentialRevision: "rev-work" },
   channels: [
     { id: "C0AAWORK01", label: "research" },
     { id: "G0AAWORK02", label: "leadership (private)" },
@@ -73,7 +76,10 @@ export const WORK: FakeWorkspace = {
       message("1794997860.000200", "U0AAKAI001", "Kai Mensah", "Rehearsal passed. I will watch the lag after the switch.", { threadTs: "1794996900.000100" }),
       message("1795075200.000300", "U0AAKAI001", "Kai Mensah", "The lag stayed under a second after the switch."),
     ],
-    D0AAKAI001: [message("1795065000.000400", "U0AAKAI001", "Kai Mensah", "No open incidents. Ping me if the queue backs up.")],
+    D0AAKAI001: [
+      message("1795065000.000400", "U0AAKAI001", "Kai Mensah", "No open incidents. Ping me if the queue backs up."),
+      message("1795065120.000500", "U0AAANA001", "Ana Silva", "Thanks Kai, all clear on my side.", { threadTs: "1795065000.000400" }),
+    ],
   },
   mentions: [
     {
@@ -120,6 +126,15 @@ export const WORK: FakeWorkspace = {
   ],
   ownReplies: [
     {
+      channel_id: "D0AAKAI001",
+      message_ts: "1795065120.000500",
+      thread_ts: "1795065000.000400",
+      author_user_id: "U0AAANA001",
+      author_name: "Ana Silva",
+      content: "Thanks Kai, all clear on my side.",
+      permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795065120000500?thread_ts=1795065000000400&cid=D0AAKAI001",
+    },
+    {
       channel_id: "C0AAWORK01",
       message_ts: "1795081300.000600",
       author_user_id: "U0AAANA001",
@@ -140,16 +155,23 @@ export const WORK: FakeWorkspace = {
     C0AAWORK01: { id: "C0AAWORK01", kind: "public", name: "research", members: 3, archived: false },
     G0AAWORK02: { id: "G0AAWORK02", kind: "private", name: "leadership", members: 1, archived: false },
     G0AAPLAN01: { id: "G0AAPLAN01", kind: "private", name: "launch-plans", members: 4, archived: false },
+    G0AAGRP001: { id: "G0AAGRP001", kind: "mpim", name: "mpdm-ana--kai--lee-1", members: 3, archived: false },
     C0AAOLD001: { id: "C0AAOLD001", kind: "public", name: "old-project", members: 2, archived: true },
     D0AAANA001: { id: "D0AAANA001", kind: "im", user: "U0AAANA001", archived: false },
     D0AAKAI001: { id: "D0AAKAI001", kind: "im", user: "U0AAKAI001", archived: false },
     D0AALEE001: { id: "D0AALEE001", kind: "im", user: "U0AALEE001", archived: false },
   },
+  files: {
+    F0AAFILE001: { id: "F0AAFILE001", name: "q4-budget.pdf", title: "Q4 Budget" },
+    F0AAPLAN01: { id: "F0AAPLAN01", name: "launch-plan.pdf", title: "Launch plan" },
+    F0AACANVAS1: { id: "F0AACANVAS1", name: "migration-notes", title: "Migration notes" },
+    F0AALIST001: { id: "F0AALIST001", name: "rollout-tasks", title: "Rollout tasks" },
+  },
 }
 
 /** The `personal` workspace: one direct message, and one mention from its other side. */
 const PERSONAL: FakeWorkspace = {
-  identity: { teamId: "T0BBPERS01", teamName: "Home", userId: "U0BBANA002", userName: "Ana Silva (personal)", host: "ana-home.slack.com", scopes: DEFAULT_SCOPES },
+  identity: { teamId: "T0BBPERS01", teamName: "Home", userId: "U0BBANA002", userName: "Ana Silva (personal)", host: "ana-home.slack.com", scopes: DEFAULT_SCOPES, credentialRevision: "rev-personal" },
   channels: [{ id: "D0BBROWAN1", label: "Rowan Vale (direct message)" }],
   messages: {
     D0BBROWAN1: [message("1794942300.000100", "U0BBROWAN1", "Rowan Vale", "Are we still walking on Saturday?")],
@@ -340,7 +362,15 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     },
 
     async accounts(alias): Promise<readonly SignedInAccount[]> {
-      return [{ credentialID: `cred-${alias}`, active: true, identity: identity(alias) }]
+      const signedIn = identity(alias)
+      return [
+        {
+          credentialID: `cred-${alias}`,
+          ...(signedIn.credentialRevision === undefined ? {} : { credentialRevision: signedIn.credentialRevision }),
+          active: true,
+          identity: signedIn,
+        },
+      ]
     },
 
     async readChannel(alias, input: ChannelRead, _call: ToolCall): Promise<ChannelPage> {
@@ -422,6 +452,10 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
 
     async conversation(alias, id: string): Promise<SlackConversation> {
       return described(alias, id)
+    },
+
+    async file(alias, id: string): Promise<SlackFile | undefined> {
+      return workspace(alias).files?.[id]
     },
 
     async openDirect(alias, user: string) {

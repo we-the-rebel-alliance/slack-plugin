@@ -118,7 +118,7 @@ function oauthForAlias(options: SlackOptions, alias: string, globalClient?: Clie
  *
  * `redirect_uri` is left off when the alias signs in through an `auth_server_metadata_url` and the person set no
  * redirect, so that server's own discovery, including a client ID metadata document, decides the callback. A Slack
- * sign-in keeps the plugin's documented loopback redirect, because Slack's authorization server publishes no client
+ * sign-in keeps the plugin's documented loopback redirect, because Slack's authorisation server publishes no client
  * metadata document and no registration endpoint, so a sign-in without a redirect has nowhere to return to.
  * `callback_port` is forwarded only when the person set it.
  */

@@ -9,6 +9,8 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { SlackOptions } from "../options.ts"
 import type { SlackProvider } from "../provider/types.ts"
+import { createConversationCache, type ConversationCache } from "./conversations.ts"
+import { createDirectPageStore } from "./direct-pages.ts"
 import { accountsHandler } from "./accounts.ts"
 import { channelInviteHandler, planChannelInviteHandler } from "./channel-invite.ts"
 import { channelsListHandler } from "./channels-list.ts"
@@ -62,20 +64,26 @@ export interface HandlerContext {
   readonly accountEvents: AccountTelemetry
   /** Optional hook to revoke one alias's session/broker state without affecting `slack-app` or other aliases. */
   readonly revokeAccount?: ((alias: string, signal?: AbortSignal) => Promise<void>) | undefined
+  /** Test-only clock for bounded direct page snapshot expiry; production uses the system clock. */
+  readonly directNow?: (() => number) | undefined
+  /** Shared session-scoped cache of conversation kinds from `conversations.info`, read by `classifyMcpCall`. */
+  readonly conversations?: ConversationCache | undefined
 }
 
 /** Every handler, by the method name the manifest declares. */
 export function createHandlers(context: HandlerContext): HandlerTable {
+  const directPages = createDirectPageStore(context.directNow)
+  const conversations = context.conversations ?? createConversationCache()
   return {
     status: statusHandler(context),
     accounts_list: accountsHandler(context),
     probe: probeHandler(context),
-    events_list: eventsListHandler(context),
-    thread_read: threadReadHandler(context),
+    events_list: eventsListHandler(context, conversations),
+    thread_read: threadReadHandler(context, conversations),
     channels_list: channelsListHandler(context),
     mentions_list: mentionsListHandler(context),
-    direct_list: directListHandler(context),
-    direct_thread_read: directThreadReadHandler(context),
+    direct_list: directListHandler(context, directPages),
+    direct_thread_read: directThreadReadHandler(context, directPages),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),

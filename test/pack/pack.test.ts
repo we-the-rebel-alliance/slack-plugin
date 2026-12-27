@@ -1,7 +1,7 @@
 /**
- * The packed tarball: its file set, its manifest, and that it starts in the real embedded OpenCode 2.6.4 host.
+ * The packed tarball: its file set, its manifest, and that it starts in the real embedded OpenCode 2.6.7 host.
  *
- * `opencode plugin add` 2.5.1 accepts only an npm-registry or Git specifier (a local tarball path is refused with
+ * `opencode plugin add` 2.6.7 accepts only an npm-registry or Git specifier (a local tarball path is refused with
  * "Plugin target must be an npm registry package or Git package specifier"), so this test installs the tarball with npm
  * and loads the installed package the way OpenCode resolves a plugin. The release install path is the Git tag
  * `opencode plugin add github:we-the-rebel-alliance/slack-plugin#vX.Y.Z`.
@@ -48,13 +48,15 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     const consumer = join(work, "consumer")
     mkdirSync(consumer, { recursive: true })
     writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "slack-pack-consumer", private: true, type: "module" }))
-    run("npm", ["install", tarball, "@opencode/plugin@2.6.4", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], consumer)
+    run("npm", ["install", tarball, "@opencode/plugin@2.6.7", "--ignore-scripts", "--no-audit", "--no-fund", "--prefer-offline"], consumer)
 
     const installed = join(consumer, "node_modules", ...PACKAGE.split("/"))
     const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8")) as Record<string, unknown>
     assert.equal(manifest["name"], PACKAGE)
     assert.equal(manifest["version"], VERSION)
-    assert.equal((manifest["capabilities"] as { plugin: { host: { opencode: string } } }).plugin.host.opencode, ">=2.5.1 <2.7.0")
+    assert.equal((manifest["capabilities"] as { version: number }).version, 2)
+    assert.equal((manifest["capabilities"] as { plugin: { host: { opencode: string; tested: string[] } } }).plugin.host.opencode, "2.6.7")
+    assert.deepEqual((manifest["capabilities"] as { plugin: { host: { tested: string[] } } }).plugin.host.tested, [])
     for (const field of ["dependencies", "peerDependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"]) {
       assert.equal(manifest[field], undefined, field)
     }
@@ -64,7 +66,7 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
     copyFileSync(join(REPO, "test/pack/presentation.mjs"), join(consumer, "presentation.mjs"))
     run(process.execPath, ["presentation.mjs"], consumer)
 
-    const host = await createHost({ directory: installed, version: "2.6.4", pluginId: "slack", options: { accounts: { work: {}, personal: {} } } })
+    const host = await createHost({ directory: installed, version: "2.6.7", pluginId: "slack", options: { accounts: { work: {}, personal: {} } } })
     try {
       assert.equal(host.failure, undefined, host.failure)
       assert.equal(host.refusal, undefined)
@@ -76,6 +78,17 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
       assert.deepEqual(host.rpc?.events, ["changed"])
     } finally {
       await host.close()
+    }
+
+    for (const version of ["2.6.4", "2.7.0"]) {
+      const untested = await createHost({ directory: installed, version, pluginId: "slack", options: { accounts: { work: {}, personal: {} }, allowUntestedHost: true } })
+      try {
+        assert.equal(untested.refusal, undefined, `OpenCode ${version} starts and reports untested status`)
+        assert.equal(untested.failure, undefined)
+        assert.equal(untested.definition?.id, "slack")
+      } finally {
+        await untested.close()
+      }
     }
   } finally {
     rmSync(work, { recursive: true, force: true })

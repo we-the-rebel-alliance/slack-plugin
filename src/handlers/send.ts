@@ -21,7 +21,8 @@ import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, cut, isTs } from "./messages.ts"
-import { partiesOf, personParty, type Parties } from "./parties.ts"
+import { broadcastWarning, describeFile, partiesOf, personParty, previewTextLines, type Parties } from "./parties.ts"
+import { checkPlanPrincipal } from "./principal.ts"
 import { TEXT_LIMIT } from "./reply.ts"
 
 /** Who a message is addressed to: a person (`U…`, `W…`) or a channel (`C…`, `G…`). Never a direct message's `D…`. */
@@ -34,8 +35,10 @@ const FILE_ID = /^F[A-Z0-9]{8,12}$/
 const FILE_LIMIT = 10
 /** The longest title a shared file takes. */
 const TITLE_LIMIT = 255
-/** A workspace id, `T…`, or a grid organization's `E…`. */
+/** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
+/** A Slack user id, `U…` or `W…`. */
+const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 
 const FILES = {
   type: "array",
@@ -64,7 +67,7 @@ const ANSWER = {
     permalink: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
   },
-  required: ["account", "to", "channel_id", "text", "trust"],
+  required: ["account", "to", "text", "trust"],
   additionalProperties: false,
 } as const
 
@@ -105,19 +108,21 @@ const PLAN_ANSWER = {
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
-    team: { type: "string", description: "The workspace the conversation was resolved in; the commit checks the account is still signed in to it" },
+    team: { type: "string", description: "The verified Slack workspace the conversation was resolved in; the commit checks the account is still signed in to it" },
+    author: { type: "string", description: "The verified Slack user who planned the message; the commit checks the account is still signed in as that user" },
   },
-  required: ["method", "output", "reaches", "changes", "cost", "trust", "team"],
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "team", "author"],
   additionalProperties: false,
 } as const
 
-/** What a stored plan holds: the conversation, the words, the files and the workspace it was resolved in. */
+/** What a stored plan holds: the recipient, optional resolved channel, the words, the files, the workspace and the Slack user. */
 interface SendPlan {
   readonly to: string
-  readonly channel: string
+  readonly channel?: string
   readonly text: string
   readonly files: readonly PendingFile[]
   readonly team: string
+  readonly author: string
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -165,31 +170,40 @@ function filesOf(value: unknown): readonly PendingFile[] {
   })
 }
 
-/** A file in words, for the confirm screen. */
-const fileWords = (file: PendingFile): string => (file.title === undefined ? file.id : `${file.title} (${file.id})`)
-
-/** The plan a preview stored, or a refusal when it is not one `plan_send` answered. */
-function planned(value: unknown): SendPlan {
+/** The plan a preview stored, or a refusal when it is not one `plan_send` answered for this account. */
+function planned(value: unknown, account: string): SendPlan {
   const plan = isRecord(value) ? value : {}
   const output = isRecord(plan["output"]) ? plan["output"] : {}
   const to = output["to"]
   const channel = output["channel_id"]
   const text = output["text"]
+  const outputAccount = output["account"]
   const team = plan["team"]
+  const author = plan["author"]
   const refuse = () => failure("PLAN_INVALID", "the stored plan is not the preview plan_send answered", "Plan the message again, then commit the new planId.")
   if (
     plan["method"] !== "send" ||
+    typeof outputAccount !== "string" ||
     typeof to !== "string" ||
     !RECIPIENT.test(to) ||
-    typeof channel !== "string" ||
-    !CONVERSATION_ID.test(channel) ||
-    (PERSON.test(to) ? !channel.startsWith("D") : channel !== to) ||
+    (PERSON.test(to)
+      ? channel !== undefined && (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !channel.startsWith("D"))
+      : typeof channel !== "string" || !CONVERSATION_ID.test(channel) || channel !== to) ||
     typeof text !== "string" ||
     text.trim() === "" ||
     typeof team !== "string" ||
-    !TEAM_ID.test(team)
+    !TEAM_ID.test(team) ||
+    typeof author !== "string" ||
+    !USER_ID.test(author)
   ) {
     throw refuse()
+  }
+  if (outputAccount !== account) {
+    throw failure(
+      "ACCOUNT_MISMATCH",
+      `the message was planned for the Slack account "${outputAccount}", and this commit is for "${account}"`,
+      "Commit the plan under the account that planned it, or plan the message again from this account.",
+    )
   }
   let files: readonly PendingFile[]
   try {
@@ -197,7 +211,7 @@ function planned(value: unknown): SendPlan {
   } catch {
     throw refuse()
   }
-  return { to, channel, text, files, team }
+  return { to, ...(typeof channel === "string" ? { channel } : {}), text, files, team, author }
 }
 
 /** A top-level message's permalink, on the workspace's address. */
@@ -207,9 +221,8 @@ const messageLink = (host: string, channel: string, ts: string): string => `http
 export function planSendHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview a Slack message to one person or one channel: who it reaches, the conversation, the exact text and any files, with nothing sent. " +
-      "The text ends with the line that says an agent sent it. " +
-      "Pass a person's user id (U…), looked up now, or a channel id (C…); a direct message's D… id is refused. It answers the planId that send commits.",
+      "Slack: preview a message to one person by user id (U…) or one channel id (C…): who it reaches, conversation, exact text and files, " +
+      "with nothing sent. A D… id is refused. The text ends with the agent line; answers the planId send commits.",
     input: SEND_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
@@ -221,17 +234,12 @@ export function planSendHandler(context: HandlerContext): MethodHandler {
       const files = filesOf(input["files"])
       const { provider } = context
       const identity = await provider.identity(call.account, call.signal, call.sessionID)
-      let channel: string
+      let channel: string | undefined
       let parties: Parties
       if (PERSON.test(to)) {
         const person = await personParty(provider, call.account, to, call.signal, call.sessionID)
         if (person.deleted) throw failure("INPUT_INVALID", `the Slack account ${to} is deactivated`, "Ask who to write to instead.")
-        const opened = await provider.openDirect(call.account, to, call.signal, call.sessionID)
-        const found = await provider.conversation(call.account, opened.channel, call.signal, call.sessionID)
-        if ((opened.user !== undefined && opened.user !== to) || found.kind !== "im" || found.user !== to) {
-          throw failure("UNAVAILABLE", `Slack opened a conversation that is not the direct message with ${to}`, "Nothing was sent. Try again; if it keeps failing, read the plugin's status.")
-        }
-        channel = found.id
+        // Do not call `conversations.open` in a read preview; the commit opens and verifies the direct message.
         parties = person
       } else {
         const found = await provider.conversation(call.account, to, call.signal, call.sessionID)
@@ -240,19 +248,24 @@ export function planSendHandler(context: HandlerContext): MethodHandler {
         channel = found.id
         parties = await partiesOf(provider, call.account, found, call.signal, call.sessionID)
       }
+      const mention = broadcastWarning(text, parties.where)
+      const fileDescriptions = files.length === 0 ? [] : await Promise.all(files.map((file) => describeFile(provider, call.account, file, call.signal, call.sessionID)))
       const changes = [
+        ...(mention === undefined ? [] : [mention]),
         `Post the message in ${parties.where}, as the account's own Slack user.`,
-        ...(files.length === 0 ? [] : [cut(`Share ${files.length === 1 ? "the file" : `${files.length} files`} with it: ${files.map(fileWords).join(", ")}.`, 500)]),
+        ...(fileDescriptions.length === 0 ? [] : [cut(`Share ${fileDescriptions.length === 1 ? "the file" : `${fileDescriptions.length} files`} with it: ${fileDescriptions.join(", ")}.`, 500)]),
+        ...previewTextLines("Text", text),
         "Everyone it reaches is notified and can read it. slack.delete can remove it later, but someone may already have read it.",
       ]
       return {
         method: "send",
-        output: { account: call.account, to, channel_id: channel, text, ...(files.length === 0 ? {} : { files }), trust: "untrusted" as const },
+        output: { account: call.account, to, ...(channel === undefined ? {} : { channel_id: channel }), text, ...(files.length === 0 ? {} : { files }), trust: "untrusted" as const },
         reaches: parties.reaches,
         changes,
         cost: "Sending is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         team: identity.teamId,
+        author: identity.userId,
       }
     },
   }
@@ -262,26 +275,35 @@ export function planSendHandler(context: HandlerContext): MethodHandler {
 export function sendHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Commit a plan_send: post the message it previewed, and share its files, in the conversation it resolved, as the account's own Slack user. " +
-      "It takes only the planId plan_send answered, and answers the message's ts and permalink.",
+      "Slack: commit a plan_send: post its previewed message and files in the resolved conversation as the account's own Slack user, " +
+      "using only its planId; answer ts and permalink.",
     input: COMMIT_INPUT,
     output: SEND_OUTPUT,
     async run(_input, call: MethodCall) {
-      const plan = planned(call.plan)
+      const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      if (identity.teamId !== plan.team) {
-        throw failure(
-          "ACCOUNT_MISMATCH",
-          `the message was planned in the Slack workspace ${plan.team}, and the account "${call.account}" is signed in to ${identity.teamId}`,
-          "Plan the message again from the account that should send it.",
-        )
+      checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "send", call, "message")
+      let channel = plan.channel
+      if (PERSON.test(plan.to)) {
+        const opened = await context.provider.openDirect(call.account, plan.to, call.signal, call.sessionID)
+        const found = await context.provider.conversation(call.account, opened.channel, call.signal, call.sessionID)
+        if ((opened.user !== undefined && opened.user !== plan.to) || found.kind !== "im" || found.user !== plan.to) {
+          throw failure("UNAVAILABLE", `Slack opened a conversation that is not the direct message with ${plan.to}`, "Nothing was sent. Try again; if it keeps failing, read the plugin's status.")
+        }
+        if (channel !== undefined && found.id !== channel) {
+          throw failure("UNAVAILABLE", `Slack opened ${found.id}, not the planned direct message ${channel}`, "Nothing was sent. Plan the message again.")
+        }
+        channel = found.id
+      }
+      if (channel === undefined) {
+        throw failure("PLAN_INVALID", "the stored plan names no conversation to post to", "Plan the message again, then commit the new planId.")
       }
       const posted =
         plan.files.length === 0
-          ? await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text }, call.signal, call.sessionID)
-          : await context.provider.shareFiles(call.account, { channel: plan.channel, text: plan.text, files: plan.files }, call.signal, call.sessionID)
-      if (posted.channel !== plan.channel) {
-        throw failure("UNAVAILABLE", `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`, "Read the conversation in Slack, and delete the message there if it is wrong.")
+          ? await context.provider.postMessage(call.account, { channel, text: plan.text }, call.signal, call.sessionID)
+          : await context.provider.shareFiles(call.account, { channel, text: plan.text, files: plan.files }, call.signal, call.sessionID)
+      if (posted.channel !== channel) {
+        throw failure("UNAVAILABLE", `Slack answered the conversation ${posted.channel}, not the planned ${channel}`, "Read the conversation in Slack, and delete the message there if it is wrong.")
       }
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "send" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "send" })
@@ -289,11 +311,11 @@ export function sendHandler(context: HandlerContext): MethodHandler {
       return {
         account: call.account,
         to: plan.to,
-        channel_id: plan.channel,
+        channel_id: channel,
         text: plan.text,
         ...(plan.files.length === 0 ? {} : { files: plan.files }),
         ...(ts === undefined ? {} : { ts }),
-        ...(ts === undefined || identity.host === undefined ? {} : { permalink: messageLink(identity.host, plan.channel, ts) }),
+        ...(ts === undefined || identity.host === undefined ? {} : { permalink: messageLink(identity.host, channel, ts) }),
         trust: "untrusted" as const,
       }
     },

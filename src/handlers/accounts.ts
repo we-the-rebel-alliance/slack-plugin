@@ -41,7 +41,7 @@ const ACCOUNTS_SCHEMA = {
 /** The accounts handler: one `auth.test` per credential, without changing which one is active. */
 export function accountsHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "List every signed-in Slack account by its alias and OpenCode credential id, with the workspace and user names Slack gives and which credential is active.",
+    description: "Slack: list every signed-in account by alias, OpenCode credential id, workspace, user and active credential.",
     input: EMPTY_INPUT,
     output: ACCOUNTS_SCHEMA,
     async run(_input, call) {

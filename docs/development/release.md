@@ -1,10 +1,10 @@
 # Release
 
-Releases are tags, not npm packages. A consumer pins the tag: `github:we-the-rebel-alliance/slack-plugin#vX.Y.Z`.
+Releases are tags, not npm packages. `v0.0.0-beta` is a beta release for OpenCode 2.6.7. A consumer pins the tag: `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta`, whose package version is `0.0.0-beta`.
 
 ## Prepare
 
-A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`:
+A release is prepared in one pull request, `chore(release): prepare <version>`:
 
 - the version in `package.json` and `package-lock.json`;
 - the `CHANGELOG.md` section;
@@ -14,13 +14,11 @@ Merge it only once CI is green.
 
 ## Cut
 
-Only the owner decides a release. An agent never pushes a tag.
-
-Once the release pull request is merged and `master`'s CI passed, push the tag on that commit:
+An annotated tag `v<version>` on a green commit of `master` starts `release.yml`:
 
 ```sh
-git tag vX.Y.Z
-git push origin vX.Y.Z
+git tag -a v<version> -m "v<version>"
+git push origin v<version>
 ```
 
 ## What the tag does
@@ -29,7 +27,7 @@ git push origin vX.Y.Z
 `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml`, pinned to the full commit this repository
 reviewed, on `boxd-public`. The tag:
 
-1. must be on `master` and name the version in `package.json`;
+1. must be on `master` and match the version in `package.json` (`v0.0.0-beta` for `0.0.0-beta`);
 2. runs `plugin-kit check` against the committed `dist/`, without rebuilding it;
 3. packs the tarball, `conformance.json` and the three guide files together under one `SHA256SUMS`;
 4. checks the files against `SHA256SUMS`;
@@ -62,7 +60,8 @@ package, fetch the tag and use the guide revision reviewed for that edition. Run
 checkout containing the guide. The output directory must be new or empty.
 
 ```sh
-tag="v$(node -p "require('./package.json').version")"
+version="$(node -p "require('./package.json').version")"
+tag="v${version}"
 git fetch origin "refs/tags/$tag:refs/tags/$tag"
 gh release download "$tag" --dir .cache/released -p SHA256SUMS -p '*.tgz'
 python3 -B product/guide.py --tag "$tag" --published .cache/released .cache/edition
@@ -76,7 +75,7 @@ revision for the original subject.
 ## Install a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#vX.Y.Z
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta
 ```
 
 A Git install does not update by itself: remove the exact tag you installed and add the next one.

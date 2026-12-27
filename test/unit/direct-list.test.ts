@@ -7,8 +7,11 @@ import { test } from "node:test"
 import { ACCESS_LEVELS, evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import { decodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { resultProblems, type EventActor, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { DIRECT_PAGE_MAX_PAGES, DIRECT_PAGE_TTL_MS } from "../../src/handlers/direct-pages.ts"
 import { bindingOf } from "../../src/handlers/events-list.ts"
+import { failure } from "../../src/errors.ts"
 import { manifest } from "../../src/manifest.ts"
+import { readOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { callFor, fakeTable, handlersWith } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
@@ -39,20 +42,58 @@ function withProvider(change: Partial<SlackProvider>): SlackProvider {
   return { ...createFakeProvider(), ...change }
 }
 
-test("the manifest declares direct_list, direct_thread_read and slack.direct with private-read deny, bus signal and thread detail", () => {
+/** Mutable work-alias sign-in state for reauthorisation and revocation regressions. */
+interface MutableWorkAuth {
+  userId: string
+  credentialID: string
+  credentialRevision: string
+  revoked: boolean
+}
+
+/** Wrap a provider so the work alias's identity, credential generation and revocation can change between awaits. */
+function withMutableWorkAuth(
+  base: SlackProvider = createFakeProvider(),
+  state: MutableWorkAuth = { userId: "U0AAANA001", credentialID: "cred-work", credentialRevision: "rev-work", revoked: false },
+): { readonly provider: SlackProvider; readonly state: MutableWorkAuth } {
+  const provider: SlackProvider = {
+    ...base,
+    identity: async (alias, signal, sessionID) => {
+      if (state.revoked) throw failure("NEEDS_SIGN_IN", "the Slack sign-in was revoked during the read", "Sign in again, then read again.")
+      const identity = await base.identity(alias, signal, sessionID)
+      return alias === "work" ? { ...identity, userId: state.userId, credentialRevision: state.credentialRevision } : identity
+    },
+    accounts: async (alias, signal, sessionID) => {
+      if (state.revoked) throw failure("NEEDS_SIGN_IN", "the Slack sign-in was revoked during the read", "Sign in again, then read again.")
+      const accounts = await base.accounts(alias, signal, sessionID)
+      return accounts.map((account) =>
+        alias === "work"
+          ? {
+              ...account,
+              credentialID: state.credentialID,
+              credentialRevision: state.credentialRevision,
+              identity: { ...account.identity, userId: state.userId, credentialRevision: state.credentialRevision },
+            }
+          : account,
+      )
+    },
+  }
+  return { provider, state }
+}
+
+test("the manifest declares direct_list, direct_thread_read and slack.direct with private-read ask, bus signal and thread detail", () => {
   const method = manifest.methods["direct_list"]
   assert.ok(method !== undefined, "direct_list is declared")
   assert.equal(method.class, "read")
   assert.equal(method.accounts, "optional")
-  assert.equal(method.effect, "deny")
+  assert.equal(method.effect, "ask")
   assert.deepEqual(method.operations, ["auth.test", "assistant.search.context"])
 
   const detailMethod = manifest.methods["direct_thread_read"]
   assert.ok(detailMethod !== undefined, "direct_thread_read is declared")
   assert.equal(detailMethod.class, "read")
   assert.equal(detailMethod.accounts, "optional")
-  assert.equal(detailMethod.effect, "deny")
-  assert.deepEqual(detailMethod.operations, ["auth.test", "slack_read_thread"])
+  assert.equal(detailMethod.effect, "ask")
+  assert.deepEqual(detailMethod.operations, ["auth.test", "assistant.search.context", "slack_read_thread"])
 
   const source = manifest.sources.find((entry) => entry.id === "slack.direct")
   assert.ok(source !== undefined, "slack.direct is declared")
@@ -73,8 +114,8 @@ test("the manifest declares direct_list, direct_thread_read and slack.direct wit
 
   for (const level of ACCESS_LEVELS) {
     const rules = rulesFor(manifest, level, ["work", "personal"])
-    assert.equal(evaluate(rules, "slack.direct_list", "*"), "deny", `direct_list is denied at ${level}`)
-    assert.equal(evaluate(rules, "slack.direct_thread_read", "*"), "deny", `direct_thread_read is denied at ${level}`)
+    assert.equal(evaluate(rules, "slack.direct_list", "*"), "ask", `direct_list asks at ${level}`)
+    assert.equal(evaluate(rules, "slack.direct_thread_read", "*"), "ask", `direct_thread_read asks at ${level}`)
   }
   const allowed = [
     ...rulesFor(manifest, "all", ["work"]),
@@ -118,16 +159,24 @@ test("direct_list combines 1:1 DMs, group DMs, mentions and own replies oldest f
     page.events.map((event) => event.external_id),
     [
       "D0AAKAI001:1795065000.000400",
+      "D0AAKAI001:1795065120.000500",
       "C0AAWORK01:1795081200.000500",
       "G0AAGRP001:1795081280.000100",
       "C0AAWORK01:1795081300.000600",
     ],
   )
 
-  const [dm, mention, groupDm, ownMessage] = page.events
+  const [dm, dmReply, mention, groupDm, ownMessage] = page.events
   assert.deepEqual(dm!.labels, ["direct", "dm", "channel:D0AAKAI001"])
   assert.equal(dm!.audience, "dm")
+  assert.equal(dm!.thread, null)
   assert.equal((dm!.actors[0] as EventActor).self, undefined)
+
+  assert.equal(dmReply!.thread, "slack-thread:D0AAKAI001:1795065000.000400")
+  assert.deepEqual(dmReply!.labels, ["self-reply", "dm", "channel:D0AAKAI001", "thread-reply"])
+  assert.equal(dmReply!.audience, "dm")
+  assert.equal(dmReply!.actors[0]!.id, "slack:U0AAANA001")
+  assert.equal(dmReply!.actors[0]!.self, true)
 
   assert.deepEqual(mention!.labels, ["mention", "channel", "channel:C0AAWORK01"])
   assert.equal(mention!.audience, "channel")
@@ -199,24 +248,25 @@ test("direct_list builds permalinks and thread keys when Slack's search gives no
   const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
   assert.deepEqual(resultProblems(page), [])
   assert.deepEqual(
-    page.events.map((event) => [event.external_id, event.url, event.thread, event.labels, event.actors[0]!.self]),
+    page.events.map((event) => [event.external_id, event.url, event.thread === "slack-thread:G0AAGRP002:1795081000.000400", event.labels, event.actors[0]!.self]),
     [
       [
         "G0AAGRP002:1795081200.000500",
         "https://acme.slack.com/archives/G0AAGRP002/p1795081200000500?thread_ts=1795081000.000400&cid=G0AAGRP002",
-        "slack-thread:G0AAGRP002:1795081000.000400",
+        true,
         ["direct", "group-dm", "channel:G0AAGRP002", "thread-reply"],
         undefined,
       ],
       [
         "G0AAGRP002:1795081250.000600",
         "https://acme.slack.com/archives/G0AAGRP002/p1795081250000600?thread_ts=1795081000.000400&cid=G0AAGRP002",
-        "slack-thread:G0AAGRP002:1795081000.000400",
+        true,
         ["self-reply", "group-dm", "channel:G0AAGRP002", "thread-reply"],
         true,
       ],
     ],
   )
+  assert.equal(page.events[0]!.thread, page.events[1]!.thread, "the same selected page and root share one thread binding")
 })
 
 test("direct_list 45-second overlap cursor catches late-indexed messages and advances past older ones", async () => {
@@ -628,29 +678,11 @@ test("direct_list classifies C-prefixed group DMs as audience group and private 
   )
 })
 
-test("probe accepts source direct, thread_read stays workspace for unscoped grants, and direct_thread_read binds direct", async () => {
+test("probe accepts source direct, thread_read stays workspace for unscoped grants, and direct_thread_read binds its exact selected page", async () => {
   const probed = (await run("probe", { source: "direct" })) as { source: string; account: string; owner: { id: string } }
   assert.equal(probed.source, "direct")
   assert.equal(probed.account, "work")
   assert.equal(probed.owner.id, "slack:U0AAANA001")
-
-  // An unscoped `slack.workspace` grant passes `scope: {}` to `thread_read` via `readDetail`:
-  // it must stay `source: "workspace"` with a `workspace.thread` cursor and mark own messages `self: true`.
-  const unscopedWorkspaceThread = (await run("thread_read", {
-    scope: {},
-    fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
-  })) as DirectPage
-  assert.deepEqual(resultProblems(unscopedWorkspaceThread), [])
-  assert.equal(unscopedWorkspaceThread.source, "workspace")
-  assert.deepEqual(unscopedWorkspaceThread.scope, { channels: ["C0AAWORK01"] })
-  assert.equal(decodeBoundCursor(bindingOf("workspace.thread", "work", { channels: ["C0AAWORK01"] }), unscopedWorkspaceThread.cursor).ok, true)
-  assert.deepEqual(
-    unscopedWorkspaceThread.events.map((event) => [event.source, event.external_id, event.actors[0]!.self]),
-    [
-      ["workspace", "C0AAWORK01:1794996900.000100", true],
-      ["workspace", "C0AAWORK01:1794997860.000200", undefined],
-    ],
-  )
 
   // Scoped `slack.workspace.thread` keeps `source: "workspace"` and still marks own messages with `self: true`.
   const workspaceThread = (await run("thread_read", {
@@ -668,7 +700,6 @@ test("probe accepts source direct, thread_read stays workspace for unscoped gran
     ],
   )
 
-  const dmThread = "slack-thread:D0AAKAI001:1795065000.000400"
   const baseFake = createFakeProvider()
   const dmProvider = withProvider({
     readThread: async (alias, input, call) => {
@@ -684,12 +715,51 @@ test("probe accepts source direct, thread_read stays workspace for unscoped gran
   })
   const dmTable = handlersWith(dmProvider)
 
+  // An unscoped `slack.workspace` grant passes `scope: {}` to `thread_read` via `readDetail`: it inherits the
+  // configured events.channels, stays `source: "workspace"` with a `workspace.thread` cursor and marks own messages
+  // `self: true`. With no configured channel, an empty scope cannot expand to every channel.
+  const configuredTable = handlersWith(
+    dmProvider,
+    [],
+    undefined,
+    undefined,
+    readOptions({ accounts: { work: {}, personal: {} }, events: { channels: ["C0AAWORK01"] } }),
+  )
+  const unscopedWorkspaceThread = (await configuredTable["thread_read"]!.run({
+    scope: {},
+    fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
+  }, callFor("work"))) as DirectPage
+  assert.deepEqual(resultProblems(unscopedWorkspaceThread), [])
+  assert.equal(unscopedWorkspaceThread.source, "workspace")
+  assert.deepEqual(unscopedWorkspaceThread.scope, { channels: ["C0AAWORK01"] })
+  assert.equal(decodeBoundCursor(bindingOf("workspace.thread", "work", { channels: ["C0AAWORK01"] }), unscopedWorkspaceThread.cursor).ok, true)
+  assert.deepEqual(
+    unscopedWorkspaceThread.events.map((event) => [event.source, event.external_id, event.actors[0]!.self]),
+    [
+      ["workspace", "C0AAWORK01:1794996900.000100", true],
+      ["workspace", "C0AAWORK01:1794997860.000200", undefined],
+    ],
+  )
+
+  // The stable direct thread key comes from the direct_list page; its proof is the live server-side selected-page snapshot.
+  const bareDmThread = "slack-thread:D0AAKAI001:1795065000.000400"
+  const beforeListing = handlersWith(dmProvider)
+  await assert.rejects(
+    () => beforeListing["direct_thread_read"]!.run({ scope: {}, fields: { thread: bareDmThread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "a direct thread key without a live selected page snapshot is refused",
+  )
+  const workDirect = (await dmTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const dmThread = workDirect.events.find((event) => event.thread === bareDmThread)?.thread
+  assert.equal(dmThread, bareDmThread, "the direct_list page lists the threaded reply with its stable thread key")
+
   // `readDetail` calls `direct_thread_read` with `scope: {}` for unscoped `slack.direct.thread`.
   const directViaReadDetail = (await dmTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work"))) as DirectPage
   assert.deepEqual(resultProblems(directViaReadDetail), [])
   assert.equal(directViaReadDetail.source, "direct")
   assert.equal(directViaReadDetail.scope, undefined)
   assert.equal(decodeBoundCursor(bindingOf("direct.thread", "work", undefined), directViaReadDetail.cursor).ok, true)
+  assert.equal(directViaReadDetail.more, false)
   assert.deepEqual(
     directViaReadDetail.events.map((event) => [event.source, event.external_id, event.actors[0]!.id, event.actors[0]!.self]),
     [
@@ -704,49 +774,763 @@ test("probe accepts source direct, thread_read stays workspace for unscoped gran
   assert.equal(directWithoutScope.scope, undefined)
   assert.equal(directWithoutScope.events[1]!.actors[0]!.self, true)
 
-  // `direct_thread_read` refuses a non-empty scope and malformed keys, and names `slack.direct` in TOO_LARGE.
+  // `direct_thread_read` refuses a non-empty scope, malformed keys and unsupported legacy page proof.
   await assert.rejects(() => dmTable["direct_thread_read"]!.run({ scope: { channels: ["D0AAKAI001"] }, fields: { thread: dmThread } }, callFor("work")), /INPUT_INVALID:/)
   await assert.rejects(() => dmTable["direct_thread_read"]!.run({ fields: { thread: "not-a-thread" } }, callFor("work")), /INPUT_INVALID:/)
+  await assert.rejects(() => dmTable["direct_thread_read"]!.run({ fields: { thread: `${bareDmThread}?p=legacy_handle` } }, callFor("work")), /INPUT_INVALID:/)
+
+  // A detail page over the source's byte limit is refused, not cut.
+  const hugeMessages = Array.from({ length: 24 }, (_, index) => ({
+    ts: `1795065000.${String(500 + index).padStart(6, "0")}`,
+    user: "U0AAKAI001",
+    text: "a".repeat(4096),
+  }))
   const hugeProvider = withProvider({
-    readThread: async () => ({
-      messages: Array.from({ length: 24 }, (_, index) => ({
-        ts: `179506${String(5000 + index).padStart(4, "0")}.000100`,
-        user: "U0AAKAI001",
-        text: "a".repeat(4096),
-      })),
-    }),
+    search: async (_alias, input) =>
+      input["query"] === "to:me"
+        ? {
+            messages: hugeMessages.map((item) => ({
+              channel_id: "D0AAKAI001",
+              message_ts: item.ts,
+              thread_ts: "1795065000.000400",
+              author_user_id: "U0AAKAI001",
+              author_name: "Kai Mensah",
+              content: "a".repeat(64),
+            })),
+          }
+        : { messages: [] },
+    readThread: async () => ({ messages: hugeMessages }),
   })
+  const hugeTable = handlersWith(hugeProvider)
+  const hugePage = (await hugeTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const hugeThread = hugePage.events.find((event) => event.thread !== null)?.thread
+  assert.ok(typeof hugeThread === "string")
   await assert.rejects(
-    () => handlersWith(hugeProvider)["direct_thread_read"]!.run({ scope: {}, fields: { thread: dmThread } }, callFor("work")),
+    () => hugeTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: hugeThread } }, callFor("work")),
     /TOO_LARGE:.*slack\.direct/,
   )
 
-  // Through the real register (with JSON Schema checks and account resolution), `scope: {}` keeps `thread_read` on
-  // `workspace` and `direct_thread_read` on `direct`, while a non-empty scope is rejected by `direct_thread_read`'s schema.
+  // Through the real register (with JSON Schema checks and account resolution), an empty scope with no configured
+  // `events.channels` cannot expand `thread_read`, an explicit grant scope keeps it on `workspace`, and `direct_thread_read`
+  // stays on `direct` while a non-empty scope is rejected by its schema.
   const plugin = await registered(dmProvider)
   try {
+    await assert.rejects(
+      () => plugin.call("thread_read", {
+        account: "work",
+        scope: {},
+        fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
+      }),
+      /PERMISSION_DENIED:/,
+    )
     const workspaceViaRegister = (await plugin.call("thread_read", {
       account: "work",
-      scope: {},
+      scope: { channels: ["C0AAWORK01"] },
       fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" },
     })) as DirectPage
     assert.equal(workspaceViaRegister.source, "workspace")
     assert.deepEqual(workspaceViaRegister.scope, { channels: ["C0AAWORK01"] })
 
-    const directViaRegister = (await plugin.call("direct_thread_read", {
-      account: "work",
-      scope: {},
-      fields: { thread: dmThread },
-    })) as DirectPage
-    assert.equal(directViaRegister.source, "direct")
-    assert.equal(directViaRegister.scope, undefined)
-    assert.equal(directViaRegister.events[1]!.actors[0]!.self, true)
-
-    await assert.rejects(
-      () => plugin.call("direct_thread_read", { account: "work", scope: { channels: ["D0AAKAI001"] }, fields: { thread: dmThread } }),
-      /INPUT_INVALID:/,
-    )
+    const beforeDirect = plugin.asked.length
+    const directPage = (await plugin.call("direct_list", { account: "work", source: "direct", since: SINCE })) as DirectPage
+    assert.equal(directPage.source, "direct")
+    const directQuestion = plugin.asked.slice(beforeDirect).find((ask) => ask.action === "slack.direct_list")
+    assert.ok(directQuestion !== undefined, "direct_list asks through the register")
+    assert.equal((directQuestion.metadata as { readonly required?: unknown } | undefined)?.required, true)
+    assert.equal(directQuestion.save, undefined)
+    const thread = directPage.events.find((event) => event.thread !== null)?.thread
+    assert.ok(typeof thread === "string")
+    const beforeThread = plugin.asked.length
+    const detail = (await plugin.call("direct_thread_read", { account: "work", scope: {}, fields: { thread } })) as DirectPage
+    assert.equal(detail.source, "direct")
+    const threadQuestion = plugin.asked.slice(beforeThread).find((ask) => ask.action === "slack.direct_thread_read")
+    assert.ok(threadQuestion !== undefined, "direct_thread_read asks through the register")
+    assert.equal((threadQuestion.metadata as { readonly required?: unknown } | undefined)?.required, true)
+    assert.equal(threadQuestion.save, undefined)
   } finally {
     await plugin.dispose()
   }
+})
+
+test("direct_thread_read refuses keys without live snapshots and unsupported proof before search or thread reads", async () => {
+  const base = createFakeProvider()
+  const calls: string[] = []
+  const provider: SlackProvider = {
+    ...base,
+    identity: async (alias, signal, sessionID) => {
+      calls.push("identity")
+      return base.identity(alias, signal, sessionID)
+    },
+    search: async (alias, input, signal, sessionID) => {
+      calls.push("search")
+      return base.search(alias, input, signal, sessionID)
+    },
+    readThread: async (alias, input, call) => {
+      calls.push("readThread")
+      return base.readThread(alias, input, call)
+    },
+  }
+  const table = handlersWith(provider)
+  for (const key of [
+    "slack-thread:C0AAWORK01:1794996900.000100",
+    "slack-thread:D0AAKAI001:1795065000.000400",
+    "slack-thread:D0AAKAI001:1795066000.000100",
+  ]) {
+    await assert.rejects(
+      () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread: key } }, callFor("work")),
+      /PERMISSION_DENIED: the thread .* is not the thread of an authorised direct event on the exact direct_list page/,
+    )
+  }
+  assert.deepEqual(calls, ["identity", "identity", "identity"], "a key without a live snapshot reaches no search or thread read")
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread: "slack-thread:D0AAKAI001:1795065000.000400?p=notbase64" } }, callFor("work")),
+    /INPUT_INVALID:.*not a thread key this source wrote/,
+  )
+  assert.deepEqual(calls, ["identity", "identity", "identity"], "a legacy or malformed page proof reaches no provider operation at all")
+})
+
+test("direct_thread_read uses the exact selected page limit, cursor and byte budget", async () => {
+  const rootTs = "1795066000.000100"
+  const reply1 = "1795066001.000200"
+  const reply2 = "1795066002.000300"
+  const entry = (ts: string, text: string, threadTs?: string) => ({
+    channel_id: "D0AAKAI001",
+    message_ts: ts,
+    ...(threadTs === undefined ? {} : { thread_ts: threadTs }),
+    author_user_id: "U0AAKAI001",
+    author_name: "Kai Mensah",
+    content: text,
+  })
+  const messages = [
+    entry(rootTs, "Root message."),
+    entry(reply1, "First reply.", rootTs),
+    entry(reply2, "Second reply.", rootTs),
+  ]
+  const provider = withProvider({
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages } : { messages: [] }),
+    readThread: async (_alias, input) => {
+      assert.equal(input.channel_id, "D0AAKAI001")
+      assert.equal(input.message_ts, rootTs)
+      return {
+        messages: [
+          { ts: rootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Root message.", replies: 2 },
+          { ts: reply1, user: "U0AAKAI001", name: "Kai Mensah", text: "First reply.", threadTs: rootTs },
+          { ts: reply2, user: "U0AAKAI001", name: "Kai Mensah", text: "Second reply.", threadTs: rootTs },
+        ],
+      }
+    },
+  })
+  const limitedTable = handlersWith(provider)
+
+  // A limit-2 page selects only the root and the first reply; the second reply is refused by the direct thread detail.
+  const limited = (await limitedTable["direct_list"]!.run({ source: "direct", since: SINCE, limit: 2 }, callFor("work"))) as DirectPage
+  const limitedThread = limited.events.find((event) => event.external_id === `D0AAKAI001:${reply1}`)?.thread
+  assert.ok(typeof limitedThread === "string")
+  await assert.rejects(
+    () => limitedTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: limitedThread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread contains D0AAKAI001:1795066002\.000300, which is not an authorised direct event on the exact selected direct_list page/,
+  )
+
+  // A limit-3 page selects the whole thread and the detail answers it as one whole page.
+  const wholeTable = handlersWith(provider)
+  const whole = (await wholeTable["direct_list"]!.run({ source: "direct", since: SINCE, limit: 3 }, callFor("work"))) as DirectPage
+  const wholeThread = whole.events.find((event) => event.external_id === `D0AAKAI001:${reply2}`)?.thread
+  assert.ok(typeof wholeThread === "string")
+  const page = (await wholeTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: wholeThread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(page.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`, `D0AAKAI001:${reply2}`])
+  assert.equal(page.more, false)
+
+  // Cursor pages that exclude a message cannot authorise a thread detail containing that message.
+  const cursorTable = handlersWith(provider)
+  const first = (await cursorTable["direct_list"]!.run({ source: "direct", since: SINCE, limit: 1 }, callFor("work"))) as DirectPage
+  const afterCursor = (await cursorTable["direct_list"]!.run({ source: "direct", since: SINCE, limit: 1, cursor: first.cursor }, callFor("work"))) as DirectPage
+  const cursorThread = afterCursor.events.find((event) => event.external_id === `D0AAKAI001:${reply1}`)?.thread
+  assert.ok(typeof cursorThread === "string")
+  await assert.rejects(
+    () => cursorTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: cursorThread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread contains D0AAKAI001:1795066000\.000100, which is not an authorised direct event on the exact selected direct_list page/,
+    "a cursor-excluded root is not admitted by a fresh window",
+  )
+
+  // A byte-budget page that excludes later replies refuses the thread rather than admitting them from a fresh search.
+  const heavyText = "a".repeat(4000)
+  const heavyRootTs = "1795066999.000100"
+  const heavyItems = Array.from({ length: 20 }, (_, index) => entry(`1795067000.${String(100 + index).padStart(6, "0")}`, heavyText, heavyRootTs))
+  const heavyAll = [entry(heavyRootTs, "Root message."), ...heavyItems]
+  const heavy = withProvider({
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages: heavyAll } : { messages: [] }),
+    readThread: async () => ({
+      messages: [
+        { ts: heavyRootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Root message.", replies: 20 },
+        ...heavyItems.map((item) => ({ ts: item.message_ts, user: "U0AAKAI001", name: "Kai Mensah", text: heavyText, threadTs: heavyRootTs })),
+      ],
+    }),
+  })
+  const heavyTable = handlersWith(heavy)
+  const heavyPage = (await heavyTable["direct_list"]!.run({ source: "direct", since: SINCE, limit: 25 }, callFor("work"))) as DirectPage
+  assert.ok(heavyPage.events.length < heavyAll.length, "the byte budget excluded later replies from the selected page")
+  const heavyThread = heavyPage.events.find((event) => event.thread === `slack-thread:D0AAKAI001:${heavyRootTs}`)?.thread
+  assert.equal(heavyThread, `slack-thread:D0AAKAI001:${heavyRootTs}`)
+  await assert.rejects(
+    () => heavyTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: heavyThread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread contains D0AAKAI001:.*which is not an authorised direct event on the exact selected direct_list page/,
+  )
+})
+
+test("direct_thread_read admits only exact thread membership on its selected page", async () => {
+  const rootTs = "1795067000.000100"
+  const otherRoot = "1795066500.000100"
+  const replyTs = "1795067001.000200"
+  const otherTs = "1795067002.000300"
+  const items = [
+    { channel_id: "D0AAKAI001", message_ts: rootTs, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Thread root." },
+    { channel_id: "D0AAKAI001", message_ts: replyTs, thread_ts: rootTs, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Thread reply." },
+    // Same channel and same selected page, but a different thread: its id must not be admitted as a member of this one.
+    { channel_id: "D0AAKAI001", message_ts: otherTs, thread_ts: otherRoot, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Other thread reply." },
+  ]
+  const provider = withProvider({
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages: items } : { messages: [] }),
+    readThread: async (_alias, input) => {
+      assert.equal(input.message_ts, rootTs)
+      return {
+        messages: [
+          { ts: rootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Thread root.", replies: 1 },
+          { ts: replyTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Thread reply.", threadTs: rootTs },
+          { ts: otherTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Other thread reply.", threadTs: rootTs },
+        ],
+      }
+    },
+  })
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const thread = page.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)?.thread
+  assert.ok(typeof thread === "string")
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread contains D0AAKAI001:1795067002\.000300, which is not an authorised direct event on the exact selected direct_list page/,
+    "an unrelated authorised direct event on the same page is not a member of this exact thread",
+  )
+})
+
+test("thread_read selects only exact thread members and binds reply thread, channel and time", async () => {
+  const provider = withProvider({
+    readThread: async (_alias, input) => {
+      assert.equal(input.channel_id, "C0AAWORK01")
+      assert.equal(input.message_ts, "1794996900.000100")
+      return {
+        messages: [
+          { ts: "1794996800.000100", user: "U0AAKAI001", name: "Kai Mensah", text: "Before the root.", threadTs: "1794996900.000100" },
+          { ts: "1794996900.000100", user: "U0AAANA001", name: "Ana Silva", text: "Root message.", replies: 2 },
+          { ts: "1794997860.000200", user: "U0AAKAI001", name: "Kai Mensah", text: "First reply.", threadTs: "1794996900.000100" },
+          { ts: "1794997900.000300", user: "U0AALEE001", name: "Lee Park", text: "Another thread's reply.", threadTs: "1794990000.000100" },
+        ],
+      }
+    },
+  })
+  const table = handlersWith(provider)
+  const workspace = (await table["thread_read"]!.run({ scope: { channels: ["C0AAWORK01"] }, fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" } }, callFor("work"))) as DirectPage
+  assert.deepEqual(
+    workspace.events.map((event) => event.external_id),
+    ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200"],
+    "only the root and replies bound to the requested thread and time are selected",
+  )
+  assert.equal(workspace.more, false)
+})
+
+test("thread_read refuses an incomplete thread when the page budget is exhausted with a remaining cursor", async () => {
+  let calls = 0
+  const provider = withProvider({
+    readThread: async (_alias, input) => {
+      calls += 1
+      assert.equal(input.channel_id, "C0AAWORK01")
+      return {
+        messages: [{ ts: "1794996900.000100", user: "U0AAANA001", name: "Ana Silva", text: `Page ${calls}.` }],
+        next: "more-pages",
+      }
+    },
+  })
+  const table = handlersWith(provider)
+  await assert.rejects(
+    () => table["thread_read"]!.run({ scope: { channels: ["C0AAWORK01"] }, fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" } }, callFor("work")),
+    /TOO_LARGE: the thread has more messages than one detail read takes/,
+    "a detail page is whole or refused, never an incomplete final page with an unusable cursor",
+  )
+  assert.equal(calls, 3, "the bounded page budget is still enforced before refusing")
+})
+
+test("direct_thread_read refuses unknown keys and stale snapshots before any thread read", async () => {
+  let clock = 1_000_000
+  const base = createFakeProvider()
+  let reads = 0
+  const provider: SlackProvider = {
+    ...base,
+    readThread: async (alias, input, call) => {
+      reads += 1
+      return base.readThread(alias, input, call)
+    },
+  }
+  const table = handlersWith(provider, [], undefined, undefined, undefined, undefined, () => clock)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const thread = page.events.find((event) => event.external_id === "D0AAKAI001:1795065120.000500")?.thread
+  assert.ok(typeof thread === "string")
+  const positive = (await table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work"))) as DirectPage
+  assert.equal(positive.events.length, 2)
+  assert.equal(reads, 1)
+
+  // An edited root timestamp or another channel key has no live selected page snapshot.
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread: "slack-thread:D0AAKAI001:1795065001.000100" } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065001\.000100 is not the thread of an authorised direct event on the exact direct_list page/,
+  )
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" } }, callFor("work")),
+    /PERMISSION_DENIED: the thread C0AAWORK01:1794996900\.000100 is not the thread of an authorised direct event on the exact direct_list page/,
+  )
+  // A stale snapshot expires and is refused before any thread read.
+  clock += DIRECT_PAGE_TTL_MS + 1
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+  )
+  assert.equal(reads, 1, "unknown and stale keys never reach the provider thread read")
+})
+
+test("direct_thread_read refuses a stored snapshot under another account, user, reauthorisation or session", async () => {
+  const base = createFakeProvider()
+  let reads = 0
+  const { provider, state } = withMutableWorkAuth({
+    ...base,
+    readThread: async (alias, input, call) => {
+      reads += 1
+      return base.readThread(alias, input, call)
+    },
+  })
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const thread = page.events.find((event) => event.external_id === "D0AAKAI001:1795065120.000500")?.thread
+  assert.ok(typeof thread === "string")
+
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("personal")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "the same thread key is not valid under another account alias",
+  )
+  state.userId = "U0AAKAI001"
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "the same alias reauthorised as another Slack user cannot replay the stored page snapshot",
+  )
+  state.userId = "U0AAANA001"
+  state.credentialID = "cred-work-reauth"
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "same-user reauthorisation with a new credential generation cannot revive the earlier snapshot",
+  )
+  state.credentialID = "cred-work"
+  state.credentialRevision = "rev-work-reauth"
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "same-user reauthorisation with a changed trusted revision cannot revive the earlier snapshot",
+  )
+  state.credentialRevision = "rev-work"
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work", { sessionID: "ses_other" })),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "another session cannot replay the stored page snapshot",
+  )
+  assert.equal(reads, 0, "a replayed snapshot reaches no provider thread read")
+})
+
+test("direct_list keeps overlapping poll thread keys and event hashes stable without random handles", async () => {
+  const rootTs = "1795081000.000400"
+  const replyTs = "1795081200.000500"
+  const messages = [
+    { channel_id: "D0AAKAI001", message_ts: replyTs, thread_ts: rootTs, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Following up in the direct thread." },
+  ]
+  const provider = withProvider({
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages } : { messages: [] }),
+  })
+  const table = handlersWith(provider)
+  const first = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const firstEvent = first.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)
+  assert.ok(firstEvent !== undefined)
+  assert.equal(firstEvent.thread, `slack-thread:D0AAKAI001:${rootTs}`)
+  const second = (await table["direct_list"]!.run({ source: "direct", since: SINCE, cursor: first.cursor }, callFor("work"))) as DirectPage
+  const secondEvent = second.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)
+  assert.ok(secondEvent !== undefined, "the unchanged overlapping poll still lists the thread reply")
+  assert.equal(secondEvent.thread, firstEvent.thread, "the stable thread key is unchanged across overlapping polls")
+  assert.equal(secondEvent.hash, firstEvent.hash, "the unchanged event hash is stable across overlapping polls")
+
+  const freshTable = handlersWith(provider)
+  const fresh = (await freshTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const freshEvent = fresh.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)
+  assert.ok(freshEvent !== undefined)
+  assert.equal(freshEvent.thread, firstEvent.thread, "a fresh page store mints no handle into the thread key")
+  assert.equal(freshEvent.hash, firstEvent.hash, "a fresh page store uses the same event hash")
+
+  const personal = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("personal"))) as DirectPage
+  const personalEvent = personal.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)
+  assert.ok(personalEvent !== undefined)
+  assert.equal(personalEvent.thread, firstEvent.thread, "the thread key is stable and carries no account-random handle")
+  assert.notEqual(personalEvent.hash, firstEvent.hash, "the event hash still binds its account")
+})
+
+test("direct_list keeps distinct immutable page snapshots for simultaneous pages", async () => {
+  const rootTs = "1795081000.000400"
+  const reply1 = "1795081200.000500"
+  const reply2 = "1795081300.000600"
+  const entry = (ts: string, text: string, threadTs?: string) => ({
+    channel_id: "D0AAKAI001",
+    message_ts: ts,
+    ...(threadTs === undefined ? {} : { thread_ts: threadTs }),
+    author_user_id: "U0AAKAI001",
+    author_name: "Kai Mensah",
+    content: text,
+  })
+  const items = [entry(rootTs, "Root message."), entry(reply1, "First reply.", rootTs), entry(reply2, "Second reply.", rootTs)]
+  const rootMessage = { ts: rootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Root message.", replies: 2 }
+  const reply1Message = { ts: reply1, user: "U0AAKAI001", name: "Kai Mensah", text: "First reply.", threadTs: rootTs }
+  const reply2Message = { ts: reply2, user: "U0AAANA001", name: "Ana Silva", text: "Second reply.", threadTs: rootTs }
+  let detailMessages = [rootMessage, reply1Message]
+  const base = createFakeProvider()
+  const provider: SlackProvider = {
+    ...base,
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages: items } : { messages: [] }),
+    readThread: async () => ({ messages: detailMessages }),
+  }
+  const table = handlersWith(provider)
+  const narrow = (await table["direct_list"]!.run({ source: "direct", since: SINCE, limit: 2 }, callFor("work"))) as DirectPage
+  const wide = (await table["direct_list"]!.run({ source: "direct", since: SINCE, limit: 3 }, callFor("work"))) as DirectPage
+  assert.deepEqual(narrow.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`])
+  assert.deepEqual(wide.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`, `D0AAKAI001:${reply2}`])
+  const thread = narrow.events.find((event) => event.external_id === `D0AAKAI001:${reply1}`)?.thread
+  assert.equal(thread, `slack-thread:D0AAKAI001:${rootTs}`)
+  assert.equal(wide.events.find((event) => event.external_id === `D0AAKAI001:${reply1}`)?.thread, `slack-thread:D0AAKAI001:${rootTs}`)
+  assert.equal(narrow.events[0]!.hash, wide.events[0]!.hash, "the same event hash is stable across simultaneous selected pages")
+
+  // The wider page does not overwrite the earlier page's immutable snapshot.
+  detailMessages = [rootMessage, reply1Message]
+  const narrowDetail = (await table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(narrowDetail.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`])
+  detailMessages = [rootMessage, reply1Message, reply2Message]
+  const wideDetail = (await table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(wideDetail.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`, `D0AAKAI001:${reply2}`])
+})
+
+test("direct_thread_read pins originating snapshots at entry against new membership during the read", async () => {
+  const rootTs = "1795081000.000400"
+  const reply1 = "1795081200.000500"
+  const reply2 = "1795081300.000600"
+  const entry = (ts: string, text: string, threadTs?: string) => ({
+    channel_id: "D0AAKAI001",
+    message_ts: ts,
+    ...(threadTs === undefined ? {} : { thread_ts: threadTs }),
+    author_user_id: "U0AAKAI001",
+    author_name: "Kai Mensah",
+    content: text,
+  })
+  const items = [entry(rootTs, "Root message."), entry(reply1, "First reply.", rootTs), entry(reply2, "Second reply.", rootTs)]
+  const rootMessage = { ts: rootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Root message.", replies: 2 }
+  const reply1Message = { ts: reply1, user: "U0AAKAI001", name: "Kai Mensah", text: "First reply.", threadTs: rootTs }
+  const reply2Message = { ts: reply2, user: "U0AAANA001", name: "Ana Silva", text: "Second reply.", threadTs: rootTs }
+  let detailMessages = [rootMessage, reply1Message, reply2Message]
+  let readStartedResolve!: () => void
+  const readStarted = new Promise<void>((resolve) => {
+    readStartedResolve = resolve
+  })
+  let releaseResolve!: () => void
+  const release = new Promise<void>((resolve) => {
+    releaseResolve = resolve
+  })
+  const base = createFakeProvider()
+  const provider: SlackProvider = {
+    ...base,
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages: items } : { messages: [] }),
+    readThread: async () => {
+      readStartedResolve()
+      await release
+      return { messages: detailMessages }
+    },
+  }
+  const table = handlersWith(provider)
+  const narrow = (await table["direct_list"]!.run({ source: "direct", since: SINCE, limit: 2 }, callFor("work"))) as DirectPage
+  const thread = narrow.events.find((event) => event.external_id === `D0AAKAI001:${reply1}`)?.thread
+  assert.ok(typeof thread === "string")
+
+  const outstanding = table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work"))
+  await readStarted
+  // A wider page appears while the detail read is outstanding; it must not authorise its new membership for this read.
+  const wider = (await table["direct_list"]!.run({ source: "direct", since: SINCE, limit: 3 }, callFor("work"))) as DirectPage
+  assert.deepEqual(wider.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`, `D0AAKAI001:${reply2}`])
+  releaseResolve()
+  await assert.rejects(
+    outstanding,
+    /PERMISSION_DENIED: the direct thread contains D0AAKAI001:1795081300\.000600, which is not an authorised direct event on the exact selected direct_list page/,
+    "the pinned entry snapshot, not a snapshot registered during the read, controls membership",
+  )
+
+  // The pinned earlier snapshot still authorises its own exact membership afterward.
+  detailMessages = [rootMessage, reply1Message]
+  const narrowDetail = (await table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(narrowDetail.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${reply1}`])
+})
+
+test("direct_list refuses a sign-in path without a trusted credential revision", async () => {
+  const base = createFakeProvider()
+  const provider: SlackProvider = {
+    ...base,
+    identity: async (alias, signal, sessionID) => {
+      const { credentialRevision: _ignored, ...identity } = await base.identity(alias, signal, sessionID)
+      return identity
+    },
+    accounts: async (alias, signal, sessionID) => {
+      const accounts = await base.accounts(alias, signal, sessionID)
+      return accounts.map((account) => {
+        const { credentialRevision: _ignored, ...rest } = account
+        const { credentialRevision: _identityIgnored, ...identity } = rest.identity
+        return { ...rest, identity }
+      })
+    },
+  }
+  const table = handlersWith(provider)
+  await assert.rejects(
+    () => table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work")),
+    /UNAVAILABLE: the account "work" sign-in path cannot establish a trusted credential revision for direct_list and direct_thread_read/,
+    "an alias or connection id alone is not accepted as a credential generation",
+  )
+})
+
+test("direct_list revalidates binding and revocation after async search before delivery", async () => {
+  const scenarios = [
+    {
+      name: "same-user credential generation change",
+      mutate: (state: MutableWorkAuth) => {
+        state.credentialID = "cred-work-reauth"
+      },
+      expected: /PERMISSION_DENIED: the Slack sign-in, session or credential generation changed during the direct read/,
+    },
+    {
+      name: "same-user trusted revision change",
+      mutate: (state: MutableWorkAuth) => {
+        state.credentialRevision = "rev-work-reauth"
+      },
+      expected: /PERMISSION_DENIED: the Slack sign-in, session or credential generation changed during the direct read/,
+    },
+    {
+      name: "revocation",
+      mutate: (state: MutableWorkAuth) => {
+        state.revoked = true
+      },
+      expected: /NEEDS_SIGN_IN:/,
+    },
+  ]
+  for (const scenario of scenarios) {
+    const base = createFakeProvider()
+    let armed = true
+    const { provider, state } = withMutableWorkAuth({
+      ...base,
+      search: async (alias, input, signal, sessionID) => {
+        const answer = await base.search(alias, input, signal, sessionID)
+        if (armed) {
+          armed = false
+          scenario.mutate(state)
+        }
+        return answer
+      },
+    })
+    const table = handlersWith(provider)
+    await assert.rejects(() => table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work")), scenario.expected, scenario.name)
+  }
+})
+
+test("direct_thread_read revalidates binding and revocation after async thread read", async () => {
+  const scenarios = [
+    {
+      name: "same-user credential generation change",
+      mutate: (state: MutableWorkAuth) => {
+        state.credentialID = "cred-work-reauth"
+      },
+      expected: /PERMISSION_DENIED: the Slack sign-in, session or credential generation changed during the thread read/,
+    },
+    {
+      name: "same-user trusted revision change",
+      mutate: (state: MutableWorkAuth) => {
+        state.credentialRevision = "rev-work-reauth"
+      },
+      expected: /PERMISSION_DENIED: the Slack sign-in, session or credential generation changed during the thread read/,
+    },
+    {
+      name: "another Slack user",
+      mutate: (state: MutableWorkAuth) => {
+        state.userId = "U0AAKAI001"
+      },
+      expected: /PERMISSION_DENIED: the Slack sign-in, session or credential generation changed during the thread read/,
+    },
+    {
+      name: "revocation",
+      mutate: (state: MutableWorkAuth) => {
+        state.revoked = true
+      },
+      expected: /NEEDS_SIGN_IN:/,
+    },
+  ]
+  for (const scenario of scenarios) {
+    const base = createFakeProvider()
+    let armed = false
+    const { provider, state } = withMutableWorkAuth({
+      ...base,
+      readThread: async (alias, input, call) => {
+        const answer = await base.readThread(alias, input, call)
+        if (armed) scenario.mutate(state)
+        return answer
+      },
+    })
+    const table = handlersWith(provider)
+    const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+    const thread = page.events.find((event) => event.external_id === "D0AAKAI001:1795065120.000500")?.thread
+    assert.ok(typeof thread === "string")
+    armed = true
+    await assert.rejects(() => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")), scenario.expected, scenario.name)
+  }
+})
+
+test("direct_thread_read refuses snapshot expiry or eviction after async thread read", async () => {
+  // Expiry after the thread read but before the post-read snapshot recheck.
+  let clock = 2_000_000
+  const base = createFakeProvider()
+  const expiryProvider: SlackProvider = {
+    ...base,
+    readThread: async (alias, input, call) => {
+      const answer = await base.readThread(alias, input, call)
+      clock += DIRECT_PAGE_TTL_MS + 1
+      return answer
+    },
+  }
+  const expiryTable = handlersWith(expiryProvider, [], undefined, undefined, undefined, undefined, () => clock)
+  const expiryPage = (await expiryTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const expiryThread = expiryPage.events.find((event) => event.external_id === "D0AAKAI001:1795065120.000500")?.thread
+  assert.ok(typeof expiryThread === "string")
+  await assert.rejects(
+    () => expiryTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: expiryThread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "a snapshot that expires during the async thread read is refused before delivery",
+  )
+
+  // Eviction by concurrent selected pages during the thread read.
+  const evictionBase = createFakeProvider()
+  let evicting = false
+  const evictionMessages = [
+    { channel_id: "G0AAGRP001", message_ts: "1795099999.000100", thread_ts: "1795099900.000100", author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Eviction page thread." },
+  ]
+  let evictionTable: ReturnType<typeof handlersWith>
+  const evictionProvider: SlackProvider = {
+    ...evictionBase,
+    search: async (alias, input, signal, sessionID) => {
+      if (!evicting) return evictionBase.search(alias, input, signal, sessionID)
+      return input["query"] === "to:me" ? { messages: evictionMessages } : { messages: [] }
+    },
+    readThread: async (alias, input, call) => {
+      evicting = true
+      try {
+        for (let index = 0; index < DIRECT_PAGE_MAX_PAGES; index++) {
+          await evictionTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))
+        }
+      } finally {
+        evicting = false
+      }
+      return evictionBase.readThread(alias, input, call)
+    },
+  }
+  evictionTable = handlersWith(evictionProvider)
+  const evictionPage = (await evictionTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const evictionThread = evictionPage.events.find((event) => event.external_id === "D0AAKAI001:1795065120.000500")?.thread
+  assert.ok(typeof evictionThread === "string")
+  await assert.rejects(
+    () => evictionTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: evictionThread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread D0AAKAI001:1795065000\.000400 is not the thread of an authorised direct event on the exact direct_list page/,
+    "a snapshot evicted during the async thread read is refused before delivery",
+  )
+})
+
+test("direct_thread_read refuses partial or empty detail when authorised messages are missing", async () => {
+  const rootTs = "1795065000.000400"
+  const replyTs = "1795065120.000500"
+  const rootMessage = { ts: rootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "No open incidents. Ping me if the queue backs up.", replies: 1 }
+  const replyMessage = { ts: replyTs, user: "U0AAANA001", name: "Ana Silva", text: "Thanks Kai, all clear on my side.", threadTs: rootTs }
+  let messages = [rootMessage, replyMessage]
+  const base = createFakeProvider()
+  const provider: SlackProvider = {
+    ...base,
+    readThread: async () => ({ messages }),
+  }
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const thread = page.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)?.thread
+  assert.ok(typeof thread === "string")
+
+  messages = [rootMessage]
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread is missing D0AAKAI001:1795065120\.000500, which is an authorised direct event on the exact selected direct_list page, so no partial direct thread is returned/,
+    "a detail missing an authorised reply is refused whole rather than returned partially",
+  )
+  messages = []
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread is missing D0AAKAI001:1795065000\.000400, which is an authorised direct event/,
+    "an empty detail is refused rather than returning an empty success",
+  )
+  messages = [replyMessage]
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the direct thread is missing D0AAKAI001:1795065000\.000400, which is an authorised direct event/,
+    "a detail missing the authorised root is refused whole",
+  )
+})
+
+test("thread_read refuses the whole thread when detail screening finds a secret", async () => {
+  const provider = withProvider({
+    readThread: async () => ({
+      messages: [
+        { ts: "1794996900.000100", user: "U0AAANA001", name: "Ana Silva", text: "Safe root.", replies: 1 },
+        { ts: "1794997860.000200", user: "U0AAKAI001", name: "Kai Mensah", text: `the key is token: ${FAKE_TOKEN}`, threadTs: "1794996900.000100" },
+      ],
+    }),
+  })
+  const table = handlersWith(provider)
+  await assert.rejects(
+    () => table["thread_read"]!.run({ scope: { channels: ["C0AAWORK01"] }, fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" } }, callFor("work")),
+    /PERMISSION_DENIED: the thread contains a message holding a secret, so no part of the thread is returned/,
+    "a secret during detail screening refuses the whole thread rather than returning a partial page",
+  )
+})
+
+test("direct_thread_read refuses the whole thread when detail screening finds a secret", async () => {
+  const rootTs = "1795065000.000400"
+  const replyTs = "1795065120.000500"
+  const safeItems = [
+    { channel_id: "D0AAKAI001", message_ts: rootTs, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Safe direct root." },
+    { channel_id: "D0AAKAI001", message_ts: replyTs, thread_ts: rootTs, author_user_id: "U0AAANA001", author_name: "Ana Silva", content: "Safe direct reply." },
+  ]
+  const provider = withProvider({
+    search: async (_alias, input) => (input["query"] === "to:me" ? { messages: safeItems } : { messages: [] }),
+    readThread: async () => ({
+      messages: [
+        { ts: rootTs, user: "U0AAKAI001", name: "Kai Mensah", text: "Safe direct root.", replies: 1 },
+        { ts: replyTs, user: "U0AAANA001", name: "Ana Silva", text: `direct reply token: ${FAKE_TOKEN}`, threadTs: rootTs },
+      ],
+    }),
+  })
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const thread = page.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)?.thread
+  assert.ok(typeof thread === "string")
+  await assert.rejects(
+    () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+    /PERMISSION_DENIED: the thread contains a message holding a secret, so no part of the thread is returned/,
+    "a secret during direct detail screening refuses the whole thread rather than returning a partial page",
+  )
 })

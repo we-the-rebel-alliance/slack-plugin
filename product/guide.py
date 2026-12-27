@@ -33,9 +33,14 @@ def fingerprint(caps, copy):
     return sha256(serial({"capabilities": caps, "content": copy})).hexdigest()
 
 
+def tag_of(version):
+    require(re.fullmatch(r"0\.0\.(?:0|[1-9][0-9]*)-beta", version), "expected a beta version 0.0.N-beta")
+    return f"v{version}"
+
+
 def read_source(tag=None):
     if tag:
-        require(re.fullmatch(r"v\d+\.\d+\.\d+(?:-[\w.-]+)?", tag), "expected a version tag")
+        require(re.fullmatch(r"v0\.0\.(?:0|[1-9][0-9]*)-beta", tag), "expected a beta version tag")
     ref = f"refs/tags/{tag}" if tag else "HEAD"
     commit = git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
     require(re.fullmatch("[a-f0-9]{40}", commit), "expected a commit")
@@ -44,14 +49,14 @@ def read_source(tag=None):
     package = json.loads(raw)
     require(package["name"] == "@we-the-rebel-alliance/slack-plugin", "unexpected package")
     if tag:
-        require(tag == "v" + package["version"], "tag and package version disagree")
+        require(tag == tag_of(package["version"]), "tag and package version disagree")
     return commit, raw, handlers
 
 
 def inventory(commit, raw, handlers):
     """Resolve local handlers and vendor declarations separately. Refuse ambiguous anchors."""
     caps = json.loads(raw)["capabilities"]
-    require(caps["version"] == 1, "review the new manifest version")
+    require(caps["version"] == 2, "review the new manifest version")
     base = f"https://github.com/{PROJECT}/blob/{commit}/"
     lines = raw.splitlines()
 
@@ -68,7 +73,7 @@ def inventory(commit, raw, handlers):
 
     local = {}
     for i, line in enumerate(handlers.splitlines(), 1):
-        m = re.fullmatch(r"    (\w+): \w+Handler\(context\),", line)
+        m = re.fullmatch(r"    (\w+): \w+Handler\(context(?:, \w+)*\),", line)
         if m:
             require(m[1] not in local, "duplicate registration")
             local[m[1]] = f"{base}{HANDLERS}#L{i}"
@@ -89,7 +94,7 @@ def inventory(commit, raw, handlers):
                 preview, action = item["preview"], item["commit"]
                 require(methods[preview]["class"] == "read" and methods[action]["effect"] == "ask",
                         "review action policy")
-                note = f'Preview with {preview}. Confirm with {action}. Effect: {item["effect"]}.'
+                note = f'Preview with {preview}. Confirm with {action}. Effects: {", ".join(item["effects"])}.'
             else:
                 method = item["method"]
                 note = f'Reads through {method}. Policy: {methods[method].get("effect", "host policy")}.'
@@ -118,7 +123,7 @@ def inventory(commit, raw, handlers):
     settings(caps["options"]["properties"], "", anchor("options", 4), 8)
     host = caps["plugin"]["host"]
     interfaces.append(dict(name="Host compatibility", area="Installation", source=at(anchor("host", 6)),
-                           note=f'Declared range {host["opencode"]}. Tested: {", ".join(host["tested"])}.'))
+                           note=f'Declared host {host["opencode"]}. Tested binaries: {", ".join(host["tested"]) if host["tested"] else "none"}.'))
     return operations, interfaces
 
 
@@ -149,7 +154,7 @@ def guide(commit, raw, handlers, copy, review):
     require(examples and len({e["feature"] for e in examples}) == len(examples), "review examples")
     digest = fingerprint(caps, copy)
     require(digest == review, f"review capability and copy changes before recording {digest}")
-    return dict(schema=1, id="slack-plugin", name="Slack", tag="v" + pkg["version"], commit=commit,
+    return dict(schema=1, id="slack-plugin", name="Slack", tag=tag_of(pkg["version"]), commit=commit,
                 features=list(features.values()), examples=examples, recipes=recipes,
                 operations=operations, interfaces=interfaces)
 

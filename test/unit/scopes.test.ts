@@ -30,7 +30,8 @@ test("the default scopes let Slack post a reply", () => {
 })
 
 test("the default scopes let the send action open a person's direct message, share files and delete its own message", () => {
-  assert.ok(manifest.methods["plan_send"]?.operations?.includes("conversations.open"))
+  assert.ok(manifest.methods["send"]?.operations?.includes("conversations.open"), "conversations.open runs in the commit, not the read preview")
+  assert.equal(manifest.methods["plan_send"]?.operations?.includes("conversations.open"), false, "plan_send opens nothing")
   assert.ok(DEFAULT_SCOPES.includes("im:write"), "conversations.open with one person needs im:write")
   assert.ok(manifest.methods["send"]?.operations?.includes("files.completeUploadExternal"))
   assert.ok(DEFAULT_SCOPES.includes("files:write"), "files.completeUploadExternal needs files:write")

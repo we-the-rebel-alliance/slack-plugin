@@ -1,10 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.0.0-beta (2026-12-27)
 
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+- **Host baseline 2.6.7:** bumps the beta OpenCode baseline from `2.6.6` to exact `2.6.7` across the manifest,
+  `@opencode/plugin` and `@opencode/sdk` pins, generated docs, fixture and bundle; `tested` stays `[]`.
 - Move the contract pin from `v0.10.0` (commit `2b82d278d07186852382fba26b51f974f3529466`) to the prerelease tag
   `v0.0.0-beta` (commit `06404083bb6a9f201e05c95410afefcbee0ca570`), in `package.json` and `package-lock.json`.
-- The contract pin test now accepts a prerelease suffix on the tag, so a later move to a released tag needs no test edit.
+- **Manifest v2 beta:** sets `capabilities.version` to 2, targets exact OpenCode `2.6.6` with `tested: []`, pins
+  `@opencode/plugin` and `@opencode/sdk` at `2.6.6`, and keeps presentation v1. Every action now declares a title, a
+  description, `effects` and `reversible`, with `slack.react` and `slack.unreact` naming each other as undo actions.
+- **Signals and consent:** `slack.channels` now receives a scoped `changed` nudge after `channel_create`, and the beta
+  tests cover the v2 consent projection, all four sources, the four raw send denials, aliases and confirmation refusal
+  with valid synthetic plans for delete, edit, schedule and send.
+- **Direct thread proof:** `direct_list` and `direct_thread_read` require a trusted credential revision and entry-pinned
+  selected-page snapshots; OAuth revisions are rechecked after async resolution and `auth.test`, while broker alias or
+  connection-id-only paths refuse as unsupported with a `none` status shortfall. Slack page parsing refuses malformed
+  entries, messages fields and thread timestamps, and contradictory Markdown or JSON `has_more` and cursor results.
+- **Release polish:** own tool descriptions are Slack-routed and at most 300 characters; the namespace summary fits
+  the manifest and namespace budgets; skills, guides, generated docs, `product/review.sha256` and `dist/index.js` are
+  aligned.
+- The package version is `0.0.0-beta`; the contract pin test now accepts a prerelease suffix on the tag.
 
 ## 0.0.13 (2026-12-21)
 

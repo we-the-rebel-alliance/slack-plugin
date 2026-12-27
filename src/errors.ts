@@ -43,7 +43,12 @@ export function needsSignIn(alias: string, server: string, action: string): Sour
 
 /** Slack asked the caller to slow down. */
 export function rateLimited(action: string, retryAfterSec?: number): SourceError {
-  return failure("RATE_LIMITED", `Slack asked ${action} to slow down`, "Wait, then call it again.", retryAfterSec === undefined ? {} : { retryAfterSec })
+  return failure(
+    "RATE_LIMITED",
+    `Slack asked ${action} to slow down`,
+    "Wait the time the failure names; retry a read only, and reconcile a write with Slack before any new plan.",
+    retryAfterSec === undefined ? {} : { retryAfterSec },
+  )
 }
 
 /** The next step for a missing scope, by who can allow it. */

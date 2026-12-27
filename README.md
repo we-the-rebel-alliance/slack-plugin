@@ -40,6 +40,11 @@ its Web API. Each account alias is one workspace with its own sign-in, so an age
 once without one alias's credential reaching another's tools. It is for a person who works in Slack from OpenCode, and
 for the teams whose agents read and change their Slack content.
 
+On stock OpenCode, every declared method works through the contract's own permission ask and plugin-local execution
+journal: previews answer a plan, commits ask freshly once in total with required metadata and no saved answer, the four
+raw send, draft, schedule and file-share tools stay denied (`effect: "deny"`), and the eight action-backed raw tools ask
+every time on direct calls.
+
 ## What it does
 
 - Searches Slack and reads a channel, a thread, a person, a canvas or a list through Slack's own MCP tools.
@@ -66,21 +71,19 @@ for the teams whose agents read and change their Slack content.
   with one Slack workspace per account alias.
 - **Not for:** Slack itself, its API, its MCP server or its web app, which Slack runs; or the plugin contract and the
   OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
-- **Publishes:** a GitHub Release at `vX.Y.Z` with `we-the-rebel-alliance-slack-plugin-X.Y.Z.tgz` (the package
-  `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 1, connection presentation,
+- **Publishes:** a GitHub Release at `v<version>` with `we-the-rebel-alliance-slack-plugin-0.0.N-beta.tgz` (the package
+  `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 2, connection presentation,
   icons and the OpenCode plugin entry),
-  `conformance.json` and `SHA256SUMS`; no npm package. The release line is `0.0.x`, and the version `package.json`
+  `conformance.json` and `SHA256SUMS`; no npm package. The beta line is `0.0.N-beta`, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta`, pinned by tag in `package.json` and by commit
-  `06404083bb6a9f201e05c95410afefcbee0ca570` in `package-lock.json`; OpenCode `>=2.5.1 <2.7.0`, with
-  `@opencode/plugin` and `@opencode/sdk` `2.6.4`; and Slack's hosted MCP server at `https://mcp.slack.com/mcp` and its
-  Web API at `https://slack.com/api/`.
-- **Run by:** the OpenCode hosts that install it, the family's managed host and a person's OpenCode; not `deploy`, which
-  pins no plugin.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.1`, pinned by tag in `package.json`; OpenCode,
+  with `@opencode/plugin` and `@opencode/sdk` supplied for the beta target build; and Slack's hosted MCP server at
+  `https://mcp.slack.com/mcp` and its Web API at `https://slack.com/api/`.
+- **Run by:** the OpenCode hosts that install it: a managed host or a person's own OpenCode.
 
 ## Highlights
 
-- **Slack's tools, passed through.** The 27 `slack_*` MCP tools keep Slack's own names, behaviour and updates; the
+- **Slack's tools, passed through.** The 27 Slack MCP pass-through tools keep Slack's own names, behaviour and updates; the
   plugin classifies them for access and does not proxy them.
 - **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
   sign-in, cursors and tool rules.
@@ -92,25 +95,46 @@ for the teams whose agents read and change their Slack content.
   `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own message; `slack.mark-read`
   marks a conversation read; `slack.channel-invite` adds people to an existing channel; `slack.channel-create` creates
   one with named people; the canvas, list and upload actions change canvases and lists and request an upload address; and
-  `slack.revoke` disconnects one alias. Each previews, then commits only the plan the person confirmed.
+  `slack.revoke` disconnects one alias. Each previews and binds the exact verified Slack workspace and signed-in user,
+  then commits only that plan after checking both still match, including after a same-workspace reauthorisation. All
+  eighteen actions, including the eight that run Slack's own MCP tools, preview and commit on stock OpenCode through
+  the contract's forced permission question and plugin-local journal; each commit asks once in total and runs its
+  declared vendor tool.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
-- **Confirmed writes.** The actions' commits and Slack's writes need an OpenCode ask or a host-signed grant; an allow
-  rule alone is not a confirmation.
-- **Raw sends denied.** Slack's own send, draft, schedule and file-share tools are denied at every access level, so a
-  message goes only where the send action resolved it.
-- **Five private reads denied.** `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search and
-  Slack's file read are denied at every access level until a later allow rule names one.
+- **Confirmed writes.** Every action commit asks freshly with `metadata: { required: true, input }` and no saved answer
+  even under `access: all`; an allow rule alone is not a confirmation, and a non-local send, share, delete or
+  irreversible action keeps its forced ask. A `PLAN_USED` or other unresolved write outcome is never retried
+  automatically: check status and reconcile Slack's state first.
+- **Raw mutations.** Slack's four raw send, draft, schedule and file-share tools stay denied at every access level.
+  The eight raw canvas, list, channel-creation and upload-address tools back declared actions, carry `effect: "ask"`,
+  and ask every time on direct calls; prefer the declared actions, which show more before the person decides and ask
+  once per commit. The raw reaction tool is class `write` and
+  follows the access level. Slack's text, permissions and raw tools stay outside the confirmed plan.
+- **What works on stock OpenCode.** All 73 methods, including the eight tool-backed actions, preview and commit on
+  stock OpenCode.
+- **Seven private reads ask.** `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search, Slack's
+  file read, Slack's canvas read and Slack's list read carry `effect: "ask"`, so they ask freshly every time with
+  `metadata.required: true` and no saved answer at every access level, under `all` too. `events_list` and `thread_read`
+  refuse direct and group direct messages (pointing to `direct_list` and `direct_thread_read`), and raw
+  `slack_read_channel` and `slack_read_thread` force a question unless the id is already known as a channel. `direct_thread_read` takes the
+  stable `slack-thread:<channel>:<ts>` field from a selected `direct_list` event, pins its live bounded in-memory page
+  snapshot(s) at entry, and requires the same account, workspace, user, session, scopes and trusted credential revision.
+  It revalidates the binding, revocation and pinned snapshots after async work before delivery, refuses paths without a
+  trusted revision, missing, stale, evicted or legacy proof, excluded or missing events, secrets and filtered items,
+  and never returns a partial detail. Status keeps honest identity readiness but adds a shortfall when `direct_list` or
+  `direct_thread_read` binding is unsupported; malformed or contradictory Slack pages are refused rather than treated as
+  complete.
 - **Untrusted by default.** Every page and event carries `trust: "untrusted"`; Slack's text never becomes an
   instruction or a status line.
-- **Nothing stored.** OpenCode holds the sign-in; the plugin writes no token to disk and logs none.
+- **No tokens stored.** OpenCode holds the sign-in; the plugin writes no token to disk and logs none. Previews and results are kept in a local SQLite file under the person's data folder (see [Security](docs/security.md)).
 
 ## 30-second start
 
-OpenCode `>=2.5.1 <2.7.0`, and a Slack workspace.
+Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.13
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -135,7 +159,8 @@ The site is at **https://we-the-rebel-alliance.github.io/slack-plugin/**.
 | Reference | [Contract](docs/reference/contract.md), [Capabilities](docs/capabilities.md), [Configuration](docs/configuration.md), [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Security](docs/security.md) |
 | Development | [Architecture](docs/development/architecture.md), [Testing](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
-The two skills are [slack](skills/slack/SKILL.md) and [slack-search](skills/slack-search/SKILL.md).
+The two skills are [slack](skills/slack/SKILL.md), for Slack routing, accounts and confirmed writes, and
+[slack-search](skills/slack-search/SKILL.md), for Slack searches and reads.
 
 On builds with the presentation export, hosts can build a [connection screen](docs/accounts.md#connection-screens) from
 the package exports `./presentation.v1.json` and `./package.json` without starting the server. The Slack mark is available as
@@ -161,7 +186,7 @@ and `plugin-kit docs --check`. `.cache` is outside the tree `plugin-kit check` s
 
 ## Release
 
-A release is prepared in one pull request, `chore(release): prepare vX.Y.Z`, with the version and the changelog
+A release is prepared in one pull request, `chore(release): prepare <version>`, with the version and the changelog
 section. Once it is merged and CI passed, the owner pushes the tag. The reusable Release workflow checks the tag and
 publishes a GitHub release with the packed tarball, the conformance report and bare-filename `SHA256SUMS`. A host installs it as
 `github:we-the-rebel-alliance/slack-plugin#v<version>`. The steps are in
@@ -181,24 +206,24 @@ MIT. See [LICENSE](LICENSE).
 | `status` | read | none | `auth.test` |
 | `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
-| `events_list` | read | optional | `auth.test`, `slack_read_channel` |
-| `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
+| `events_list` | read | optional | `auth.test`, `conversations.info`, `slack_read_channel` |
+| `thread_read` | read | optional | `auth.test`, `conversations.info`, `slack_read_thread` |
 | `channels_list` | read | optional | `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
-| `direct_thread_read` | read | optional | `auth.test`, `slack_read_thread` |
-| `plan_reply` | read | optional | none |
+| `direct_thread_read` | read | optional | `auth.test`, `assistant.search.context`, `slack_read_thread` |
+| `plan_reply` | read | optional | `auth.test`, `conversations.info`, `users.info` |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
-| `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
-| `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
+| `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.info`, `files.info` |
+| `send` | send | optional | `auth.test`, `conversations.open`, `conversations.info`, `chat.postMessage`, `files.completeUploadExternal` |
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
-| `plan_mark_read` | read | optional | none |
-| `mark_read` | write | optional | `conversations.mark` |
-| `plan_channel_invite` | read | optional | none |
-| `channel_invite` | share | optional | `conversations.invite` |
-| `plan_revoke` | read | optional | none |
-| `revoke` | write | optional | none |
+| `plan_mark_read` | read | optional | `auth.test` |
+| `mark_read` | write | optional | `auth.test`, `conversations.mark` |
+| `plan_channel_invite` | read | optional | `auth.test`, `conversations.info`, `users.info` |
+| `channel_invite` | share | optional | `auth.test`, `conversations.invite` |
+| `plan_revoke` | read | optional | `auth.test` |
+| `revoke` | write | optional | `auth.test` |
 | `mcp:slack_add_list_record` | write | optional | none |
 | `mcp:slack_add_reaction` | write | optional | none |
 | `mcp:slack_complete_file_upload` | send | optional | none |
@@ -226,44 +251,44 @@ MIT. See [LICENSE](LICENSE).
 | `mcp:slack_update_canvas` | write | optional | none |
 | `mcp:slack_update_list` | write | optional | none |
 | `mcp:slack_update_list_record` | write | optional | none |
-| `plan_react` | read | optional | none |
+| `plan_react` | read | optional | `auth.test` |
 | `react` | write | optional | `auth.test`, `reactions.add` |
-| `plan_unreact` | read | optional | none |
+| `plan_unreact` | read | optional | `auth.test` |
 | `unreact` | write | optional | `auth.test`, `reactions.remove` |
 | `plan_edit` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `edit` | send | optional | `auth.test`, `conversations.replies`, `chat.update` |
-| `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
-| `schedule` | send | optional | `auth.test`, `chat.scheduleMessage` |
-| `plan_channel_create` | read | optional | none |
-| `channel_create` | share | optional | `slack_create_conversation` |
-| `plan_canvas_create` | read | optional | none |
-| `canvas_create` | write | optional | `slack_create_canvas` |
-| `plan_canvas_update` | read | optional | none |
-| `canvas_update` | write | optional | `slack_update_canvas` |
-| `plan_list_create` | read | optional | none |
-| `list_create` | write | optional | `slack_create_list` |
-| `plan_list_update` | read | optional | none |
-| `list_update` | write | optional | `slack_update_list` |
-| `plan_list_record_add` | read | optional | none |
-| `list_record_add` | write | optional | `slack_add_list_record` |
-| `plan_list_record_update` | read | optional | none |
-| `list_record_update` | write | optional | `slack_update_list_record` |
-| `plan_file_upload_url` | read | optional | none |
-| `file_upload_url` | write | optional | `slack_get_file_upload_url` |
+| `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.info` |
+| `schedule` | send | optional | `auth.test`, `conversations.open`, `conversations.info`, `chat.scheduleMessage` |
+| `plan_channel_create` | read | optional | `auth.test`, `users.info` |
+| `channel_create` | share | optional | `auth.test`, `slack_create_conversation` |
+| `plan_canvas_create` | read | optional | `auth.test` |
+| `canvas_create` | write | optional | `auth.test`, `slack_create_canvas` |
+| `plan_canvas_update` | read | optional | `auth.test`, `files.info` |
+| `canvas_update` | write | optional | `auth.test`, `slack_update_canvas` |
+| `plan_list_create` | read | optional | `auth.test` |
+| `list_create` | write | optional | `auth.test`, `slack_create_list` |
+| `plan_list_update` | read | optional | `auth.test`, `files.info` |
+| `list_update` | write | optional | `auth.test`, `slack_update_list` |
+| `plan_list_record_add` | read | optional | `auth.test`, `files.info` |
+| `list_record_add` | write | optional | `auth.test`, `slack_add_list_record` |
+| `plan_list_record_update` | read | optional | `auth.test`, `files.info` |
+| `list_record_update` | write | optional | `auth.test`, `slack_update_list_record` |
+| `plan_file_upload_url` | read | optional | `auth.test` |
+| `file_upload_url` | write | optional | `auth.test`, `slack_get_file_upload_url` |
 | `channels_snapshot` | read | optional | `slack_list_user_channels` |
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `slack.workspace` | events | `message` | `events_list` | free |
-| `slack.mentions` | events | `message` | `mentions_list` | free |
-| `slack.direct` | events | `message` | `direct_list` | free |
-| `slack.channels` | snapshot | `table` | `channels_snapshot` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `slack_list_user_channels` | free |
+| `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `slack_read_channel` | free |
+| `slack.mentions` | events | `message` | `mentions_list` | chat | true | `auth.test`, `assistant.search.context` | free |
+| `slack.direct` | events | `message` | `direct_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `slack.reply` | notify | `plan_reply` | `reply` |
 | `slack.send` | notify | `plan_send` | `send` |

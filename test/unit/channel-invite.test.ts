@@ -42,7 +42,7 @@ const invite = async (table = fakeTable(), channel = WORK_PUBLIC, users: readonl
 test("the manifest declares slack.channel-invite, previewed by plan_channel_invite and committed by channel_invite", () => {
   const action = manifest.actions.find((entry) => entry.id === "slack.channel-invite")
   assert.ok(action !== undefined, "slack.channel-invite is declared")
-  assert.equal(action.effect, "notify")
+  assert.deepEqual(action.effects, ["notify"])
   assert.equal(action.preview, "plan_channel_invite")
   assert.equal(action.commit, "channel_invite")
   assert.deepEqual(action.output, CHANNEL_INVITE_OUTPUT)
@@ -58,7 +58,7 @@ test("the manifest declares slack.channel-invite, previewed by plan_channel_invi
   assert.equal(method.accounts, "optional")
   assert.equal(method.commits, "plan_channel_invite")
   assert.equal(method.effect, "ask")
-  assert.deepEqual(method.operations, ["conversations.invite"])
+  assert.deepEqual(method.operations, ["auth.test", "conversations.invite"])
 })
 
 test("plan_channel_invite shows the channel and the people, and invites nobody", async () => {
@@ -71,9 +71,20 @@ test("plan_channel_invite shows the channel and the people, and invites nobody",
   }
   assert.equal(preview.method, "channel_invite")
   assert.deepEqual(preview.output, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI, JORDAN], trust: "untrusted" })
-  assert.deepEqual(preview.reaches, [{ id: `slack:${WORK_PUBLIC}`, label: `the conversation ${WORK_PUBLIC}` }])
-  assert.match(preview.changes[0]!, /Invite 2 people to the channel C0AAWORK01: U0AAKAI001, U0AAJOR003/)
+  assert.deepEqual(preview.reaches, [{ id: `slack:${WORK_PUBLIC}`, label: "#research, 3 members" }])
+  assert.match(preview.changes[0]!, /Invite 2 people to #research, 3 members: Kai Mensah \(U0AAKAI001\), Jordan Reyes \(U0AAJOR003\)\./)
   assert.deepEqual(provider.invites, [])
+})
+
+test("plan_channel_invite shows names on a private channel and summarizes long lists cleanly", async () => {
+  const provider = createFakeProvider()
+  const priv = await plan(handlersWith(provider), WORK_PRIVATE, [KAI])
+  assert.deepEqual(priv.reaches, [{ id: `slack:${WORK_PRIVATE}`, label: "#leadership (private), 1 member" }])
+  assert.match(priv.changes[0]!, /Invite one person to #leadership \(private\), 1 member: Kai Mensah \(U0AAKAI001\)\./)
+  const many = Array.from({ length: 60 }, (_, index) => `U0AAKAI${String(index).padStart(3, "0")}`)
+  const large = await plan(handlersWith(provider), WORK_PUBLIC, many)
+  assert.ok(large.changes.every((line) => line.length <= 500), "no changes line exceeds 500 characters")
+  assert.match(large.changes[0]!, /, and \d+ more\.$/)
 })
 
 test("channel_invite invites people to a public channel, then nudges the workspace capability", async () => {
@@ -178,7 +189,7 @@ test("through the contract's act door, slack.channel-invite previews the channel
   assert.ok(outcome.ok && outcome.phase === "preview", outcome.ok ? "" : outcome.failure.message)
   assert.equal(outcome.preview.method, "channel_invite")
   assert.deepEqual(outcome.preview.output, { account: "work", channel_id: WORK_PUBLIC, invited: [KAI, JORDAN], trust: "untrusted" })
-  assert.deepEqual(outcome.preview.reaches, [{ id: `slack:${WORK_PUBLIC}`, label: `the conversation ${WORK_PUBLIC}` }])
+  assert.deepEqual(outcome.preview.reaches, [{ id: `slack:${WORK_PUBLIC}`, label: "#research, 3 members" }])
   assert.deepEqual(outcome.called, ["plan_channel_invite"], "the preview never calls the commit")
 })
 

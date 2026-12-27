@@ -3,19 +3,21 @@
  * committed (contract §8).
  *
  * Slack's MCP server creates a channel and invites the people named in the same call (`slack_create_conversation`), but
- * has no tool for a conversation that already exists. The preview writes nothing and calls Slack not at all; it shows
- * the channel and the people it will invite. The commit takes only `{ planId }` and invites them with
- * `conversations.invite` using the alias's own Web API credential, as `mark_read` does. It is a `share`, because the
- * people it names gain access to the conversation, so it asks at every access level and is off at `read-only`, as
- * `package.json` declares with `effect: ask`. After the write it nudges every app through the bus with `changed` for the
- * workspace capability; the nudge is best effort, because the write already happened and an app's next read is the
- * truth.
+ * has no tool for a conversation that already exists. The preview writes nothing: it verifies the signed-in workspace
+ * and Slack user with `auth.test` and shows the channel and the people it will invite. The commit takes only
+ * `{ planId }`, requires the same verified workspace and principal, and invites them with `conversations.invite` using
+ * the alias's own Web API credential, as `mark_read` does. It is a `share`, because the people it names gain access to
+ * the conversation, so it asks at every access level and is off at `read-only`, as `package.json` declares with
+ * `effect: ask`. After the write it nudges every app through the bus with `changed` for the workspace capability; the
+ * nudge is best effort, because the write already happened and an app's next read is the truth.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { formatPeopleLine, labelUsers, partiesOf } from "./parties.ts"
+import { PLAN_BINDING_PROPERTIES, planBinding, verifyPlanPrincipal } from "./principal.ts"
 
 /** A person's Slack id: `U…`, or an Enterprise Grid `W…`. */
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
@@ -75,8 +77,9 @@ const PLAN_ANSWER = {
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
+    ...PLAN_BINDING_PROPERTIES,
   },
-  required: ["method", "output", "reaches", "changes", "cost", "trust"],
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "team", "author"],
   additionalProperties: false,
 } as const
 
@@ -93,8 +96,12 @@ function inviteOf(input: Readonly<Record<string, unknown>>): { readonly channel:
   return { channel, users: users as string[] }
 }
 
-/** The plan a preview stored, or a refusal when it is not one `plan_channel_invite` answered. */
-function planned(value: unknown): { readonly channel: string; readonly users: readonly string[] } {
+/** The plan a preview stored, or a refusal when it is not one `plan_channel_invite` answered for this account. */
+function planned(value: unknown, account: string): {
+  readonly channel: string
+  readonly users: readonly string[]
+  readonly plan: Readonly<Record<string, unknown>>
+} {
   const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
   const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? (plan["output"] as Record<string, unknown>) : {}
   const channel = output["channel_id"]
@@ -110,30 +117,39 @@ function planned(value: unknown): { readonly channel: string; readonly users: re
   ) {
     throw failure("PLAN_INVALID", "the stored plan is not the preview plan_channel_invite answered", "Plan the invite again, then commit the new planId.")
   }
-  return { channel, users: users as string[] }
+  if (output["account"] !== account) {
+    throw failure("ACCOUNT_MISMATCH", `the plan was made for the account "${String(output["account"])}", and this commit names "${account}"`, "Plan the change again from the account that should make it.")
+  }
+  return { channel, users: users as string[], plan }
 }
 
 /** `plan_channel_invite`: preview inviting named people, without inviting anyone. */
-export function planChannelInviteHandler(_context: HandlerContext): MethodHandler {
+export function planChannelInviteHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview inviting named people to an existing Slack channel: the channel and the people, with nobody invited. " +
-      "Pass the channel id and one to 100 user ids. It answers the planId that channel_invite commits.",
+      "Slack: preview inviting one to 100 user ids to an existing channel, showing the channel and people with nobody invited. " +
+      "Verifies workspace and user; answers the planId channel_invite commits.",
     input: CHANNEL_INVITE_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
       const { channel, users } = inviteOf(input)
-      const people = users.join(", ")
+      const principal = await planBinding(context, call)
+      const conversation = await context.provider.conversation(call.account, channel, call.signal, call.sessionID)
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
+      const labelled = await labelUsers(context.provider, call.account, users, call.signal, call.sessionID)
+      const prefix = `Invite ${users.length === 1 ? "one person" : `${users.length} people`} to ${parties.where}: `
       return {
         method: "channel_invite",
         output: { account: call.account, channel_id: channel, invited: users, trust: "untrusted" as const },
-        reaches: [{ id: `slack:${channel}`, label: `the conversation ${channel}` }],
+        reaches: parties.reaches,
         changes: [
-          `Invite ${users.length === 1 ? "one person" : `${users.length} people`} to the channel ${channel}: ${people}.`,
+          formatPeopleLine(prefix, labelled),
           "Everyone invited gains access to the conversation, and Slack notifies them.",
         ],
         cost: "Inviting is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -143,15 +159,17 @@ export function planChannelInviteHandler(_context: HandlerContext): MethodHandle
 export function channelInviteHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Commit a plan_channel_invite: invite the people it previewed to the same existing Slack channel, as the account's own user. " +
-      "Needs channels:write for a public channel or groups:write for a private one. It takes only the planId plan_channel_invite answered.",
+      "Slack: commit a plan_channel_invite: invite its previewed people to the same channel as the account's own user, " +
+      "using only its planId; needs channels:write or groups:write.",
     input: COMMIT_INPUT,
     output: CHANNEL_INVITE_OUTPUT,
     async run(_input, call: MethodCall) {
-      const plan = planned(call.plan)
-      await context.provider.invite(call.account, { channel: plan.channel, users: plan.users }, call.signal, call.sessionID)
+      const parsed = planned(call.plan, call.account)
+      const plan = parsed.plan
+      await verifyPlanPrincipal(context, call, plan, "channel_invite", "invite")
+      await context.provider.invite(call.account, { channel: parsed.channel, users: parsed.users }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "invite" })
-      return { account: call.account, channel_id: plan.channel, invited: plan.users, trust: "untrusted" as const }
+      return { account: call.account, channel_id: parsed.channel, invited: parsed.users, trust: "untrusted" as const }
     },
   }
 }

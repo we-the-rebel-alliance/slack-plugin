@@ -1,8 +1,9 @@
 /**
  * The reply action: its declaration, the preview that shows exactly what will be posted, and the commit that posts it.
  *
- * The preview calls Slack not at all, so a test that forbids every provider call proves it writes nothing. The commit
- * posts through `chat.postMessage` as the plan's account, after checking the permalink names that account's workspace.
+ * The preview verifies the signed-in principal with `auth.test` and writes nothing. The commit posts through
+ * `chat.postMessage` as the plan's account, after checking the permalink names that account's workspace and the same
+ * verified workspace and user still hold.
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -39,7 +40,7 @@ const commitOf = (table: ReturnType<typeof handlersWith>, preview: unknown, opti
 test("the manifest declares slack.reply, previewed by plan_reply and committed by reply", () => {
   const action = manifest.actions.find((entry) => entry.id === "slack.reply")
   assert.ok(action !== undefined, "slack.reply is declared")
-  assert.equal(action.effect, "notify")
+  assert.deepEqual(action.effects, ["notify"])
   assert.equal(action.preview, "plan_reply")
   assert.equal(action.commit, "reply")
   assert.deepEqual(action.input["required"], ["permalink", "text"])
@@ -58,9 +59,17 @@ test("the manifest declares slack.reply, previewed by plan_reply and committed b
   assert.deepEqual(commit?.operations, ["auth.test", "chat.postMessage"])
 })
 
-test("plan_reply shows the conversation, the thread and the exact text, and calls Slack not at all", async () => {
+test("plan_reply shows the conversation, the thread and the exact text, verifies the principal and writes nothing", async () => {
   const fake = createFakeProvider()
-  const table = handlersWith({ ...fake, identity: async () => Promise.reject(new Error("the preview called Slack")) })
+  let identities = 0
+  const table = handlersWith({
+    ...fake,
+    identity: async (...args) => {
+      identities += 1
+      return fake.identity(...args)
+    },
+    postMessage: async () => Promise.reject(new Error("the preview posted a message")),
+  })
   const preview = await previewOf(table, WORK_MENTION, "  Thanks, I will look at the notes today.  ")
   assert.equal(preview.method, "reply")
   assert.deepEqual(preview.output, {
@@ -71,10 +80,23 @@ test("plan_reply shows the conversation, the thread and the exact text, and call
     trust: "untrusted",
   })
   assert.ok(preview.output["text"]!.toString().endsWith(AGENT_LINE), "the preview shows the line that says an agent sent it")
-  assert.deepEqual(preview.reaches, [{ id: "slack:C0AAWORK01", label: "the conversation C0AAWORK01" }])
+  assert.deepEqual(preview.reaches, [{ id: "slack:C0AAWORK01", label: "#research, 3 members" }])
+  assert.match(preview.changes[0]!, /#research, 3 members/)
+  assert.ok(preview.changes.some((line) => line.includes(REPLY_TEXT)), "the preview changes include the reply text")
   assert.equal(preview.trust, "untrusted")
   assert.equal(preview.workspace, "acme.slack.com")
+  assert.equal(identities, 1, "the preview verifies the signed-in principal")
   assert.equal(fake.posts.length, 0, "the preview posts nothing")
+})
+
+test("plan_reply names the person in a direct message and warns on broadcast mentions", async () => {
+  const table = fakeTable()
+  const dm = await previewOf(table, "https://acme.slack.com/archives/D0AAKAI001/p1795065000000400", "Got it, thanks.")
+  assert.deepEqual(dm.reaches, [{ id: "slack:U0AAKAI001", label: "Kai Mensah (direct message)" }])
+  assert.match(dm.changes[0]!, /the direct message with Kai Mensah/)
+  const mention = await previewOf(table, WORK_MENTION, "<!channel> Please check the runbook.")
+  assert.equal(mention.changes[0], "Calls everyone in #research, 3 members (@channel).")
+  assert.ok(mention.changes.some((line) => line.includes("Please check the runbook.")))
 })
 
 test("through the contract's act door, plan_reply's preview keeps the action's output schema", async () => {
@@ -120,7 +142,7 @@ test("a profile that turns the agent line off posts only the person's words", as
   assert.equal(preview.output["text"], REPLY_TEXT, "the preview shows exactly what will be posted")
   await commitOf(table, preview)
   assert.deepEqual(fake.posts, [{ alias: "work", channel: "C0AAWORK01", threadTs: "1795081200.000500", text: REPLY_TEXT }] satisfies Posted[])
-  const personal = await previewOf(handlersWith(createFakeProvider(), [], testAccountEvents(), profiles), WORK_MENTION, REPLY_TEXT, "personal")
+  const personal = await previewOf(handlersWith(createFakeProvider(), [], testAccountEvents(), profiles), "https://ana-home.slack.com/archives/D0BBROWAN1/p1794942300000100", REPLY_TEXT, "personal")
   assert.equal(personal.output["text"], POSTED_TEXT, "another alias keeps the line")
 })
 
@@ -146,11 +168,17 @@ test("reply posts the previewed words in the previewed conversation and thread, 
   ])
 })
 
-test("reply refuses a permalink from another workspace before it posts", async () => {
+test("reply refuses a plan from another account or workspace, and a tampered plan, before it posts", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake)
   const preview = await previewOf(table)
-  await assert.rejects(() => commitOf(table, preview, { account: "personal" }), /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com/)
+  await assert.rejects(() => commitOf(table, preview, { account: "personal" }), /ACCOUNT_MISMATCH: the reply was planned for the Slack account "work", and this commit is for "personal"/)
+  await assert.rejects(
+    () => commitOf(table, { ...preview, output: { ...preview.output, account: "personal" } }, { account: "personal" }),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com/,
+  )
+  await assert.rejects(() => commitOf(table, { ...preview, team: "T0BBPERS01" }), /ACCOUNT_MISMATCH: the reply was planned in the Slack workspace T0BBPERS01/)
+  await assert.rejects(() => commitOf(table, { ...preview, author: "U0AAKAI001" }), /PERMISSION_DENIED: the account is now signed in as another Slack user/)
   assert.deepEqual(fake.posts, [])
 })
 

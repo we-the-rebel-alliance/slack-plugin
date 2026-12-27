@@ -338,25 +338,25 @@ test("the repository names the release it carries: the package, the contract and
     readonly devDependencies?: Readonly<Record<string, string>>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
   }
-  assert.equal(pkg.version, "0.0.13")
+  assert.equal(pkg.version, "0.0.0-beta")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta",
-    "package.json does not pin plugin-contract v0.0.0-beta",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.1",
+    "package.json does not pin plugin-contract v0.0.0-beta.1",
   )
-  assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.4", "package.json does not pin the OpenCode plugin at 2.6.4")
-  assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.4", "package.json does not pin the OpenCode sdk at 2.6.4")
+  assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.7", "package.json does not pin the OpenCode plugin at 2.6.7")
+  assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.7", "package.json does not pin the OpenCode sdk at 2.6.7")
   const lock = JSON.parse(read("package-lock.json")) as {
     readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "06404083bb6a9f201e05c95410afefcbee0ca570",
+      "db6f0b6c3d407022e0ec8527df9063589a33fc10",
     ),
-    "package-lock.json does not resolve plugin-contract to the v0.8.0 commit",
+    "package-lock.json does not resolve plugin-contract to the pinned commit",
   )
   assert.doesNotMatch(read("package-lock.json"), /git\+ssh:/, "package-lock.json records a dependency over ssh")
-  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.5.1 <2.7.0", tested: ["2.6.4"] })
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: "2.6.7", tested: [] })
 })
 
 test("the CI calls the organisation's repository standards check at master, and the required check needs it", () => {

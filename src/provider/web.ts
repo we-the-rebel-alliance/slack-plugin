@@ -10,6 +10,7 @@
  * puts it in one Authorization header and never returns, stores, logs or embeds it in an error. A failure names Slack's
  * error code, never the answer.
  */
+import { createHash } from "node:crypto"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Shortfall } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { secretKinds } from "@we-the-rebel-alliance/plugin-contract/events"
@@ -38,6 +39,16 @@ export interface StoredCredential {
   readonly token: string
   readonly active: boolean
   readonly metadata?: Readonly<Record<string, unknown>>
+  /** A trusted revision of this credential's current value/generation. */
+  readonly revision?: string
+}
+
+/** One resolved credential and the trusted revision of the value the host returned. */
+export interface CredentialSnapshot {
+  readonly id?: string
+  readonly token: string
+  readonly metadata?: Readonly<Record<string, unknown>>
+  readonly revision?: string
 }
 
 /** The Web API methods the plugin calls. */
@@ -56,6 +67,7 @@ const SLACK_API_METHODS = [
   "conversations.info",
   "conversations.replies",
   "users.info",
+  "files.info",
   "files.completeUploadExternal",
 ] as const
 export type SlackApiMethod = (typeof SLACK_API_METHODS)[number]
@@ -195,42 +207,147 @@ async function integrationIDOf(ctx: WebContext, alias: string): Promise<string> 
   return name
 }
 
-/** A resolved OAuth value, with only the token and metadata the plugin uses. */
-function resolved(value: unknown): { readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined {
+const REVISION_KEYS = ["revision", "credentialRevision", "credential_revision"] as const
+
+/** A host-supplied revision field from a connection or resolved credential value, when present. */
+function explicitRevision(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined
+  for (const key of REVISION_KEYS) {
+    const raw = value[key]
+    if (typeof raw === "string" && raw.trim() !== "") return raw.trim()
+    if (typeof raw === "number" && Number.isFinite(raw)) return String(raw)
+  }
+  return undefined
+}
+
+function digest(value: string): string {
+  return createHash("sha256").update(value).digest("hex")
+}
+
+/**
+ * The trusted revision of one resolved credential value. A host-supplied revision wins, and the opaque digest of the
+ * resolved OAuth token/refresh fields keeps a changed value from reusing an earlier credential generation.
+ */
+function revisionOf(value: Readonly<Record<string, unknown>>, connection: unknown): string | undefined {
+  const parts: string[] = []
+  const connectionRevision = explicitRevision(connection)
+  if (connectionRevision !== undefined) parts.push(`connection:${connectionRevision}`)
+  const valueRevision = explicitRevision(value)
+  if (valueRevision !== undefined) parts.push(`value:${valueRevision}`)
+  const metadataRevision = explicitRevision(value["metadata"])
+  if (metadataRevision !== undefined) parts.push(`metadata:${metadataRevision}`)
+  if (typeof value["access"] === "string" && value["access"] !== "") parts.push(`access:${digest(value["access"])}`)
+  if (typeof value["refresh"] === "string" && value["refresh"] !== "") parts.push(`refresh:${digest(value["refresh"])}`)
+  return parts.length === 0 ? undefined : parts.join("|")
+}
+
+/** A resolved OAuth value, with only the token, metadata and revision the plugin uses. */
+function resolved(value: unknown, connection?: unknown): { readonly token: string; readonly metadata?: Readonly<Record<string, unknown>>; readonly revision?: string } | undefined {
   if (!isRecord(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return undefined
-  return { token: value["access"], ...(isRecord(value["metadata"]) ? { metadata: value["metadata"] } : {}) }
+  const revision = revisionOf(value, connection)
+  return {
+    token: value["access"],
+    ...(isRecord(value["metadata"]) ? { metadata: value["metadata"] } : {}),
+    ...(revision === undefined ? {} : { revision }),
+  }
+}
+
+/** True when the host marked this connection as needing sign-in again. */
+function needsAuth(connection: unknown): boolean {
+  return isRecord(connection) && isRecord(connection["status"]) && connection["status"]["status"] === "needs_auth"
+}
+
+/** A stable signature for a connection object; a changed id, revision or sign-in status is a different binding. */
+function connectionSignature(connection: unknown): string {
+  if (!isRecord(connection)) return "none"
+  const status = isRecord(connection["status"]) && typeof connection["status"]["status"] === "string" ? connection["status"]["status"] : null
+  return JSON.stringify([connection["type"], connection["id"], connection["name"], explicitRevision(connection) ?? null, status])
+}
+
+/**
+ * The alias's active OAuth credential, including its trusted revision, or undefined when there is none the plugin may
+ * use. The active connection is checked again after async resolution so a sign-in switch cannot answer as the old one.
+ */
+export async function currentCredential(ctx: WebContext, alias: string): Promise<CredentialSnapshot | undefined> {
+  const integrationID = await integrationIDOf(ctx, alias)
+  const active = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  if (!isRecord(active) || active["type"] === "env" || needsAuth(active)) return undefined
+  const before = connectionSignature(active)
+  const value = resolved(await ctx.integration.connection.resolve(active).catch(() => undefined), active)
+  const after = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  if (connectionSignature(after) !== before) {
+    if (!isRecord(after) || after["type"] === "env" || needsAuth(after)) {
+      throw failure(
+        "NEEDS_SIGN_IN",
+        `the Slack credential for the account "${alias}" is no longer available after it was resolved`,
+        "Read status and sign in again, then try again.",
+      )
+    }
+    throw failure(
+      "UNAVAILABLE",
+      `the active Slack credential for the account "${alias}" changed while it was being resolved`,
+      "Try again; if it keeps changing, read status and sign in again.",
+    )
+  }
+  if (value === undefined) return undefined
+  return {
+    ...value,
+    ...(typeof active["id"] === "string" && active["id"] !== "" ? { id: active["id"] } : {}),
+  }
 }
 
 /** The alias's active OAuth credential, or undefined when there is none the plugin may use. */
 export async function credential(ctx: WebContext, alias: string): Promise<{ readonly token: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined> {
-  const integrationID = await integrationIDOf(ctx, alias)
-  const connection = await ctx.integration.connection.active(integrationID).catch(() => undefined)
-  if (!isRecord(connection) || connection["type"] === "env") return undefined
-  return resolved(await ctx.integration.connection.resolve(connection).catch(() => undefined))
+  const found = await currentCredential(ctx, alias)
+  if (found === undefined) return undefined
+  return { token: found.token, ...(found.metadata === undefined ? {} : { metadata: found.metadata }) }
 }
 
 /**
- * Every OAuth credential the alias's server holds, with the active one marked. Each is resolved on its own, so a
- * credential that is not active is named and read without being switched to. When OpenCode gives no integration list,
- * only the active credential is known, and it is the one this answers.
+ * Every OAuth credential the alias's server holds, with the active one marked and its trusted revision when the path
+ * can establish one. Each is resolved on its own, so a credential that is not active is named and read without being
+ * switched to. The active connection is rechecked after async resolution, so a change mid-flight refuses rather than
+ * being returned as current.
  */
 export async function credentials(ctx: WebContext, alias: string): Promise<readonly StoredCredential[]> {
   const integrationID = await integrationIDOf(ctx, alias)
   const active = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  if (needsAuth(active)) throw needsSignIn(alias, accountName("slack", alias), "auth.test")
+  const activeSignature = connectionSignature(active)
   const activeID = isRecord(active) && typeof active["id"] === "string" ? active["id"] : undefined
   const listed = ctx.integration.get === undefined ? undefined : await ctx.integration.get({ integrationID }).catch(() => undefined)
   const connections = isRecord(listed) && isRecord(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : []
   const found: StoredCredential[] = []
   for (const connection of connections) {
     if (!isRecord(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue
-    const value = resolved(await ctx.integration.connection.resolve(connection).catch(() => undefined))
+    const value = resolved(await ctx.integration.connection.resolve(connection).catch(() => undefined), connection)
     if (value === undefined) continue
     found.push({ id: connection["id"], active: connection["id"] === activeID, ...value })
   }
-  if (found.length > 0) return found
-  if (!isRecord(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") return []
-  const value = resolved(await ctx.integration.connection.resolve(active).catch(() => undefined))
-  return value === undefined ? [] : [{ id: active["id"], active: true, ...value }]
+  let result = found
+  if (found.length === 0) {
+    if (!isRecord(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") result = []
+    else {
+      const value = resolved(await ctx.integration.connection.resolve(active).catch(() => undefined), active)
+      result = value === undefined ? [] : [{ id: active["id"], active: true, ...value }]
+    }
+  }
+  const activeAfter = await ctx.integration.connection.active(integrationID).catch(() => undefined)
+  if (connectionSignature(activeAfter) !== activeSignature) {
+    if (isRecord(active) && active["type"] !== "env" && (!isRecord(activeAfter) || activeAfter["type"] === "env" || needsAuth(activeAfter))) {
+      throw failure(
+        "NEEDS_SIGN_IN",
+        `the Slack sign-in for the account "${alias}" is no longer available after its credentials were resolved`,
+        "Read status and sign in again, then try again.",
+      )
+    }
+    throw failure(
+      "UNAVAILABLE",
+      `the active Slack credential for the account "${alias}" changed while its credentials were being resolved`,
+      "Try again; if it keeps changing, read status and sign in again.",
+    )
+  }
+  return result
 }
 
 /**

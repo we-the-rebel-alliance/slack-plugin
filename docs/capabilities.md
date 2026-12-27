@@ -10,24 +10,24 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `status` | read | none | `auth.test` |
 | `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
-| `events_list` | read | optional | `auth.test`, `slack_read_channel` |
-| `thread_read` | read | optional | `auth.test`, `slack_read_thread` |
+| `events_list` | read | optional | `auth.test`, `conversations.info`, `slack_read_channel` |
+| `thread_read` | read | optional | `auth.test`, `conversations.info`, `slack_read_thread` |
 | `channels_list` | read | optional | `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
 | `direct_list` | read | optional | `auth.test`, `assistant.search.context` |
-| `direct_thread_read` | read | optional | `auth.test`, `slack_read_thread` |
-| `plan_reply` | read | optional | none |
+| `direct_thread_read` | read | optional | `auth.test`, `assistant.search.context`, `slack_read_thread` |
+| `plan_reply` | read | optional | `auth.test`, `conversations.info`, `users.info` |
 | `reply` | send | optional | `auth.test`, `chat.postMessage` |
-| `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
-| `send` | send | optional | `auth.test`, `chat.postMessage`, `files.completeUploadExternal` |
+| `plan_send` | read | optional | `auth.test`, `users.info`, `conversations.info`, `files.info` |
+| `send` | send | optional | `auth.test`, `conversations.open`, `conversations.info`, `chat.postMessage`, `files.completeUploadExternal` |
 | `plan_delete` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `delete` | delete | optional | `auth.test`, `conversations.replies`, `chat.delete` |
-| `plan_mark_read` | read | optional | none |
-| `mark_read` | write | optional | `conversations.mark` |
-| `plan_channel_invite` | read | optional | none |
-| `channel_invite` | share | optional | `conversations.invite` |
-| `plan_revoke` | read | optional | none |
-| `revoke` | write | optional | none |
+| `plan_mark_read` | read | optional | `auth.test` |
+| `mark_read` | write | optional | `auth.test`, `conversations.mark` |
+| `plan_channel_invite` | read | optional | `auth.test`, `conversations.info`, `users.info` |
+| `channel_invite` | share | optional | `auth.test`, `conversations.invite` |
+| `plan_revoke` | read | optional | `auth.test` |
+| `revoke` | write | optional | `auth.test` |
 | `mcp:slack_add_list_record` | write | optional | none |
 | `mcp:slack_add_reaction` | write | optional | none |
 | `mcp:slack_complete_file_upload` | send | optional | none |
@@ -55,44 +55,44 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `mcp:slack_update_canvas` | write | optional | none |
 | `mcp:slack_update_list` | write | optional | none |
 | `mcp:slack_update_list_record` | write | optional | none |
-| `plan_react` | read | optional | none |
+| `plan_react` | read | optional | `auth.test` |
 | `react` | write | optional | `auth.test`, `reactions.add` |
-| `plan_unreact` | read | optional | none |
+| `plan_unreact` | read | optional | `auth.test` |
 | `unreact` | write | optional | `auth.test`, `reactions.remove` |
 | `plan_edit` | read | optional | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` |
 | `edit` | send | optional | `auth.test`, `conversations.replies`, `chat.update` |
-| `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.open`, `conversations.info` |
-| `schedule` | send | optional | `auth.test`, `chat.scheduleMessage` |
-| `plan_channel_create` | read | optional | none |
-| `channel_create` | share | optional | `slack_create_conversation` |
-| `plan_canvas_create` | read | optional | none |
-| `canvas_create` | write | optional | `slack_create_canvas` |
-| `plan_canvas_update` | read | optional | none |
-| `canvas_update` | write | optional | `slack_update_canvas` |
-| `plan_list_create` | read | optional | none |
-| `list_create` | write | optional | `slack_create_list` |
-| `plan_list_update` | read | optional | none |
-| `list_update` | write | optional | `slack_update_list` |
-| `plan_list_record_add` | read | optional | none |
-| `list_record_add` | write | optional | `slack_add_list_record` |
-| `plan_list_record_update` | read | optional | none |
-| `list_record_update` | write | optional | `slack_update_list_record` |
-| `plan_file_upload_url` | read | optional | none |
-| `file_upload_url` | write | optional | `slack_get_file_upload_url` |
+| `plan_schedule` | read | optional | `auth.test`, `users.info`, `conversations.info` |
+| `schedule` | send | optional | `auth.test`, `conversations.open`, `conversations.info`, `chat.scheduleMessage` |
+| `plan_channel_create` | read | optional | `auth.test`, `users.info` |
+| `channel_create` | share | optional | `auth.test`, `slack_create_conversation` |
+| `plan_canvas_create` | read | optional | `auth.test` |
+| `canvas_create` | write | optional | `auth.test`, `slack_create_canvas` |
+| `plan_canvas_update` | read | optional | `auth.test`, `files.info` |
+| `canvas_update` | write | optional | `auth.test`, `slack_update_canvas` |
+| `plan_list_create` | read | optional | `auth.test` |
+| `list_create` | write | optional | `auth.test`, `slack_create_list` |
+| `plan_list_update` | read | optional | `auth.test`, `files.info` |
+| `list_update` | write | optional | `auth.test`, `slack_update_list` |
+| `plan_list_record_add` | read | optional | `auth.test`, `files.info` |
+| `list_record_add` | write | optional | `auth.test`, `slack_add_list_record` |
+| `plan_list_record_update` | read | optional | `auth.test`, `files.info` |
+| `list_record_update` | write | optional | `auth.test`, `slack_update_list_record` |
+| `plan_file_upload_url` | read | optional | `auth.test` |
+| `file_upload_url` | write | optional | `auth.test`, `slack_get_file_upload_url` |
 | `channels_snapshot` | read | optional | `slack_list_user_channels` |
 
 ### Sources
 
-| Source | Kind | Reads or output | Method | Cost |
-|---|---|---|---|---|
-| `slack.workspace` | events | `message` | `events_list` | free |
-| `slack.mentions` | events | `message` | `mentions_list` | free |
-| `slack.direct` | events | `message` | `direct_list` | free |
-| `slack.channels` | snapshot | `table` | `channels_snapshot` | free |
+| Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
+|---|---|---|---|---|---|---|---|
+| `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `slack_list_user_channels` | free |
+| `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `slack_read_channel` | free |
+| `slack.mentions` | events | `message` | `mentions_list` | chat | true | `auth.test`, `assistant.search.context` | free |
+| `slack.direct` | events | `message` | `direct_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 
 ### Actions
 
-| Action | Effect | Preview | Commit |
+| Action | Effects | Preview | Commit |
 |---|---|---|---|
 | `slack.reply` | notify | `plan_reply` | `reply` |
 | `slack.send` | notify | `plan_send` | `send` |
@@ -123,7 +123,9 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 `slack.workspace` is the messages around a person: the channels and direct messages a call confirms, read with the
 account's own `slack_read_channel` tool. Its scope key is `channels`; `channels_list` suggests the values a person can
 confirm. A `G…` id that is a private channel needs `groups:history`, which is not a default scope. The source's detail
-read is `thread_read`, from a listed event's own `thread` field.
+read is `thread_read`, from a listed event's own `thread` field. A missing or empty `scope` on `thread_read` inherits
+the configured `events.channels`, and an explicit scope must name the thread's channel; a missing or empty scope with no
+configured channel refuses rather than reading every channel the account can see.
 
 `slack.mentions` is the messages that mention the signed-in user, found with `assistant.search.context` as that user. It
 has no scope: the search is the person's own mentions, and nothing narrower is available. Each event carries its sender,
@@ -138,8 +140,18 @@ several pages, paced against Slack's 10 requests per minute user limit (a `RATE_
 it was so nothing is lost). Messages authored by the signed-in user carry `actors[].self: true` so a consumer can close
 open loops when the person replies in Slack. Once caught up, its bound cursor keeps a 45-second overlap lookback window
 so late-indexed search results are not missed, and consumers deduplicate by `external_id` and `hash`. Its detail read is
-`direct_thread_read` (`slack.direct.thread`), from a listed event's own `thread` field, which returns `source: "direct"`
-and marks the signed-in user's own replies with `actors[].self: true`.
+`direct_thread_read` (`slack.direct.thread`), from a listed event's own stable `thread` field
+(`slack-thread:<channel>:<ts>`), which returns `source: "direct"` and marks the signed-in user's own replies with
+`actors[].self: true`. Each selected `direct_list` page is retained as its own immutable bounded in-memory snapshot of
+exact thread memberships (thread keys and external ids only, never message content), bound to its account, workspace,
+user, session, scopes and trusted credential revision with expiry; the event hash contains no random handle. The
+detail pins the live selected-page snapshot(s) at entry, re-reads the binding, revocation and pinned snapshots after
+async work and immediately before delivery, and requires exact membership in both directions so missing authorised
+messages or empty details are refused. It refuses sign-in paths without a trusted credential revision (such as a broker
+alias), missing, unknown, expired, evicted or legacy proof, another account, user or session, reauthorisation or
+revocation, excluded events, unreturned replies, secrets and filtered items before messages are returned. Status keeps
+honest identity readiness for a path without a trusted revision and lists a `none` shortfall for `direct_list` and
+`direct_thread_read`.
 
 `slack.channels` is the conversations the signed-in user can see, read with the account's own `slack_list_user_channels`
 tool and answered as the contract's `table` output: one row per conversation with its id, its kind (channel, private
@@ -161,47 +173,51 @@ moves past it.
 | `events_list` | the workspace source | Oldest first; the cursor is bound to the account and scope. |
 | `thread_read` | a listed workspace event's thread | The `slack.workspace` detail read. A thread over the source's limit is `TOO_LARGE`, never cut. |
 | `channels_list` | the account's conversations | Ids and names only, for a scope a person confirms. |
-| `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. `effect: deny` keeps it off at every level unless a later allow rule names it. |
-| `direct_list` | `assistant.search.context` | The user's direct messages, group direct messages, mentions and own replies (`self: true`), oldest first with a 45-second overlap lookback cursor. `effect: deny` keeps it off at every level unless a later allow rule names it. |
-| `direct_thread_read` | a listed direct event's thread | The `slack.direct` detail read, returning `source: "direct"` and marking own replies with `self: true`. A thread over the source's limit is `TOO_LARGE`, never cut. `effect: deny` keeps it off at every level unless a later allow rule names it. |
-| `plan_reply` | nothing | The preview of the `slack.reply` action: the conversation, thread and exact text a permalink names, ending with the line that says an agent sent it. It calls Slack not at all. |
-| `reply` | nothing; writes | `chat.postMessage` for one reply, after checking the account is signed in to the permalink's workspace. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id, names who it reaches, and shows the text ending with the line that says an agent sent it. It posts nothing. |
-| `send` | nothing; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached. It deletes nothing. |
-| `delete` | `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `plan_mark_read` | nothing | The preview of the `slack.mark-read` action: the conversation and message ts it will mark read. It writes nothing and calls Slack not at all. |
-| `mark_read` | nothing; writes | `conversations.mark` for the planned conversation. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
-| `plan_channel_invite` | nothing | The preview of the `slack.channel-invite` action: the channel and the people it will invite. It invites nobody and calls Slack not at all. |
-| `channel_invite` | nothing; writes | `conversations.invite` for the planned one to 100 people in an existing public or private channel. Emits `changed` for `slack.workspace` after the write. |
+| `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. `effect: ask` asks freshly every time at every level with no saved answer. |
+| `direct_list` | `assistant.search.context` | The user's direct messages, group direct messages, mentions and own replies (`self: true`), oldest first with a 45-second overlap lookback cursor. `effect: ask` asks freshly every time at every level with no saved answer. |
+| `direct_thread_read` | `auth.test`, a stored direct page snapshot, `slack_read_thread` | The `slack.direct` detail read, returning `source: "direct"` and marking own replies with `self: true`. The stable `thread` key requires a live bounded immutable snapshot of a selected `direct_list` page for the same account, workspace, user, session, scopes and trusted credential revision, pinned at entry; it revalidates binding, revocation and pinned snapshots after async work before delivery and requires exact thread/channel/root-time membership in both directions, refusing unsupported sign-in paths, missing, unknown, expired, evicted or legacy proof, reauthorisation, excluded or missing events, unreturned replies and filtered items, so no partial or empty detail succeeds. A secret in the thread refuses the whole detail, and a detail whose budget ends with a cursor remaining is `TOO_LARGE`, never cut. `effect: ask` asks freshly every time at every level with no saved answer. |
+| `plan_reply` | `auth.test` | The preview of the `slack.reply` action: it verifies the signed-in workspace and Slack user, then shows the conversation, thread and exact text a permalink names, ending with the line that says an agent sent it. It writes nothing. |
+| `reply` | `auth.test`; writes | `chat.postMessage` for one reply, after checking the stored `output.account` matches the commit account, the permalink names the account's workspace and the same verified workspace and Slack user still hold. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
+| `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id, binds the verified workspace and Slack user, names who it reaches, and shows the text ending with the line that says an agent sent it. It posts nothing. |
+| `send` | `auth.test`; writes | `chat.postMessage`, or `files.completeUploadExternal` when the plan shares files, in the planned conversation only, after checking the stored `output.account` matches the commit account and the same verified workspace and Slack user still hold. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
+| `plan_delete` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.delete` action: the account's own message, its conversation and who it reached, bound to the verified workspace and Slack user. It deletes nothing. |
+| `delete` | `auth.test`, `conversations.replies`; writes | `chat.delete` for one of the account's own messages, after checking the same verified workspace and Slack user and reading it again. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
+| `plan_mark_read` | `auth.test` | The preview of the `slack.mark-read` action: it verifies the signed-in workspace and Slack user and shows the conversation and message ts it will mark read. It writes nothing. |
+| `mark_read` | `auth.test`; writes | `conversations.mark` for the planned conversation after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
+| `plan_channel_invite` | `auth.test` | The preview of the `slack.channel-invite` action: it verifies the signed-in workspace and Slack user and shows the channel and the people it will invite. It invites nobody. |
+| `channel_invite` | `auth.test`; writes | `conversations.invite` for the planned one to 100 people in an existing public or private channel after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` after the write. |
 | `channels_snapshot` | the account's conversations | The `slack.channels` snapshot: one table row per conversation, with no message read. |
-| `plan_react` and `react` | nothing | The preview and commit of the `slack.react` action: one emoji on one message, added with `reactions.add`. An already-given reaction is not an error. Emits `changed` for `slack.workspace` and `slack.direct`. |
-| `plan_unreact` and `unreact` | nothing | The preview and commit of the `slack.unreact` action: the account's own reaction taken off with `reactions.remove`. An absent reaction is not an error. Emits `changed` for `slack.workspace` and `slack.direct`. |
-| `plan_edit` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.edit` action: the account's own message, its current and new text, and who can read it. It changes nothing. |
-| `edit` | `conversations.replies`; writes | `chat.update` for one of the account's own messages, after reading it again. Emits `changed` for `slack.workspace` and `slack.direct`. |
-| `plan_schedule` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.schedule` action: it resolves the conversation, names who it reaches, and shows the text and the time. It schedules nothing. |
-| `schedule` | nothing; writes | `chat.scheduleMessage` for the planned text at the planned time, in the planned conversation only. Emits `changed` for `slack.workspace` and `slack.direct`. |
-| `plan_channel_create` and `channel_create` | nothing | The preview and commit of the `slack.channel-create` action: a channel and the people invited to it, created with Slack's create-conversation tool. Emits `changed` for `slack.workspace`. |
-| `plan_canvas_create`, `canvas_create`, `plan_canvas_update`, `canvas_update` | nothing | The previews and commits of the `slack.canvas-create` and `slack.canvas-update` actions, with Slack's create-canvas and update-canvas tools. Each emits `changed` for `slack.workspace`. |
-| `plan_list_create`, `list_create`, `plan_list_update`, `list_update`, `plan_list_record_add`, `list_record_add`, `plan_list_record_update`, `list_record_update` | nothing | The previews and commits of the four `slack.list-*` actions, with Slack's create-list, update-list, add-list-record and update-list-record tools. Each emits `changed` for `slack.workspace`. |
-| `plan_file_upload_url` and `file_upload_url` | nothing | The preview and commit of the `slack.file-upload-url` action: an upload address from Slack's get-file-upload-url tool, with nothing uploaded. Emits `changed` for `slack.workspace`. |
+| `plan_react` and `react` | `auth.test` | The preview and commit of the `slack.react` action: the preview binds the verified workspace and Slack user and the commit checks them again before adding one emoji on one message with `reactions.add`. An already-given reaction is not an error, and is not claimed reversible. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_unreact` and `unreact` | `auth.test` | The preview and commit of the `slack.unreact` action: the preview binds the verified workspace and Slack user and the commit checks them again before removing the account's own reaction with `reactions.remove`. An absent reaction is not an error, and is not claimed reversible. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_edit` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.edit` action: the account's own message, its current and new text, and who can read it, bound to the verified workspace and Slack user. It changes nothing. |
+| `edit` | `auth.test`, `conversations.replies`; writes | `chat.update` for one of the account's own messages, after checking the same verified workspace and Slack user and reading it again. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_schedule` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.schedule` action: it resolves the conversation, binds the verified workspace and Slack user, names who it reaches, and shows the text and the time. It schedules nothing. |
+| `schedule` | `auth.test`; writes | `chat.scheduleMessage` for the planned text at the planned time, in the planned conversation only, after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_channel_create` and `channel_create` | `auth.test` | The preview binds the verified workspace and Slack user; the commit checks them again and creates a channel and the people invited to it with Slack's create-conversation tool. Emits `changed` for `slack.workspace`. |
+| `plan_canvas_create`, `canvas_create`, `plan_canvas_update`, `canvas_update` | `auth.test` | The previews bind the verified workspace and Slack user; the commits check them again and use Slack's create-canvas and update-canvas tools. Each emits `changed` for `slack.workspace`. |
+| `plan_list_create`, `list_create`, `plan_list_update`, `list_update`, `plan_list_record_add`, `list_record_add`, `plan_list_record_update`, `list_record_update` | `auth.test` | The previews bind the verified workspace and Slack user; the commits check them again and use Slack's create-list, update-list, add-list-record and update-list-record tools. Each emits `changed` for `slack.workspace`. |
+| `plan_file_upload_url` and `file_upload_url` | `auth.test` | The preview binds the verified workspace and Slack user; the commit checks them again and asks for an upload address from Slack's get-file-upload-url tool, with nothing uploaded. Emits `changed` for `slack.workspace`. |
 
 ## The actions
 
 The plugin declares eighteen actions. Each is previewed by a read that writes nothing and answers a `planId`, then
 committed by a method that takes only that `planId` after the person confirms. The conversation, the words, the files
-and the people a person confirms are the ones the commit uses: nothing an agent passes later can change them. A plan
-belongs to the method that made it and to the account that confirmed it, so a commit never runs one account's change
-under another's.
+and the people a person confirms are the ones the commit uses: nothing an agent passes later can change them. Every
+preview verifies the exact Slack workspace and signed-in Slack user with `auth.test`, and stores both privately in the
+plan; every commit reads `auth.test` again and refuses unless both still match, including when the same alias is
+reauthorised as another user in the same workspace. A plan belongs to the method that made it and to the account that
+confirmed it, so a commit never runs one account's change under another's. `slack.send` and `slack.reply` also compare
+the stored `output.account` with the commit's account.
 
 ### Reply
 
 `slack.reply` answers a message in its thread. A client previews it with `plan_reply`, whose input is a message's
-permalink and the text: the preview reads the permalink into the conversation and thread, shows the exact text and who
-it reaches, and calls Slack not at all. The text the preview shows ends with the line that says an agent sent it, so the
-person reads exactly what will be posted; a profile with `"attribution": false` turns that line off for its alias alone.
-The person then confirms, and the commit posts the same words with `chat.postMessage` as the account's own Slack user.
-The commit refuses a permalink from another workspace, and it answers the reply's ts and permalink.
+permalink and the text: the preview verifies the signed-in workspace and Slack user with `auth.test`, reads the
+permalink into the conversation and thread, and shows the exact text and who it reaches; it writes nothing. The text the
+preview shows ends with the line that says an agent sent it, so the person reads exactly what will be posted; a profile
+with `"attribution": false` turns that line off for its alias alone. The person then confirms, and the commit posts the
+same words with `chat.postMessage` as the account's own Slack user after rechecking the exact verified workspace and
+principal. The commit refuses a permalink from another workspace, and it answers the reply's ts and permalink.
 
 The action is `notify`, because a reply reaches other people, and its commit asks at every access level. The
 `chat:write` scope is a default, so a sign-in can post.
@@ -217,17 +233,18 @@ The action is `notify`, because a reply reaches other people, and its commit ask
 - `files` lists up to ten files this account uploaded and has not shared yet, each by its `F…` id with an optional
   title.
 
-The preview, `plan_send`, resolves the conversation itself. For a person it opens, or finds, the direct message with
-`conversations.open`, reads it back with `conversations.info`, and refuses unless that person is its other member. For a
-channel it reads the channel with `conversations.info` and refuses an archived one. It answers `reaches`: the person's
-Slack name, or the channel's name and member count. It also answers the conversation, the exact text and the files. The
-text ends with the line that says an agent sent it, which a profile turns off for its alias alone with
-`"attribution": false`. It posts nothing.
+The preview, `plan_send`, resolves who the message reaches without opening a conversation. For a person it looks up
+the person with `users.info` and refuses a deactivated account. For a channel it reads the channel with
+`conversations.info` and refuses an archived one. It answers `reaches`: the person's Slack name, or the channel's name
+and member count. It also answers the exact text, any broadcast mention warnings and the files (with their real Slack
+names when `files.info` is available). The text ends with the line that says an agent sent it, which a profile turns
+off for its alias alone with `"attribution": false`. It posts and opens nothing.
 
-The commit, `send`, takes only `{ planId }`. It posts exactly the planned text with `chat.postMessage`, or shares the
-planned files with that text as their message with `files.completeUploadExternal`. It posts only in the planned
-conversation, after checking the account is still signed in to the workspace the preview resolved it in. It answers the
-message's ts and permalink when Slack gives them.
+The commit, `send`, takes only `{ planId }`. For a person it opens or finds the direct message with
+`conversations.open`, reads it back with `conversations.info`, and refuses unless that person is its other member. It
+posts exactly the planned text with `chat.postMessage`, or shares the planned files with that text as their message
+with `files.completeUploadExternal`, after checking the same exact verified Slack workspace and user the preview bound
+still hold. It answers the message's ts and permalink when Slack gives them.
 
 The action is `notify`, and its commit asks at every access level. It needs `chat:write`, `im:write` for a person and
 `files:write` for files; all three are default scopes.
@@ -238,7 +255,8 @@ The action is `notify`, and its commit asks at every access level. It needs `cha
 answered it. The preview, `plan_delete`, reads the message with `conversations.replies` and refuses it unless the
 signed-in user wrote it, so a workspace admin's sign-in never deletes another person's message through it. It shows the
 conversation, who it reached and the text. The commit, `delete`, takes only `{ planId }`, reads the message again,
-checks the same author, and deletes it with `chat.delete`.
+checks the same author and the exact previous text, refuses a message that changed since the preview, and deletes it
+with `chat.delete`.
 
 The action is `irreversible`, and its commit asks at every access level. Reading a message in a private channel needs
 `groups:history`, which is not a default scope; without it the preview answers `SCOPE_MISSING`.
@@ -246,9 +264,10 @@ The action is `irreversible`, and its commit asks at every access level. Reading
 ### Mark read
 
 `slack.mark-read` marks one conversation read up to a message. Its input is the conversation id (`C…`, `G…` or `D…`) and
-the message ts. The preview, `plan_mark_read`, checks both and shows the conversation and ts, with nothing written and no
-call to Slack. The commit, `mark_read`, takes only `{ planId }`, marks that same conversation read with
-`conversations.mark`, and answers the account, the channel, the ts, `marked_read: true` and `trust: "untrusted"`.
+the message ts. The preview, `plan_mark_read`, verifies the signed-in workspace and Slack user with `auth.test`, checks
+both and shows the conversation and ts, with nothing written. The commit, `mark_read`, takes only `{ planId }`, checks
+the same verified workspace and user, marks that same conversation read with `conversations.mark`, and answers the
+account, the channel, the ts, `marked_read: true` and `trust: "untrusted"`.
 
 The action is `local`, because it changes only the signed-in user's read state, and its commit asks at every access
 level. A public channel needs `channels:write`, a private one `groups:write`, and a direct or group message `im:write` or
@@ -257,10 +276,11 @@ level. A public channel needs `channels:write`, a private one `groups:write`, an
 ### Channel invite
 
 `slack.channel-invite` adds people to a channel that already exists. Its input is the channel id (`C…` or `G…`) and one
-to 100 user ids (`U…` or `W…`). The preview, `plan_channel_invite`, checks the ids and shows the channel and the people,
-with nobody invited and no call to Slack. The commit, `channel_invite`, takes only `{ planId }` and invites exactly those
-people with `conversations.invite`. Slack refuses the whole list when any named person cannot join; a list of one person
-already in the channel is its answer, because that person is already there.
+to 100 user ids (`U…` or `W…`). The preview, `plan_channel_invite`, verifies the signed-in workspace and Slack user with
+`auth.test`, checks the ids and shows the channel and the people, with nobody invited. The commit, `channel_invite`, takes
+only `{ planId }`, checks the same verified workspace and user, and invites exactly those people with
+`conversations.invite`. Slack refuses the whole list when any named person cannot join; a list of one person already in
+the channel is its answer, because that person is already there.
 
 The action is `notify`, because the people it names gain access and are notified, and its commit asks at every access
 level. A public channel needs `channels:write`, a private one `groups:write`; both are default scopes for a Read and
@@ -270,45 +290,50 @@ write sign-in.
 
 `slack.react` adds the account's own reaction to one message, and `slack.unreact` takes it off. Their input is the
 conversation id (`C…`, `G…` or `D…`), the message ts and `emoji`, the emoji's Slack name without colons (`name` is not
-the field, so a recorded fixture keeps the emoji rather than redacting it as a person's name). The previews write
-nothing; the commits add the reaction with `reactions.add` or remove it with `reactions.remove`, as the signed-in user.
+the field, so a recorded fixture keeps the emoji rather than redacting it as a person's name). The previews verify the
+signed-in workspace and Slack user with `auth.test` and write nothing; the commits check the same verified workspace and
+user, then add the reaction with `reactions.add` or remove it with `reactions.remove`, as the signed-in user.
 Slack's `already_reacted` and `no_reaction` answers meet the intent, so a reaction the account already gave, or one it
-never gave, is not an error. Both are `local` and reversible, and touch only the account's own reaction; they need
-`reactions:write`, which is a default scope.
+never gave, is not an error. Both are `local` and touch only the account's own reaction, and neither claims to be
+reversible: a no-op or repeated change cannot prove that the prior state is restored, so neither action declares an undo
+reference. They need `reactions:write`, which is a default scope.
 
 ### Edit
 
 `slack.edit` replaces the text of a message the account itself posted. Its input is the message's permalink and the new
 text. The preview, `plan_edit`, reads the message with `conversations.replies`, refuses it unless the signed-in user
 wrote it, and shows the conversation, who can read it, the current text and the new one. The commit, `edit`, takes only
-`{ planId }`, reads the message again, checks the same author, and replaces its text with `chat.update`. Slack marks the
-message as edited. The action is `notify`, and it needs `chat:write`. An edit carries no new agent line: the message
-keeps the one its first send or reply gave it.
+`{ planId }`, reads the message again, checks the same author and the exact previous text, refuses a message that changed
+since the preview, and replaces its text with `chat.update`. Slack marks the message as edited. The action is `notify`,
+and it needs `chat:write`. An edit keeps an existing agent line and never adds one to a message that did not carry it.
 
 ### Schedule
 
 `slack.schedule` posts a message at a future time. Its input is `to` (a person's user id, or a channel id), the exact
-`text` and `post_at`, a Unix time in seconds in the future. The preview, `plan_schedule`, resolves the conversation the
-way `plan_send` does and shows who it reaches, the text and the time; the text ends with the line that says an agent
-sent it, which an alias turns off for itself alone. The commit, `schedule`, takes only `{ planId }` and schedules the
-planned text with `chat.scheduleMessage`. A direct message's `D…` id is refused, as for a send. The action is `notify`,
-and it needs `chat:write`.
+`text` and "post_at", a Unix time in seconds in the future. The preview, `plan_schedule`, resolves the conversation the
+way `plan_send` does, binds the verified workspace and Slack user, and shows who it reaches, the text and the time; the
+text ends with the line that says an agent sent it, which an alias turns off for itself alone. The commit, `schedule`,
+takes only `{ planId }`, checks the same verified workspace and user, and schedules the planned text with
+`chat.scheduleMessage`. A direct message's `D…` id is refused, as for a send. The action is `notify`, and it needs
+`chat:write`.
 
 ### Channel, canvas and list changes
 
-`slack.channel-create` creates a channel and invites named people to it with Slack's create-conversation tool. Its input
-is the channel's name, whether it is private, and the people to invite (`U…` or `W…`). It is `notify`: everyone invited
+`slack.channel-create` creates a channel or group direct message and invites named people to it with Slack's
+create-conversation tool. Its input is the optional channel name, whether it is private, the people to invite (`U…` or
+`W…`), and optional `extra` vendor fields (for example group direct message options). It is `notify`: everyone invited
 gains access and is notified.
 
 `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add` and
 `slack.list-record-update` change a canvas or a list through Slack's own tools. Each previews with a read that writes
-nothing and shows what changes; each commit runs the alias's tool, so Slack keeps the behaviour of writing the document.
-The commit carries exactly the parameter names the tool declares, and a plugin-side name maps to it once:
+nothing and shows what changes (including content, field values, sections, columns, any `extra` vendor fields, and what
+is replaced or lost); each commit asks once in total and runs the alias's own tool. The commit carries exactly the parameter names the tool declares, and a plugin-side name maps to it once:
 `slack_create_canvas` takes `{ title, content }`, `slack_update_canvas` takes `canvas_id` with `action` (`append`,
-`prepend` or `replace`) and `content`, `slack_create_list` takes `name` with optional `description` and `columns`,
-`slack_update_list` takes `list_id` with optional `name` and `description`, `slack_add_list_record` takes `columns`,
-and `slack_update_list_record` takes `updated_columns`. They are `local`, because a canvas or a list is not a message: a
-client that shows the workspace re-reads it, and Slack's own notifications apply.
+`prepend` or `replace`) and `content`, `sections` and/or `extra`, `slack_create_list` takes `name` with optional
+`description` and `columns`, `slack_update_list` takes `list_id` with optional `name`, `description`, `columns` and
+`extra`, `slack_add_list_record` takes `columns`, and `slack_update_list_record` takes `updated_columns`. They are
+`local`, because a canvas or a list is not a message: a client that shows the workspace re-reads it, and Slack's own
+notifications apply.
 
 ### Upload address
 
@@ -330,46 +355,59 @@ The 27 `mcp:slack_*` entries are Slack's own tools. Their server holds the tool 
 one so access can be decided per alias and per tool, and never registers or proxies one. The classes follow what the tool
 does: `slack_complete_file_upload` is `send` (with a channel it shares the file there), `slack_create_conversation` is
 `share` (it can grant up to 1000 people membership), `slack_send_message`, `slack_send_message_draft` and
-`slack_schedule_message` are `send`, and the rest are `read` or `write` as their names and effects say. A write that
-has a plugin action is reached through that action: the commit runs the alias's own tool, so the tool's behaviour is
-Slack's and the confirmation is the plugin's.
+`slack_schedule_message` are `send`, and the rest are `read` or `write` as their names say. The raw reads pass
+through; the eight action-backed raw mutation tools carry `effect: "ask"` and ask every time on direct calls, the four
+raw send tools carry `effect: deny`, and the raw reaction tool follows its `write` class. Prefer the declared action for
+a mutation that has one: the commit runs the alias's own tool, so the tool's behaviour is Slack's and
+the confirmation and plan binding are the plugin's.
 
 The plugin's own `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`,
 `slack.list-update`, `slack.list-record-add`, `slack.list-record-update` and `slack.file-upload-url`
 actions are the confirmation in front of the tools those same entries declare. Each previews with a read that writes
-nothing, and a commit runs the alias's own tool through the provider. Slack's raw `slack_send_message`,
-`slack_send_message_draft`, `slack_schedule_message` and `slack_complete_file_upload` stay `effect: deny`: a raw tool has
-no preview, and the plugin's actions are what an agent uses instead.
+nothing, and its commit asks once in total and runs the alias's own tool. Slack's four raw send
+tools stay `effect: deny` (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and
+`slack_complete_file_upload`); the eight action-backed raw mutation tools (`slack_create_canvas`, `slack_update_canvas`,
+`slack_create_list`, `slack_update_list`, `slack_add_list_record`, `slack_update_list_record`,
+`slack_create_conversation` and `slack_get_file_upload_url`) carry `effect: "ask"` and ask every time on
+direct calls; and `slack_add_reaction` is class `write` and follows the access level.
 
-### The raw write tools are denied
+### The raw mutation tools
 
-`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and `slack_complete_file_upload` carry
-`effect: deny`, so they are denied at every access level, `all` included. Each takes any conversation id the model
-supplies, and its ask shows the words but not who receives them. The `slack.send` action is the way an agent posts: it
-resolves the conversation and names who the message reaches before the person confirms. A later allow rule that a person
-writes for one agent is the only way to run a raw tool.
+The four raw send, draft, schedule and file-share tools carry `effect: deny`, so they are denied at every access level,
+`all` included. The eight action-backed raw canvas, list, channel-creation and upload-address tools carry `effect: ask`
+and ask every time on direct calls. The send tools take any conversation id the model supplies, and
+their ask would show the words but not who receives them. The other eight bypass their typed action's preview and plan
+binding, so the same confirmation and single-use safety cannot be applied. The raw reaction tool follows its `write`
+class. For example `slack.send` resolves the conversation and names who the message reaches before the person confirms,
+and `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`,
+`slack.list-record-add`, `slack.list-record-update`, `slack.react` and `slack.file-upload-url` each preview then commit
+the exact plan.
 
 ### Creating a channel and inviting people
 
-`slack_create_conversation` creates a channel when the call names `channel_name`, and invites the people in `user_ids`
-in the same call. It is a `share`, so a person approves it as they do every change. The default sign-in scopes include
-`channels:write` for a public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs
-to list the tool. For a channel that already exists, the plugin's own `slack.channel-invite` action previews the
-channel and the people with `plan_channel_invite`, then invites them with `channel_invite` and `conversations.invite`.
-It is a `share` too: it asks at every access level and is off at `read-only`. Its commit answers the account, the
-channel id, the ids it invited and `trust: "untrusted"`. Slack refuses the whole list when any named person cannot join, and the plugin reports that refusal; a
-call that names one person already in the channel is its answer, because that person is already there. If a tool is
-missing, call `status`: it lists a shortfall for each default scope the
-sign-in lacks, with what the account cannot do and its fix. A `sign_in` shortfall asks for Read and write; a
-`provider_admin` one is a scope the Slack app does not offer, which its administrator adds from
-[`docs/slack-app-manifest.json`](slack-app-manifest.json).
+The raw `slack_create_conversation` tool carries `effect: ask` and asks every time; to see more before deciding, use the plugin's own
+`slack.channel-create` action. It previews the channel name, privacy, people and any extra vendor fields with
+`plan_channel_create`, then commits with `channel_create`, which runs the alias's own `slack_create_conversation` tool
+with the planned input. It is a
+`share`, so a person approves it as they do every change. The default sign-in scopes include `channels:write` for a
+public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs to offer the tool.
+For a channel that already exists, the plugin's own `slack.channel-invite` action previews the channel and the people
+with `plan_channel_invite`, then invites them with `channel_invite` and `conversations.invite`. It is a `share` too: it
+asks at every access level and is off at `read-only`. Its commit answers the account, the channel id, the ids it invited
+and `trust: "untrusted"`. Slack refuses the whole list when any named person cannot join, and the plugin reports that
+refusal; a call that names one person already in the channel is its answer, because that person is already there. If a
+tool is missing, call `status`: it lists a shortfall for each default scope the sign-in lacks, with what the account
+cannot do and its fix. A "sign_in" shortfall asks for Read and write; a `provider_admin` one is a scope the Slack app
+does not offer, which its administrator adds from [`docs/slack-app-manifest.json`](slack-app-manifest.json).
 
-## The five narrow reads
+## The sensitive reads
 
-`mentions_list`, `direct_list`, `direct_thread_read`, `slack_search_public_and_private` and `slack_read_file` reach
-private content or another person's file. The plugin's table gives them `effect: deny`, so they are denied at every
-level, `all` included: raising `access` does not run one, and a later allow rule for one agent or tool is the only way
-to. That is narrower than asking at `ask-changes`, and it is the choice the plugin makes on purpose.
+`mentions_list`, `direct_list`, `direct_thread_read`, `slack_search_public_and_private`, `slack_read_file`,
+`slack_read_canvas` and `slack_read_list` reach private content, files or documents. The plugin's table gives them
+`effect: ask`, so they ask freshly every time with `metadata.required: true` and no saved answer at every level, `all`
+included. A declined ask runs nothing. `events_list` and `thread_read` refuse direct and group direct messages (pointing
+to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` force a question
+unless the id is already known as a channel.
 
 ## The bus
 

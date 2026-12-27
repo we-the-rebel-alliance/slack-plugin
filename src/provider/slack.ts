@@ -5,10 +5,11 @@
 import type { Plugin } from "@opencode/plugin"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { serverName } from "../accounts.ts"
-import { failure } from "../errors.ts"
+import { failure, needsSignIn } from "../errors.ts"
 import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
+import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { callTool } from "./mcp.ts"
-import { credentials, webCall, webCallWithToken, type SlackApiMethod, type WebCallOptions } from "./web.ts"
+import { credentials, currentCredential, webCall, webCallWithToken, type SlackApiMethod, type StoredCredential, type WebAnswer, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
 import type {
   ChannelListing,
@@ -20,6 +21,7 @@ import type {
   SearchPage,
   SignedInAccount,
   SlackConversation,
+  SlackFile,
   SlackIdentity,
   SlackMessage,
   SlackProvider,
@@ -86,17 +88,34 @@ function userOf(body: Readonly<Record<string, unknown>>, id: string): SlackUser 
 function conversationOf(body: Readonly<Record<string, unknown>>, id: string): SlackConversation {
   const channel = isRecord(body["channel"]) ? body["channel"] : {}
   if (channel["id"] !== id) throw failure("UNAVAILABLE", `Slack's conversations.info did not answer for the conversation ${id}`, "Try again; if it keeps failing, read the plugin's status.")
-  const kind: ConversationKind = channel["is_im"] === true ? "im" : channel["is_mpim"] === true ? "mpim" : channel["is_private"] === true || channel["is_group"] === true ? "private" : "public"
+  const isIm = channel["is_im"]
+  const isMpim = channel["is_mpim"]
+  const kindUnknown = isIm !== true && isMpim !== true && (isIm !== false || isMpim !== false)
+  const kind: ConversationKind = isIm === true ? "im" : isMpim === true ? "mpim" : channel["is_private"] === true || channel["is_group"] === true ? "private" : "public"
   const name = nameOf(channel["name"])
   const members = channel["num_members"]
   const user = channel["user"]
   return {
     id,
     kind,
+    ...(kindUnknown ? { kindUnknown: true as const } : {}),
     archived: channel["is_archived"] === true,
     ...(name === undefined ? {} : { name }),
     ...(typeof members === "number" && Number.isInteger(members) && members >= 0 ? { members } : {}),
     ...(typeof user === "string" && USER_ID.test(user) ? { user } : {}),
+  }
+}
+
+/** A file's real name and title from a `files.info` answer, or undefined when Slack did not match the id. */
+function fileOf(body: Readonly<Record<string, unknown>>, id: string): SlackFile | undefined {
+  const file = isRecord(body["file"]) ? body["file"] : {}
+  if (file["id"] !== id) return undefined
+  const name = nameOf(file["name"])
+  const title = nameOf(file["title"])
+  return {
+    id,
+    ...(name === undefined ? {} : { name }),
+    ...(title === undefined ? {} : { title }),
   }
 }
 
@@ -139,6 +158,8 @@ export interface BrokerAccess {
     signal?: AbortSignal,
     options?: { readonly forceRefresh?: boolean; readonly sessionID?: string },
   ): Promise<string>
+  /** The broker's current cached/resolved token for this alias and session, when it can answer without a refresh. */
+  current?(alias: string, sessionID?: string): string | undefined
   invalidate?(alias: string, sessionID?: string): void
 }
 
@@ -155,26 +176,30 @@ export function createSlackProvider(
   ctx: Pick<Plugin.Context, "tool" | "mcp" | "integration">,
   policyFor?: (alias: string) => ScopePolicy | undefined,
   broker?: BrokerAccess,
+  mcpAllowance?: McpActionAllowance,
+  onConversation?: (alias: string, sessionID: string | undefined, conversation: SlackConversation) => void,
 ): SlackProvider {
   const server = (alias: string) => serverName(alias)
-  const callBroker = async (
+  const callBrokerWithToken = async (
     alias: string,
     method: SlackApiMethod,
     params: Readonly<Record<string, string>>,
     signal?: AbortSignal,
     options?: WebCallOptions,
     sessionID?: string,
-  ) => {
+  ): Promise<{ readonly answer: WebAnswer; readonly token: string }> => {
     const resolveOptions = sessionID !== undefined && sessionID !== "" ? { sessionID } : undefined
     const value = await broker!.resolve(alias, method, signal, resolveOptions)
     try {
-      return await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias))
+      const answer = await webCallWithToken(alias, method, params, value, signal, options, policyFor?.(alias))
+      return { answer, token: value }
     } catch (error) {
       if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") {
         broker!.invalidate?.(alias, sessionID)
         const refreshed = await broker!.resolve(alias, method, signal, { ...(resolveOptions ?? {}), forceRefresh: true })
         try {
-          return await webCallWithToken(alias, method, params, refreshed, signal, options, policyFor?.(alias))
+          const answer = await webCallWithToken(alias, method, params, refreshed, signal, options, policyFor?.(alias))
+          return { answer, token: refreshed }
         } catch (retryError) {
           if (retryError instanceof SourceError && retryError.code === "NEEDS_SIGN_IN") {
             broker!.invalidate?.(alias, sessionID)
@@ -184,6 +209,36 @@ export function createSlackProvider(
         }
       }
       throw error
+    }
+  }
+  const callBroker = async (
+    alias: string,
+    method: SlackApiMethod,
+    params: Readonly<Record<string, string>>,
+    signal?: AbortSignal,
+    options?: WebCallOptions,
+    sessionID?: string,
+  ): Promise<WebAnswer> => (await callBrokerWithToken(alias, method, params, signal, options, sessionID)).answer
+  const currentBrokerToken = async (alias: string, method: SlackApiMethod, signal?: AbortSignal, sessionID?: string): Promise<string | undefined> => {
+    if (broker?.current !== undefined) return broker.current(alias, sessionID)
+    const resolveOptions = sessionID !== undefined && sessionID !== "" ? { sessionID } : undefined
+    return broker!.resolve(alias, method, signal, resolveOptions)
+  }
+  const recheckBrokerToken = async (alias: string, token: string, signal?: AbortSignal, sessionID?: string): Promise<void> => {
+    const current = await currentBrokerToken(alias, "auth.test", signal, sessionID)
+    if (current === undefined) {
+      throw failure(
+        "NEEDS_SIGN_IN",
+        `the broker credential for the account "${alias}" is no longer available after auth.test`,
+        `Authorize Slack for the account "${alias}" in your workspace connector settings, then try again.`,
+      )
+    }
+    if (current !== token) {
+      throw failure(
+        "UNAVAILABLE",
+        `the broker credential for the account "${alias}" changed while auth.test was running`,
+        "Try again; if it keeps changing, read status and authorise Slack again.",
+      )
     }
   }
   const web = async (
@@ -203,30 +258,67 @@ export function createSlackProvider(
     asOf: () => new Date().toISOString(),
 
     async identity(alias, signal, sessionID) {
-      const answer = await web(alias, "auth.test", {}, signal, undefined, sessionID)
-      return identityOf(answer.body, alias, answer.scopes)
+      if (broker?.isBroker(alias) === true) {
+        const result = await callBrokerWithToken(alias, "auth.test", {}, signal, undefined, sessionID)
+        await recheckBrokerToken(alias, result.token, signal, sessionID)
+        return identityOf(result.answer.body, alias, result.answer.scopes)
+      }
+      const before = await currentCredential(ctx, alias)
+      if (before === undefined) throw needsSignIn(alias, server(alias), "auth.test")
+      const answer = await webCallWithToken(alias, "auth.test", {}, before.token, signal, {}, policyFor?.(alias))
+      const after = await currentCredential(ctx, alias)
+      if (after === undefined) throw needsSignIn(alias, server(alias), "auth.test")
+      if (after.id !== before.id || after.revision !== before.revision || after.token !== before.token) {
+        throw failure(
+          "UNAVAILABLE",
+          `the Slack credential for the account "${alias}" changed while auth.test was running`,
+          "Try again; if it keeps changing, read status and sign in again.",
+        )
+      }
+      const identity = identityOf(answer.body, alias, answer.scopes)
+      return before.revision === undefined ? identity : { ...identity, credentialRevision: before.revision }
     },
 
     async accounts(alias, signal, sessionID): Promise<readonly SignedInAccount[]> {
       if (broker?.isBroker(alias) === true) {
-        const answer = await callBroker(alias, "auth.test", {}, signal, undefined, sessionID)
-        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(answer.body, alias, answer.scopes) }]
+        const result = await callBrokerWithToken(alias, "auth.test", {}, signal, undefined, sessionID)
+        await recheckBrokerToken(alias, result.token, signal, sessionID)
+        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(result.answer.body, alias, result.answer.scopes) }]
       }
+      const storedCredentials = await credentials(ctx, alias)
       const found: SignedInAccount[] = []
-      for (const stored of await credentials(ctx, alias)) {
+      for (const stored of storedCredentials) {
         const answer = await webCallWithToken(alias, "auth.test", {}, stored.token, signal, {}, policyFor?.(alias))
-        found.push({ credentialID: stored.id, active: stored.active, identity: identityOf(answer.body, alias, answer.scopes) })
+        const identity = identityOf(answer.body, alias, answer.scopes)
+        found.push({
+          credentialID: stored.id,
+          ...(stored.revision === undefined ? {} : { credentialRevision: stored.revision }),
+          active: stored.active,
+          identity: stored.revision === undefined ? identity : { ...identity, credentialRevision: stored.revision },
+        })
+      }
+      const after = await credentials(ctx, alias)
+      const snapshot = (list: readonly StoredCredential[]) =>
+        [...list].sort((left, right) => left.id.localeCompare(right.id)).map((entry) => [entry.id, entry.active, entry.revision ?? null, entry.token])
+      const same = (left: readonly StoredCredential[], right: readonly StoredCredential[]) => JSON.stringify(snapshot(left)) === JSON.stringify(snapshot(right))
+      if (!same(storedCredentials, after)) {
+        if (after.every((entry) => !entry.active)) throw needsSignIn(alias, server(alias), "auth.test")
+        throw failure(
+          "UNAVAILABLE",
+          `the Slack credentials for the account "${alias}" changed while auth.test was running`,
+          "Try again; if it keeps changing, read status and sign in again.",
+        )
       }
       return found
     },
 
     async readChannel(alias, input: ChannelRead, call: ToolCall): Promise<ChannelPage> {
-      const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call)
+      const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
       return channelPage(answer)
     },
 
     async readThread(alias, input: ThreadRead, call: ToolCall): Promise<ChannelPage> {
-      const answer = await callTool(ctx, alias, server(alias), "slack_read_thread", { ...input, limit: input.limit ?? 100 }, call)
+      const answer = await callTool(ctx, alias, server(alias), "slack_read_thread", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
       return channelPage(answer)
     },
 
@@ -237,7 +329,7 @@ export function createSlackProvider(
       // `truncated` says a page was left unread, and only that: the caps below are where this read stops.
       let truncated = false
       for (let page = 0; page < LIST_PAGES; page++) {
-        const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call))
+        const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...(cursor === undefined ? {} : { cursor }) }, call, mcpAllowance))
         for (const option of listed.options) {
           if (seen.has(option.id)) continue
           if (seen.size >= MAX_OPTIONS) {
@@ -301,7 +393,18 @@ export function createSlackProvider(
     },
 
     async conversation(alias, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackConversation> {
-      return conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal, undefined, sessionID)).body, id)
+      const found = conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal, undefined, sessionID)).body, id)
+      onConversation?.(alias, sessionID, found)
+      return found
+    },
+
+    async file(alias, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackFile | undefined> {
+      try {
+        return fileOf((await web(alias, "files.info", { file: id }, signal, undefined, sessionID)).body, id)
+      } catch {
+        // `files:read` is not in the default scopes; a preview still runs and marks the real name unavailable.
+        return undefined
+      }
     },
 
     async openDirect(alias, user: string, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly user?: string }> {
@@ -369,7 +472,7 @@ export function createSlackProvider(
     },
 
     async invoke(alias, tool: string, input: Readonly<Record<string, unknown>>, call: ToolCall): Promise<ToolAnswer> {
-      return callTool(ctx, alias, server(alias), tool, input, call)
+      return callTool(ctx, alias, server(alias), tool, input, call, mcpAllowance)
     },
   }
 }

@@ -16,3 +16,15 @@ export function postedText(words: string, profiles: readonly AccountProfile[], a
   const profile = profiles.find((entry) => entry.alias === alias)?.profile
   return profile?.["attribution"] === false ? words : `${words}\n\n${AGENT_LINE}`
 }
+
+/** True when `text` ends with the agent line as its own last line. */
+export function hasAgentLine(text: string): boolean {
+  const trimmed = text.trimEnd()
+  return trimmed === AGENT_LINE || trimmed.endsWith(`\n${AGENT_LINE}`)
+}
+
+/** The text of an edit: keep an existing agent line, and never add it to a message that did not carry it. */
+export function editedText(previous: string, words: string): string {
+  if (!hasAgentLine(previous) || hasAgentLine(words)) return words
+  return `${words}\n\n${AGENT_LINE}`
+}

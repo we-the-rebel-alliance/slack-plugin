@@ -25,7 +25,7 @@ export interface OAuthOptions {
   readonly callbackPort?: number
   /** The most user scopes a sign-in may ask for unless the alias's profile names its own ceiling. */
   readonly scopes: readonly string[]
-  /** An authorization-server metadata document to read instead of Slack's. */
+  /** An authorisation-server metadata document to read instead of Slack's. */
   readonly authServerMetadataUrl?: string
 }
 
@@ -375,10 +375,10 @@ export function readOptions(raw: unknown, env: Readonly<Record<string, string | 
   if (unknownEvents !== undefined) throw invalid(`events.${unknownEvents}`, "is not an events option", `Remove it. Supported events options are ${EVENTS_KEYS.join(", ")}.`)
   const channels = events["channels"] ?? []
   if (!Array.isArray(channels) || !channels.every((id) => typeof id === "string" && CHANNEL_ID.test(id))) {
-    throw invalid("events.channels", "must be a list of channel and direct-message ids", "List ids such as C0123ABCD45, or leave the option out and pass scope.channels with each read.")
+    throw invalid("events.channels", "must be a list of channel ids", "List ids such as C0123ABCD45, or leave the option out and pass scope.channels with each read. Direct and group direct messages are refused by events_list (use direct_list).")
   }
   if (new Set(channels).size !== channels.length) throw invalid("events.channels", "lists an id twice", "Remove the duplicate id.")
-  if (channels.length > MAX_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_CHANNELS} ids`, `Keep the ${MAX_CHANNELS} channels and direct messages that matter most.`)
+  if (channels.length > MAX_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_CHANNELS} ids`, `Keep the ${MAX_CHANNELS} channels that matter most.`)
 
   return {
     oauth: globalOAuth,

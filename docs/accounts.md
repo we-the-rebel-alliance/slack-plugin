@@ -90,11 +90,12 @@ user, with `orgs` naming the workspace (`slack-team:T…`) and, on an Enterprise
 (`slack-enterprise:E…`). The `/slack` text names the user and the workspace on each line.
 
 A ready account may also list `shortfalls`: what the sign-in cannot do yet, and what would allow it. A scope the choice
-asks for but the sign-in does not hold is `sign_in`, with `signIn: { "access": "write" }` when Read and write is what
+asks for but the sign-in does not hold is "sign_in", with `signIn: { "access": "write" }` when Read and write is what
 would allow it. A scope the alias's own `scopes` list leaves out is `settings`: this deployment's options do not ask for
 it. A scope `oauth.scopes` leaves out is `provider_admin`: the Slack app does not offer it, and its administrator adds
 it from [`slack-app-manifest.json`](slack-app-manifest.json). A Read-only account therefore lists the writes a Read and
-write sign-in would add; that is how a host offers the choice.
+write sign-in would add; that is how a host offers the choice. A sign-in path that cannot establish a trusted credential
+revision stays `ready` for identity reads and lists a `none` shortfall for `direct_list` and `direct_thread_read`.
 
 `accounts_list` answers every signed-in account, keyed by its OpenCode credential id: `credentialID`, `teamId`, `team`,
 `userId`, `user`, `enterpriseId` when the workspace is on a grid, and `active` for the credential its server uses. It

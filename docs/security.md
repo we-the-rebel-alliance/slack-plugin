@@ -43,7 +43,7 @@ and `chat.scheduleMessage`, and the `slack.delete` action remove the account's o
 it share the files it previewed. The canvas, list and upload actions need no scope of their own: they run the alias's own
 Slack tools, whose server holds the grant.
 
-A scope the sign-in does not hold is a shortfall, never a widened grant: `sign_in` names the choice that would allow it,
+A scope the sign-in does not hold is a shortfall, never a widened grant: "sign_in" names the choice that would allow it,
 `settings` says this deployment's options do not ask for it, and `provider_admin` says the Slack app does not offer it.
 
 One power is deliberately not default:
@@ -59,12 +59,17 @@ Scopes are fixed when a sign-in is granted, so a person signs in again after an 
 ## Access and confirmation
 
 `access` is the ceiling and the contract enforces it: `read` methods run at every level, a `write` asks at `ask-changes`
-and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list`,
-`direct_thread_read`, Slack's private search and Slack's file read carry `effect: deny`, so they are denied at every
-level, `all` included; a later allow rule for one agent or tool is the only way to run one. Slack's raw write tools,
-`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and `slack_complete_file_upload`, carry
-`effect: deny` for the same reason: each takes any conversation id the model supplies, and its ask shows the words but
-not who receives them.
+and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search, Slack's file read, Slack's canvas read and
+Slack's list read carry `effect: ask`, so they ask freshly every time with `metadata.required: true` and no saved answer
+at every access level, `all` included. `events_list` and `thread_read` refuse direct and group direct messages (pointing
+to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` force a question unless
+the id is already known as a channel. Slack's four raw send, draft,
+schedule and file-share tools carry `effect: deny`; they take any conversation id the model supplies, and their ask
+would show the words but not who receives them. The eight action-backed raw canvas, list, channel-creation and
+upload-address tools ask every time on direct calls; the raw reaction tool
+follows its `write` class. The raw canvas, list, channel-creation and upload-address tools bypass their declared preview,
+plan binding and single-use commit, so their question shows less and nothing guards against a repeat.
+Prefer the declared actions for those changes: each shows more before the person decides and runs only the confirmed plan.
 
 A non-read call over RPC needs a confirmation: an OpenCode ask, or a host-signed action grant bound to the method, the
 account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares eighteen
@@ -74,9 +79,40 @@ actions: `slack.send`, `slack.reply`, `slack.delete`, `slack.mark-read`, `slack.
 `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update`
 and `slack.file-upload-url` through the alias's own Slack tools. Each preview writes nothing and answers a plan; each
 commit takes only that plan and needs the person's confirmation, so the conversation, the words, the people and the
-document cannot change between the confirmation and the write. `slack.send` resolves a person's direct message from
-their user id at the time of the send and refuses a direct message's own `D…` id, which can belong to someone else.
-Slack's own tools are confirmed the same way.
+document cannot change between the confirmation and the write. Every preview verifies the exact Slack workspace and
+signed-in Slack user with `auth.test` and stores both privately in the plan; every commit reads `auth.test` again and
+refuses unless both still match, including a same-workspace reauthorisation as another user. `slack.send` and
+`slack.reply` also refuse a stored plan whose `output.account` names another account than the commit's account, and
+`slack.edit` and `slack.delete` re-read the message at commit and refuse it if its author or exact previous text
+changed; an edit keeps any existing agent line. `slack.send` resolves a person's direct message from their user id at
+the time of the send and refuses a direct message's own `D…` id, which can belong to someone else. `direct_list` keeps
+each selected page as its own immutable bounded in-memory snapshot of exact thread membership (thread keys and external
+ids only, never message content), bound to account, workspace, user, session, scopes and trusted credential revision
+with expiry; event thread keys and hashes carry no random handle. The provider derives that revision from a host
+revision or the resolved OAuth credential value and rechecks it after async resolution and `auth.test`; a broker alias
+or connection id alone cannot establish it, so that path is refused accurately. `direct_thread_read` requires the
+stable thread key, pins the live matching snapshot(s) at entry, re-reads the binding, revocation and pinned snapshots
+after async work and immediately before delivery, and requires exact membership in both directions: every returned
+message must be authorised and every authorised page message must be present, so a partial or empty detail never
+succeeds. New snapshots created during an outstanding read cannot authorise different membership. Missing, unknown,
+expired, evicted or legacy proof, another account, user or session, reauthorisation or revocation, excluded events,
+unreturned replies, secrets and filtered items are refused before messages are returned. Status keeps honest identity
+readiness and reports a `none` shortfall for `direct_list` and `direct_thread_read` when the path has no trusted revision.
+`thread_read` selects only the root and replies bound to the requested workspace thread, refuses a thread in which detail
+screening finds a secret, and refuses an incomplete thread when its page budget ends with a cursor remaining. A malformed
+Slack page entry, messages field or thread timestamp, a `has_more` page without a usable cursor or a `has_more: false`
+page with a cursor, including in Markdown pagination lines, is refused rather than silently dropping messages or
+treating the page as complete. Slack's own tools are confirmed the same way, while the four raw send tools stay denied and the action-backed raw
+mutation entries ask every time, because a raw call has no plan binding or single-use commit protection. A `PLAN_USED`
+or other unresolved write outcome is never retried automatically: check status, reconcile Slack's authoritative state,
+and only then make a new reviewed plan.
+
+`register` keeps each preview and its result in `opencode/plugin-data/slack/execution.sqlite` in the person's data
+folder (`$XDG_DATA_HOME`, otherwise `~/.local/share`), readable only by that person's account. It holds the whole
+preview, with message text and names and whatever the question shortens, and no sign-in token or key. A plan can be
+committed for 15 minutes, including after a restart, and the commit asks as always; an uncommitted preview is deleted at
+the next preview after its 15 minutes, but a restart or a late commit attempt can keep it for seven more days, a
+finished one goes after seven days, and one whose outcome is unknown stays so nothing is sent twice.
 
 ## Untrusted data
 
