@@ -321,7 +321,7 @@ test("the Release delegates its bare-filename SHA256SUMS to the reusable workflo
   const releaseJob = job(parseYaml(release) as Workflow, "release")
   assert.equal(
     releaseJob.uses,
-    "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@df619fa03ec7fcd69cf0c415170edc204c6418b9",
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@676c58ee37ae4d3661ffca68150f37bfe84adabc",
     "release.yml does not pin the reviewed reusable plugin release",
   )
   const commands = release
@@ -338,11 +338,11 @@ test("the repository names the release it carries: the package, the contract and
     readonly devDependencies?: Readonly<Record<string, string>>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
   }
-  assert.equal(pkg.version, "0.0.0-beta.2")
+  assert.equal(pkg.version, "0.0.0-beta.3")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.2",
-    "package.json does not pin plugin-contract v0.0.0-beta.2",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
+    "package.json does not pin plugin-contract v0.0.0-beta.3",
   )
   assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.7", "package.json does not pin the OpenCode plugin at 2.6.7")
   assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.7", "package.json does not pin the OpenCode sdk at 2.6.7")
@@ -351,7 +351,7 @@ test("the repository names the release it carries: the package, the contract and
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "e6eb2d0715665d27fbe5f921171c5de224d2c3bd",
+      "adf52f959f68bab604d8a28c457f7d60a1517986",
     ),
     "package-lock.json does not resolve plugin-contract to the pinned commit",
   )

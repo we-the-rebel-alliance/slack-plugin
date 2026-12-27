@@ -1,6 +1,6 @@
 # Release
 
-Releases are tags, not npm packages. `v0.0.0-beta.2` is a beta release for OpenCode 2.6.7. A consumer pins the tag: `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.2`, whose package version is `0.0.0-beta.2`.
+Releases are tags, not npm packages. `v0.0.0-beta.3` is a beta release for OpenCode 2.6.7. A consumer pins the tag: `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.3`, whose package version is `0.0.0-beta.3`.
 
 ## Prepare
 
@@ -27,7 +27,7 @@ git push origin v<version>
 `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml`, pinned to the full commit this repository
 reviewed, on `boxd-public`. The tag:
 
-1. must be on `master` and match the version in `package.json` (`v0.0.0-beta.2` for `0.0.0-beta.2`);
+1. must be on `master` and match the version in `package.json` (`v0.0.0-beta.3` for `0.0.0-beta.3`);
 2. runs `plugin-kit check` against the committed `dist/`, without rebuilding it;
 3. packs the tarball, `conformance.json` and the three guide files together under one `SHA256SUMS`;
 4. checks the files against `SHA256SUMS`;
@@ -75,7 +75,7 @@ revision for the original subject.
 ## Install a release
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.2
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.3
 ```
 
 A Git install does not update by itself: remove the exact tag you installed and add the next one.

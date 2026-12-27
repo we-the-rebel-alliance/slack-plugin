@@ -8,6 +8,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { AGENT_LINE } from "../../src/handlers/attribution.ts"
+import { CHANGE_LINE_LIMIT, previewTextLines } from "../../src/handlers/parties.ts"
 import { SEND_INPUT, SEND_OUTPUT } from "../../src/handlers/send.ts"
 import { manifest } from "../../src/manifest.ts"
 import { actPreview } from "../support/act.ts"
@@ -186,9 +187,10 @@ test("send shares the planned files with the planned text, showing the real Slac
   await assert.rejects(() => plan(table, { to: KAI, text: TEXT, files: [{ id: "F0AAPLAN01" }, { id: "F0AAPLAN01" }] }), /INPUT_INVALID: the file F0AAPLAN01 is listed twice/)
 })
 
-test("plan_send announces broadcast and user-group mentions first and includes the first 600 chars of long text", async () => {
+test("plan_send announces broadcast and user-group mentions first and shows the start and end of long text with omitted count", async () => {
   const table = handlersWith(createFakeProvider())
-  const long = "<!channel> <!here> <!everyone> <!subteam^S01234567|@eng> " + "a".repeat(700)
+  const endMarker = "EXAMPLE-END-MARKER"
+  const long = `<!channel> <!here> <!everyone> <!subteam^S01234567|@eng> ${"a".repeat(700)}${endMarker}`
   const preview = await plan(table, { to: "C0AAWORK01", text: long })
   assert.equal(
     preview.changes[0],
@@ -196,9 +198,34 @@ test("plan_send announces broadcast and user-group mentions first and includes t
   )
   assert.ok(preview.changes.every((line) => line.length <= 500), "every changes line stays within 500 characters")
   const textLines = preview.changes.filter((line) => line.startsWith("Text "))
-  assert.ok(textLines.length >= 2, "600 chars of text split across lines")
-  assert.match(textLines[0]!, /^Text \(first 600 of \d+ chars\): <!channel>/)
-  assert.equal(preview.output["text"], `${long}\n\n${AGENT_LINE}`, "full text is in output")
+  assert.ok(textLines.length >= 2, "600 chars of truncated text split across start and end lines")
+  const posted = `${long}\n\n${AGENT_LINE}`
+  const expectedOmitted = posted.length - 600
+  assert.match(textLines[0]!, new RegExp(`^Text \\(start, 300 of ${posted.length} chars; ${expectedOmitted} chars omitted; full text in output\\): <!channel>`))
+  const endLine = textLines.find((line) => line.startsWith("Text (end, last 300 of "))
+  assert.ok(endLine !== undefined, "end line is present")
+  assert.ok(endLine.includes(endMarker), "end line includes the end marker")
+  assert.ok(endLine.endsWith(AGENT_LINE), "end line includes the end of the posted text")
+  assert.equal(preview.output["text"], posted, "full text is in output")
+})
+
+test("previewTextLines keeps start, end, omitted count and output note within CHANGE_LINE_LIMIT without splitting surrogate pairs", () => {
+  const oneOmitted = previewTextLines("Text", "abcde", 4)
+  assert.equal(oneOmitted.length, 2)
+  assert.equal(oneOmitted[0], "Text (start, 2 of 5 chars; 1 char omitted; full text in output): ab")
+  assert.equal(oneOmitted[1], "Text (end, last 2 of 5 chars): de")
+  assert.ok(oneOmitted.every((line) => line.length <= CHANGE_LINE_LIMIT))
+
+  const emojiText = `START-${"😀".repeat(20)}-END`
+  const emojiLines = previewTextLines("Text", emojiText, 19)
+  assert.ok(emojiLines.every((line) => line.length <= CHANGE_LINE_LIMIT))
+  assert.ok(emojiLines[0]!.includes("START-"))
+  assert.ok(emojiLines[0]!.includes("full text in output"))
+  assert.ok(emojiLines[1]!.endsWith("-END"))
+  assert.ok(!emojiLines.join("").match(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/), "no lone surrogate")
+
+  const zeroShown = previewTextLines("Text", "example", 0)
+  assert.deepEqual(zeroShown, ["Text (7 chars omitted; full text in output)."])
 })
 
 test("a profile that turns the agent line off posts only the person's words", async () => {
