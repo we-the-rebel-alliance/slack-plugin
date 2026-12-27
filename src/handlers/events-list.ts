@@ -102,15 +102,20 @@ function decodeCompactCursor(
     throw failure("CURSOR_INVALID", "the excluded channels configuration changed since this cursor was issued", "Read again without a cursor, with since, to start again.")
   }
   const anchor = micros(a)
+  const hiMicros = micros(hi)
+  const tMicros = micros(t)
+  if (hiMicros < anchor || tMicros < anchor) {
+    throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
+  }
   return {
     k: 2,
     m,
     i,
     ...(ch === undefined ? {} : { ch }),
-    t: micros(t),
-    hi: micros(hi),
+    t: tMicros,
+    hi: hiMicros,
     a: anchor,
-    d: d === undefined ? micros(hi) : micros(d),
+    d: d === undefined ? hiMicros : micros(d),
     ...(x === undefined ? {} : { x }),
   }
 }
@@ -310,24 +315,21 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             await requireChannel(context, conversations, call, channel, "events_list")
             page = await channelMessages(read, channel, after, now)
           } catch (error) {
-            if (
-              autoDiscover &&
-              error instanceof RefusalError &&
-              ((error.code === "SCOPE_MISSING" && error.needed === "groups:history") || (error.code === "PERMISSION_DENIED" && error.providerCode !== undefined))
-            ) {
+            if (autoDiscover && error instanceof RefusalError && error.code === "SCOPE_MISSING" && error.needed === "groups:history") {
               continue
             }
             throw error
           }
           const items = page.messages.map((message) => ({
             at: micros(message.ts),
+            rawText: message.text,
             event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message, identity.host),
           }))
           if (page.more && items.length === 0) {
             throw failure("UNAVAILABLE", `Slack returned an empty incomplete page for ${channel}`, "Try again; if it keeps failing, read the plugin's status.")
           }
-          const screened = screenEvents(items.map((item) => item.event))
-          const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
+          const screened = screenEvents(items.map((item) => ({ ...item.event, text: item.rawText })))
+          const refusedById = new Map<string, RefusedEvent>(screened.refused.map((entry) => [entry.external_id, entry]))
           let eventsBytes = events.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events), "utf8")
           let refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
           const PAGE_OVERHEAD_BYTES =
@@ -418,7 +420,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         await requireChannel(context, conversations, call, channel, "events_list")
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      const listed: { channel: string; order: number; at: bigint; event: SourceEvent }[] = []
+      const listed: { channel: string; order: number; at: bigint; rawText: string; event: SourceEvent }[] = []
       const bounds = new Map<string, bigint>()
       let more = false
       // The cursor keeps one bound per channel: the ts of the last event this page consumed from that channel. Slack's
@@ -430,13 +432,14 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         const page = await channelMessages(read, channel, after, now)
         bounds.set(channel, page.floor)
         more ||= page.more
-        for (const message of page.messages) listed.push({ channel, order, at: micros(message.ts), event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message, identity.host) })
+        for (const message of page.messages) listed.push({ channel, order, at: micros(message.ts), rawText: message.text, event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message, identity.host) })
       }
       // Oldest first across channels; each channel keeps its own order, so what is listed is a prefix of each.
       listed.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order))
-      const screened = screenEvents(listed.map((item) => item.event))
-      const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
-      const fits = fitPage(screened.events, request.limit, MAX_BYTES)
+      const screened = screenEvents(listed.map((item) => ({ ...item.event, text: item.rawText })))
+      const refusedById = new Map<string, RefusedEvent>(screened.refused.map((entry) => [entry.external_id, entry]))
+      const cleanEvents = listed.filter((item) => !refusedById.has(item.event.external_id)).map((item) => item.event)
+      const fits = fitPage(cleanEvents, request.limit, MAX_BYTES)
       const events: SourceEvent[] = []
       const refused: RefusedEvent[] = []
       let consumed = 0

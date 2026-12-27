@@ -50,6 +50,7 @@ interface StandinState {
   readonly channels: readonly StandinChannel[]
   readonly calls: { readonly method: string; readonly params: Record<string, string>; readonly auth: string | null }[]
   failScope?: { readonly method: string; readonly channel: string; readonly needed: string }
+  ignoreFilterParams?: boolean
   dropChannelsField?: boolean
   longCursorPrefix?: string
 }
@@ -91,13 +92,16 @@ function createSlackStandin(state: StandinState): typeof globalThis.fetch {
       if (state.dropChannelsField === true) return json({ ok: true })
       const types = new Set((params["types"] ?? "public_channel").split(","))
       const excludeArchived = params["exclude_archived"] === "true"
-      const filtered = state.channels.filter((ch) => {
-        if (excludeArchived && ch.is_archived === true) return false
-        if (ch.is_im === true) return types.has("im")
-        if (ch.is_mpim === true) return types.has("mpim")
-        if (ch.is_private === true) return types.has("private_channel")
-        return types.has("public_channel")
-      })
+      const filtered =
+        state.ignoreFilterParams === true
+          ? [...state.channels]
+          : state.channels.filter((ch) => {
+              if (excludeArchived && ch.is_archived === true) return false
+              if (ch.is_im === true) return types.has("im")
+              if (ch.is_mpim === true) return types.has("mpim")
+              if (ch.is_private === true) return types.has("private_channel")
+              return types.has("public_channel")
+            })
       const limit = Number(params["limit"] ?? "200")
       const prefix = state.longCursorPrefix ?? ""
       const rawCursor = params["cursor"] ?? ""
@@ -900,6 +904,122 @@ test("channelOptions scrubs secret spanning the 120-char label boundary and reje
     () => channelOptions({ output: { channels: [], response_metadata: { next_cursor: `cur ${fakeSecret}` } }, text: "" }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
+})
+
+test("events_list refuses messages with secrets past or straddling the 4096-char event text limit", async () => {
+  const fakeSecret = ["ghp", "G".repeat(36)].join("_")
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      {
+        id: "C0LONGSEC01",
+        name: "long-secrets",
+        messages: [
+          { ts: "1797725001.000100", user: "U0PEER0001", text: `${"a".repeat(4200)} ${fakeSecret}` },
+          { ts: "1797725002.000100", user: "U0PEER0001", text: `${"b".repeat(4080)} ${fakeSecret}` },
+          { ts: "1797725003.000100", user: "U0PEER0001", text: "safe message" },
+        ],
+      },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "longsec"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  await withFetch(createSlackStandin(state), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly text: string }[]
+      readonly refused?: readonly { readonly external_id: string }[]
+    }
+    assert.deepEqual(
+      page.events.map((e) => e.text),
+      ["safe message"],
+    )
+    assert.equal(page.refused?.length, 2)
+  })
+})
+
+test("auto-discovery propagates account-wide Slack PERMISSION_DENIED and filters archived/mpim client-side", async () => {
+  const tokenRef = { value: ["xoxp", "standin", "perm"].join("-") }
+  const baseContext = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const deniedHandlers = createHandlers({
+    ...baseContext,
+    provider: {
+      ...baseContext.provider,
+      readChannel: async () => {
+        throw failure("PERMISSION_DENIED", "Slack refused conversations.history for this user (not_allowed_token_type)", "Ask a workspace admin.", { providerCode: "not_allowed_token_type" })
+      },
+    },
+  })
+  const permState: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [{ id: "C0PERM00001", name: "general", messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "hi" }] }],
+    calls: [],
+  }
+  await withFetch(createSlackStandin(permState), () =>
+    assert.rejects(
+      () => deniedHandlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED",
+    ),
+  )
+
+  const ignoreState: StandinState = {
+    ...permState,
+    ignoreFilterParams: true,
+    channels: [
+      { id: "C0KEEP00001", name: "keep", messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "kept" }] },
+      { id: "C0ARCH00002", name: "archived", is_archived: true, messages: [{ ts: "1797725002.000100", user: "U0PEER0001", text: "arch" }] },
+      { id: "C0MPIM00003", name: "mpim", is_mpim: true, messages: [{ ts: "1797725003.000100", user: "U0PEER0001", text: "mpim" }] },
+    ],
+  }
+  const handlers = createHandlers(baseContext)
+  await withFetch(createSlackStandin(ignoreState), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly ids?: { readonly channel_id?: string } }[]
+    }
+    assert.deepEqual(
+      page.events.map((e) => e.ids?.channel_id),
+      ["C0KEEP00001"],
+    )
+  })
+})
+
+test("channelPage and channelOptions validate cursors and fall back to JSON in answer.text when output is empty", () => {
+  const fakeSecret = ["ghp", "H".repeat(36)].join("_")
+  assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: 42 } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: "x".repeat(4097) } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: `cur ${fakeSecret}` } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  const fallbackOptions = channelOptions({
+    output: "",
+    text: JSON.stringify({ channels: [{ id: "C0FALLBACK1", name: "fallback" }] }),
+  })
+  assert.deepEqual(
+    fallbackOptions.options.map((o) => o.id),
+    ["C0FALLBACK1"],
+  )
+  const fallbackPage = channelPage({
+    output: "not-json",
+    text: JSON.stringify({ messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "from text" }] }),
+  })
+  assert.equal(fallbackPage.messages[0]?.text, "from text")
 })
 
 test("channelOptions rejects unanchored IDs, non-string cursors, contradictory cursors, and channelPage scrubs metadata", () => {

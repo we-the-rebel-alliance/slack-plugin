@@ -211,6 +211,26 @@ const parsed = (value: unknown): unknown => {
   }
 }
 
+/** Validate one pagination cursor: string, <= 4,096 chars, and free of secret patterns. */
+function validateCursor(value: unknown, where: string): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== "string") {
+    throw failure("UNAVAILABLE", `Slack returned a non-string pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const trimmed = value.trim()
+  if (trimmed === "") return undefined
+  if (trimmed.length > 4096 || secretKinds(trimmed).length > 0) {
+    throw failure("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
+  }
+  return trimmed
+}
+
+/** Parse structured JSON from `answer.output` when it is an object (or JSON string object), falling back to JSON in `answer.text`. */
+function jsonRecordOf(answer: { readonly output?: unknown; readonly text: string }): unknown {
+  const fromOutput = typeof answer.output === "string" ? parsed(answer.output) : answer.output
+  return isRecord(fromOutput) ? fromOutput : parsed(answer.text)
+}
+
 /** The `has_more` flag and next cursor Slack's Markdown pagination lines carry, with consistency checks. */
 function markdownPagination(content: string): { readonly hasMore?: boolean; readonly cursor?: string } {
   let hasMore: boolean | undefined
@@ -228,7 +248,7 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
       }
       hasMore = parsed
     }
-    const found = NEXT_CURSOR.exec(line)?.[1]
+    const found = validateCursor(NEXT_CURSOR.exec(line)?.[1], "message page")
     if (found !== undefined) {
       if (cursor !== undefined && cursor !== found) {
         throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
@@ -244,11 +264,17 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
 
 /** One page of `slack_read_channel` or `slack_read_thread`: its messages, and the cursor of the next page, if any. */
 export function channelPage(answer: { readonly output?: unknown; readonly text: string }): ChannelPage {
-  const output = answer.output === undefined || typeof answer.output === "string" ? parsed(answer.output ?? answer.text) : answer.output
+  const output = jsonRecordOf(answer)
   const data = record(output)
   const meta = record(data["response_metadata"])
-  const pagination = [text(meta["next_cursor"]), text(data["next_cursor"]), typeof data["pagination_info"] === "string" ? data["pagination_info"] : undefined]
-  const structuredNext = pagination[0] ?? pagination[1] ?? NEXT_CURSOR.exec(pagination[2] ?? "")?.[1]
+  const metaCursor = validateCursor(meta["next_cursor"], "message page")
+  const dataCursor = validateCursor(data["next_cursor"], "message page")
+  if (metaCursor !== undefined && dataCursor !== undefined && metaCursor !== dataCursor) {
+    throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const paginationInfo = data["pagination_info"]
+  const infoCursor = typeof paginationInfo === "string" ? validateCursor(NEXT_CURSOR.exec(paginationInfo)?.[1], "message page") : paginationInfo !== undefined && paginationInfo !== null ? validateCursor(paginationInfo, "message page") : undefined
+  const structuredNext = metaCursor ?? dataCursor ?? infoCursor
   const rawMessages = data["messages"]
   if (Array.isArray(rawMessages)) {
     const messages: SlackMessage[] = []
@@ -386,7 +412,7 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
  * `#name` or `Name:` the same line gives.
  */
 export function channelOptions(answer: { readonly output?: unknown; readonly text: string }): { options: ChannelOption[]; next?: string } {
-  const output = answer.output === undefined || typeof answer.output === "string" ? parsed(answer.output ?? answer.text) : answer.output
+  const output = jsonRecordOf(answer)
   const data = record(output)
   const meta = record(data["response_metadata"])
   const label = (value: unknown) => {
@@ -396,18 +422,7 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
     const cleaned = cleanMeta(normalized)
     return cleaned === undefined ? undefined : cleaned.slice(0, 120)
   }
-  const cursorOf = (value: unknown): string | undefined => {
-    if (value === undefined || value === null) return undefined
-    if (typeof value !== "string") {
-      throw failure("UNAVAILABLE", "Slack returned a non-string pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
-    }
-    const trimmed = value.trim()
-    if (trimmed === "") return undefined
-    if (trimmed.length > 4096 || secretKinds(trimmed).length > 0) {
-      throw failure("UNAVAILABLE", "Slack returned an unusable pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
-    }
-    return trimmed
-  }
+  const cursorOf = (value: unknown): string | undefined => validateCursor(value, "channel list")
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item): ChannelOption[] => {
       const entry = record(item)

@@ -431,6 +431,9 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
     const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
     const cursorDropped =
+      (rawCursor !== undefined && rawCursor !== null && typeof rawCursor !== "string") ||
+      (rawTopCursor !== undefined && rawTopCursor !== null && typeof rawTopCursor !== "string") ||
+      (rawPaginationInfo !== undefined && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string") ||
       (typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === undefined) ||
       (typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === undefined) ||
       (typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === undefined)

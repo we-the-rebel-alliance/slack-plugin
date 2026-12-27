@@ -322,6 +322,8 @@ export function createSlackProvider(
             throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
           }
           answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" }
+        } else if (fromOutput !== undefined && fromOutput !== null && !isRecord(fromOutput)) {
+          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
         }
       }
       const listed = channelOptions(answer)
