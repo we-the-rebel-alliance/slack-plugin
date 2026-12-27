@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto"
 import { decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
-import { EVENT_LIMITS, PAGE_SCHEMA, EVENTS_LIST_INPUT_SCHEMA, eventsListResult, fitPage, parseEventsListInput, screenEvents, startTime, type EventsListRequest, type PageExtras, type RefusedEvent, type Scope, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { EVENT_LIMITS, PAGE_SCHEMA, EVENTS_LIST_INPUT_SCHEMA, eventsListResult, parseEventsListInput, screenEvents, startTime, type EventsListRequest, type PageExtras, type RefusedEvent, type Scope, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { CHANNEL_ID, MAX_CHANNELS } from "../defaults.ts"
 import { failure, RefusalError } from "../errors.ts"
@@ -438,16 +438,43 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       listed.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order))
       const screened = screenEvents(listed.map((item) => ({ ...item.event, text: item.rawText })))
       const refusedById = new Map<string, RefusedEvent>(screened.refused.map((entry) => [entry.external_id, entry]))
-      const cleanEvents = listed.filter((item) => !refusedById.has(item.event.external_id)).map((item) => item.event)
-      const fits = fitPage(cleanEvents, request.limit, MAX_BYTES)
+      const PAGE_OVERHEAD_BYTES =
+        Buffer.byteLength(
+          JSON.stringify({
+            plugin: PLUGIN_PACKAGE,
+            source: WORKSPACE_SOURCE,
+            account: call.account,
+            owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId },
+            asOf: "2026-12-27T00:00:00.000Z",
+            ...(scope === undefined ? {} : { scope }),
+            more: true,
+            cursor: "x".repeat(1024),
+            trust: "untrusted",
+            events: [],
+            refused: [],
+          }),
+          "utf8",
+        ) + 128
       const events: SourceEvent[] = []
       const refused: RefusedEvent[] = []
+      let eventsBytes = 0
+      let refusedBytes = 0
       let consumed = 0
       for (const item of listed) {
         const drop = refusedById.get(item.event.external_id)
-        if (drop === undefined && events.length === fits) break
-        if (drop === undefined) events.push(item.event)
-        else refused.push(drop)
+        if (drop !== undefined) {
+          if (refused.length >= EVENT_LIMITS.refused) break
+          const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + (refused.length === 0 ? 18 : 1)
+          if (PAGE_OVERHEAD_BYTES + eventsBytes + refusedBytes + dropBytes > MAX_BYTES && (events.length > 0 || refused.length > 0)) break
+          refused.push(drop)
+          refusedBytes += dropBytes
+        } else {
+          if (events.length >= request.limit) break
+          const eventBytes = Buffer.byteLength(JSON.stringify(item.event), "utf8") + (events.length === 0 ? 2 : 1)
+          if (PAGE_OVERHEAD_BYTES + eventsBytes + eventBytes + refusedBytes > MAX_BYTES && (events.length > 0 || refused.length > 0)) break
+          events.push(item.event)
+          eventsBytes += eventBytes
+        }
         // Advance only this channel's bound: another channel's same-ts event was not consumed and must be re-read.
         bounds.set(item.channel, item.at)
         consumed++

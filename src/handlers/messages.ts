@@ -59,7 +59,7 @@ const FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _]{0,30}?)(?:\*\*)?\s*:
 const SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/
 /** A pagination line, which belongs to no message. */
 const PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i
-const NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{6,})/i
+const NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{4,})/i
 const MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i
 
 type Key = "author" | "ts" | "thread" | "replies" | "permalink" | "text" | "ignored" | "after"
@@ -212,7 +212,7 @@ const parsed = (value: unknown): unknown => {
 }
 
 /** Validate one pagination cursor: string, <= 4,096 chars, and free of secret patterns. */
-function validateCursor(value: unknown, where: string): string | undefined {
+export function validateCursor(value: unknown, where: string): string | undefined {
   if (value === undefined || value === null) return undefined
   if (typeof value !== "string") {
     throw failure("UNAVAILABLE", `Slack returned a non-string pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
@@ -223,6 +223,18 @@ function validateCursor(value: unknown, where: string): string | undefined {
     throw failure("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.")
   }
   return trimmed
+}
+
+const QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/i
+
+/** Screen a full pagination text line/field for secrets/length before extracting and validating any cursor token. */
+function extractCursorFromText(raw: string, where: string): string | undefined {
+  validateCursor(raw, where)
+  const quoted = QUOTED_CURSOR.exec(raw)?.[1]
+  if (quoted !== undefined) return validateCursor(quoted, where)
+  const matched = NEXT_CURSOR.exec(raw)?.[1]
+  if (matched !== undefined && /^(?:null|none|false)$/i.test(matched)) return undefined
+  return validateCursor(matched, where)
 }
 
 /** Parse structured JSON from `answer.output` when it is an object (or JSON string object), falling back to JSON in `answer.text`. */
@@ -248,7 +260,7 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
       }
       hasMore = parsed
     }
-    const found = validateCursor(NEXT_CURSOR.exec(line)?.[1], "message page")
+    const found = extractCursorFromText(line, "message page")
     if (found !== undefined) {
       if (cursor !== undefined && cursor !== found) {
         throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
@@ -269,12 +281,18 @@ export function channelPage(answer: { readonly output?: unknown; readonly text: 
   const meta = record(data["response_metadata"])
   const metaCursor = validateCursor(meta["next_cursor"], "message page")
   const dataCursor = validateCursor(data["next_cursor"], "message page")
-  if (metaCursor !== undefined && dataCursor !== undefined && metaCursor !== dataCursor) {
+  const paginationInfo = data["pagination_info"]
+  const infoCursor =
+    typeof paginationInfo === "string"
+      ? extractCursorFromText(paginationInfo, "message page")
+      : paginationInfo !== undefined && paginationInfo !== null
+        ? validateCursor(paginationInfo, "message page")
+        : undefined
+  const cursors = [metaCursor, dataCursor, infoCursor].filter((value): value is string => value !== undefined)
+  if (cursors.some((value) => value !== cursors[0])) {
     throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
   }
-  const paginationInfo = data["pagination_info"]
-  const infoCursor = typeof paginationInfo === "string" ? validateCursor(NEXT_CURSOR.exec(paginationInfo)?.[1], "message page") : paginationInfo !== undefined && paginationInfo !== null ? validateCursor(paginationInfo, "message page") : undefined
-  const structuredNext = metaCursor ?? dataCursor ?? infoCursor
+  const structuredNext = cursors[0]
   const rawMessages = data["messages"]
   if (Array.isArray(rawMessages)) {
     const messages: SlackMessage[] = []
@@ -399,10 +417,15 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
   let end = lines.length - 1
   while (end >= 0 && lines[end]!.trim() === "") end--
   const last = end < 0 ? "" : lines[end]!.trimEnd()
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? (/"([A-Za-z0-9+/=_-]{6,})"\s*$/.exec(last)?.[1] ?? NEXT_CURSOR.exec(last)?.[1]) : undefined
-  if (next !== undefined && (next.length > 4096 || secretKinds(next).length > 0)) {
-    throw failure("UNAVAILABLE", "Slack returned an unusable pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
-  }
+  const next =
+    /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---"
+      ? (() => {
+          validateCursor(last, "channel list")
+          const trailingQuoted = /"([^"]+)"\s*$/.exec(last)?.[1]
+          if (trailingQuoted !== undefined) return validateCursor(trailingQuoted, "channel list")
+          return extractCursorFromText(last, "channel list")
+        })()
+      : undefined
   return next === undefined ? { options } : { options, next }
 }
 

@@ -47,10 +47,11 @@ is known, and make a new reviewed plan only after confirming no effect occurred.
 
 ## A private read asks
 
-`mentions_list`, `direct_list`, `direct_thread_read`, `slack_slack_search_public_and_private`,
-`slack_slack_read_file`, `slack_slack_read_canvas` and `slack_slack_read_list` carry `effect: ask`. They ask freshly
-every time with `metadata.required: true` and no saved answer at every access level, `all` included. A declined ask
-runs nothing. `events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
+`slack_slack_search_public_and_private`, `slack_slack_read_file`, `slack_slack_read_canvas` and `slack_slack_read_list`
+carry `effect: ask`. They ask freshly every time with `metadata.required: true` and no saved answer at every access
+level, `all` included. A declined ask runs nothing. The own-account reads `mentions_list`, `direct_list` and
+`direct_thread_read` read without prompting once connected, while keeping secret screening and binding checks.
+`events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
 `direct_thread_read`), and raw `slack_slack_read_channel` and `slack_slack_read_thread` force a question unless the id
 is already known as a channel.
 

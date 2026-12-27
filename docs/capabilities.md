@@ -153,8 +153,8 @@ derives an opaque `access:<sha256>` credential revision from the current token s
 bind and revalidate cleanly. Status keeps honest identity readiness for a path without a trusted revision and lists a
 `none` shortfall for `direct_list` and `direct_thread_read`.
 
-`slack.channels` is the conversations the signed-in user can see, read with the account's own `slack_list_user_channels`
-tool and answered as the contract's `table` output: one row per conversation with its id, its kind (channel, private
+`slack.channels` is the conversations the signed-in user can see, read with `users.conversations` in broker mode or the
+account's own `slack_list_user_channels` tool in MCP mode, and answered as the contract's `table` output: one row per conversation with its id, its kind (channel, private
 channel or direct message) and its label (the name Slack gave it, or the id when it gave none). It reads no message, so
 it is the snapshot a dashboard binds to when it needs the list of conversations rather than their content. The read
 follows at most five pages and keeps at most 64 conversations, the most a scope confirm screen takes; when Slack still
@@ -175,7 +175,7 @@ moves past it.
 | `channels_list` | the account's conversations | Ids and names only, for a scope a person confirms. |
 | `mentions_list` | `assistant.search.context` | The user's mentions, oldest first, each with its sender, its conversation and thread and its permalink. |
 | `direct_list` | `assistant.search.context` | The user's direct messages, group direct messages, mentions and own replies (`self: true`), oldest first with a 45-second overlap lookback cursor. |
-| `direct_thread_read` | `auth.test`, a stored direct page snapshot, `slack_read_thread` | The `slack.direct` detail read, returning `source: "direct"` and marking own replies with `self: true`. The stable `thread` key requires a live bounded immutable snapshot of a selected `direct_list` page for the same account, workspace, user, session, scopes and trusted credential revision, pinned at entry; it revalidates binding, revocation and pinned snapshots after async work before delivery and requires exact thread/channel/root-time membership in both directions, refusing unsupported sign-in paths, missing, unknown, expired, evicted or legacy proof, reauthorisation, excluded or missing events, unreturned replies and filtered items, so no partial or empty detail succeeds. A secret in the thread refuses the whole detail, and a detail whose budget ends with a cursor remaining is `TOO_LARGE`, never cut. |
+| `direct_thread_read` | `auth.test`, a stored direct page snapshot, `conversations.replies` (broker) or `slack_read_thread` (MCP) | The `slack.direct` detail read, returning `source: "direct"` and marking own replies with `self: true`. The stable `thread` key requires a live bounded immutable snapshot of a selected `direct_list` page for the same account, workspace, user, session, scopes and trusted credential revision, pinned at entry; it revalidates binding, revocation and pinned snapshots after async work before delivery and requires exact thread/channel/root-time membership in both directions, refusing unsupported sign-in paths, missing, unknown, expired, evicted or legacy proof, reauthorisation, excluded or missing events, unreturned replies and filtered items, so no partial or empty detail succeeds. A secret in the thread refuses the whole detail, and a detail whose budget ends with a cursor remaining is `TOO_LARGE`, never cut. |
 | `plan_reply` | `auth.test` | The preview of the `slack.reply` action: it verifies the signed-in workspace and Slack user, then shows the conversation, thread and exact text a permalink names, ending with the line that says an agent sent it. It writes nothing. |
 | `reply` | `auth.test`; writes | `chat.postMessage` for one reply, after checking the stored `output.account` matches the commit account, the permalink names the account's workspace and the same verified workspace and Slack user still hold. Emits `changed` for `slack.workspace` and `slack.direct` after the write. |
 | `plan_send` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.send` action: it resolves the conversation from a user id or a channel id, binds the verified workspace and Slack user, names who it reaches, and shows the text ending with the line that says an agent sent it. It posts nothing. |
@@ -402,12 +402,13 @@ does not offer, which its administrator adds from [`docs/slack-app-manifest.json
 
 ## The sensitive reads
 
-`mentions_list`, `direct_list`, `direct_thread_read`, `slack_search_public_and_private`, `slack_read_file`,
-`slack_read_canvas` and `slack_read_list` reach private content, files or documents. The plugin's table gives them
-`effect: ask`, so they ask freshly every time with `metadata.required: true` and no saved answer at every level, `all`
-included. A declined ask runs nothing. `events_list` and `thread_read` refuse direct and group direct messages (pointing
-to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` force a question
-unless the id is already known as a channel.
+`slack_search_public_and_private`, `slack_read_file`, `slack_read_canvas` and `slack_read_list` are raw MCP tools that
+reach private content, files or documents. The plugin's table gives them `effect: ask`, so they ask freshly every time
+with `metadata.required: true` and no saved answer at every level, `all` included. A declined ask runs nothing.
+The own-account reads `mentions_list`, `direct_list` and `direct_thread_read` carry no `effect: ask` override so
+they read without prompting once connected, while keeping secret screening and binding checks. `events_list` and
+`thread_read` refuse direct and group direct messages (pointing to `direct_list` and `direct_thread_read`), and raw
+`slack_read_channel` and `slack_read_thread` force a question unless the id is already known as a channel.
 
 ## The bus
 

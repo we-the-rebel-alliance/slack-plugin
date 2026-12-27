@@ -1081,3 +1081,121 @@ test("broker mode fails closed when response_metadata.next_cursor triggers secre
     ),
   )
 })
+
+test("channelPage and channelOptions reject secret/contradictory pagination_info and Markdown cursors and scrub Markdown headings", () => {
+  const fakeSecret = ["ghp", "J".repeat(36)].join("_")
+  assert.throws(
+    () => channelPage({ output: { messages: [], pagination_info: `next_cursor: "cur ${fakeSecret}"` }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: "cur_a" }, pagination_info: "next_cursor: cur_b" }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ text: `next_cursor: "cur ${fakeSecret}"` }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelOptions({ text: `### general\n- **ID:** C0MARK00001\n---\nPagination: cursor="cur ${fakeSecret}"` }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  const heading = `${"x".repeat(108)} ${fakeSecret}`
+  const mdListed = channelOptions({ text: `### ${heading}\n- **ID:** C0MARK00002\n` })
+  assert.equal(mdListed.options.length, 1)
+  assert.equal(mdListed.options[0]?.id, "C0MARK00002")
+  assert.equal(mdListed.options[0]?.label, undefined)
+})
+
+test("MCP listConversations fails closed on non-record JSON in answer.text and broker fails closed on non-string cursors", async () => {
+  for (const badText of ["[]", "42", "true", '"error"']) {
+    const provider = createSlackProvider(
+      {
+        mcp: { list: async () => ({ data: [{ name: "slack-work", status: "connected" }] }) },
+        integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+        tool: {
+          list: async () => [
+            {
+              id: "slack-work_slack_list_user_channels",
+              execute: async () => ({ content: [{ type: "text", text: badText }] }),
+            },
+          ],
+        },
+      } as never,
+      () => policyOf(undefined, DEFAULT_SCOPES),
+    )
+    await assert.rejects(
+      () => provider.listChannels("work", makeCall("work")),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    )
+  }
+
+  const tokenRef = { value: ["xoxp", "standin", "nonstring"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  const stub = (async (url: string | URL) => {
+    const method = String(url).split("/").pop()?.split("?")[0]
+    if (method === "auth.test") {
+      return new Response(JSON.stringify({ ok: true, team_id: "T0STANDIN01", team: "Standin Org", url: "https://standin.slack.com/", user_id: "U0SELF0001", user: "alice" }), {
+        headers: { "content-type": "application/json", "x-oauth-scopes": DEFAULT_SCOPES.join(",") },
+      })
+    }
+    if (method === "users.conversations") {
+      return new Response(JSON.stringify({ ok: true, channels: [], response_metadata: { next_cursor: 42 } }), {
+        headers: { "content-type": "application/json" },
+      })
+    }
+    return new Response(JSON.stringify({ ok: false, error: "unknown_method" }), { headers: { "content-type": "application/json" } })
+  }) as unknown as typeof globalThis.fetch
+  await withFetch(stub, () =>
+    assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    ),
+  )
+})
+
+test("legacy events_list and thread_read screen full message text before 4096-char slice and enforce combined MAX_BYTES", async () => {
+  const fakeSecret = ["ghp", "K".repeat(36)].join("_")
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      {
+        id: "C0LEGACY001",
+        name: "legacy",
+        messages: [
+          { ts: "1797725001.000100", user: "U0PEER0001", text: `${"a".repeat(4200)} ${fakeSecret}` },
+          { ts: "1797725002.000100", user: "U0PEER0001", text: "clean legacy message" },
+          ...Array.from({ length: 36 }, (_, idx) => ({
+            ts: `17977250${String(10 + idx).padStart(2, "0")}.000100`,
+            user: "U0PEER0001",
+            text: `${"m".repeat(3800)} ${idx % 2 === 0 ? fakeSecret : ""}`.trim(),
+          })),
+        ],
+      },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "legacysec"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } }, events: { channels: ["C0LEGACY001"] } }, tokenRef))
+  await withFetch(createSlackStandin(state), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 50 }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly text: string }[]
+      readonly refused?: readonly { readonly external_id: string }[]
+      readonly more: boolean
+    }
+    assert.ok(page.events.some((e) => e.text === "clean legacy message"))
+    assert.ok((page.refused?.length ?? 0) > 0)
+    assert.equal(page.more, true)
+    assert.ok(Buffer.byteLength(JSON.stringify(page), "utf8") <= 65536)
+
+    await assert.rejects(
+      () => handlers["thread_read"]!.run({ fields: { thread: "slack-thread:C0LEGACY001:1797725001.000100" } }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /secret/i.test(error.message),
+    )
+  })
+})

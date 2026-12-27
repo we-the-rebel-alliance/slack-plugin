@@ -8,7 +8,7 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { serverName } from "../accounts.ts"
 import { MAX_DISCOVERED_CHANNELS } from "../defaults.ts"
 import { failure, needsSignIn } from "../errors.ts"
-import { channelOptions, channelPage, CONVERSATION_ID, isTs } from "../handlers/messages.ts"
+import { channelOptions, channelPage, CONVERSATION_ID, isTs, validateCursor } from "../handlers/messages.ts"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { callTool } from "./mcp.ts"
 import { credentials, currentCredential, webCall, webCallWithToken, type SlackApiMethod, type StoredCredential, type WebAnswer, type WebCallOptions } from "./web.ts"
@@ -322,7 +322,7 @@ export function createSlackProvider(
             throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
           }
           answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" }
-        } else if (fromOutput !== undefined && fromOutput !== null && !isRecord(fromOutput)) {
+        } else if ((fromOutput !== undefined && fromOutput !== null && !isRecord(fromOutput)) || (rawCandidate !== undefined && rawCandidate !== null)) {
           throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
         }
       }
@@ -465,7 +465,7 @@ export function createSlackProvider(
       const results = isRecord(body["results"]) ? body["results"] : {}
       const messages = Array.isArray(results["messages"]) ? results["messages"] : []
       const metadata = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
-      const next = text(metadata["next_cursor"])
+      const next = validateCursor(metadata["next_cursor"], "search page")
       const pageLimitReached = body["page_limit_reached"] === true
       return {
         messages,

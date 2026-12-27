@@ -29585,7 +29585,7 @@ var kindOfChannel = (channel) => /^C/.test(channel) ? "channel" : /^G/.test(chan
 var FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _]{0,30}?)(?:\*\*)?\s*:(?:\*\*)?\s?(.*)$/;
 var SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/;
 var PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i;
-var NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{6,})/i;
+var NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{4,})/i;
 var MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i;
 var KEYS = {
   from: "author",
@@ -29732,6 +29732,15 @@ function validateCursor(value, where) {
   }
   return trimmed;
 }
+var QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/i;
+function extractCursorFromText(raw, where) {
+  validateCursor(raw, where);
+  const quoted = QUOTED_CURSOR.exec(raw)?.[1];
+  if (quoted !== void 0) return validateCursor(quoted, where);
+  const matched = NEXT_CURSOR.exec(raw)?.[1];
+  if (matched !== void 0 && /^(?:null|none|false)$/i.test(matched)) return void 0;
+  return validateCursor(matched, where);
+}
 function jsonRecordOf(answer) {
   const fromOutput = typeof answer.output === "string" ? parsed(answer.output) : answer.output;
   return isRecord6(fromOutput) ? fromOutput : parsed(answer.text);
@@ -29752,7 +29761,7 @@ function markdownPagination(content) {
       }
       hasMore = parsed3;
     }
-    const found = validateCursor(NEXT_CURSOR.exec(line)?.[1], "message page");
+    const found = extractCursorFromText(line, "message page");
     if (found !== void 0) {
       if (cursor !== void 0 && cursor !== found) {
         throw failure4("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.");
@@ -29771,12 +29780,13 @@ function channelPage(answer) {
   const meta3 = record3(data["response_metadata"]);
   const metaCursor = validateCursor(meta3["next_cursor"], "message page");
   const dataCursor = validateCursor(data["next_cursor"], "message page");
-  if (metaCursor !== void 0 && dataCursor !== void 0 && metaCursor !== dataCursor) {
+  const paginationInfo = data["pagination_info"];
+  const infoCursor = typeof paginationInfo === "string" ? extractCursorFromText(paginationInfo, "message page") : paginationInfo !== void 0 && paginationInfo !== null ? validateCursor(paginationInfo, "message page") : void 0;
+  const cursors = [metaCursor, dataCursor, infoCursor].filter((value) => value !== void 0);
+  if (cursors.some((value) => value !== cursors[0])) {
     throw failure4("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.");
   }
-  const paginationInfo = data["pagination_info"];
-  const infoCursor = typeof paginationInfo === "string" ? validateCursor(NEXT_CURSOR.exec(paginationInfo)?.[1], "message page") : paginationInfo !== void 0 && paginationInfo !== null ? validateCursor(paginationInfo, "message page") : void 0;
-  const structuredNext = metaCursor ?? dataCursor ?? infoCursor;
+  const structuredNext = cursors[0];
   const rawMessages = data["messages"];
   if (Array.isArray(rawMessages)) {
     const messages2 = [];
@@ -29880,10 +29890,12 @@ function channelLayout(content) {
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "") end--;
   const last = end < 0 ? "" : lines[end].trimEnd();
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? /"([A-Za-z0-9+/=_-]{6,})"\s*$/.exec(last)?.[1] ?? NEXT_CURSOR.exec(last)?.[1] : void 0;
-  if (next !== void 0 && (next.length > 4096 || secretKinds(next).length > 0)) {
-    throw failure4("UNAVAILABLE", "Slack returned an unusable pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.");
-  }
+  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? (() => {
+    validateCursor(last, "channel list");
+    const trailingQuoted = /"([^"]+)"\s*$/.exec(last)?.[1];
+    if (trailingQuoted !== void 0) return validateCursor(trailingQuoted, "channel list");
+    return extractCursorFromText(last, "channel list");
+  })() : void 0;
   return next === void 0 ? { options } : { options, next };
 }
 function channelOptions(answer) {
@@ -31119,9 +31131,9 @@ function eventsListHandler(context, conversations = createConversationCache()) {
           }
           const screened2 = screenEvents(items.map((item2) => ({ ...item2.event, text: item2.rawText })));
           const refusedById2 = new Map(screened2.refused.map((entry) => [entry.external_id, entry]));
-          let eventsBytes = events3.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events3), "utf8");
-          let refusedBytes = refused2.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused2), "utf8") + 16;
-          const PAGE_OVERHEAD_BYTES = Buffer.byteLength(
+          let eventsBytes2 = events3.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events3), "utf8");
+          let refusedBytes2 = refused2.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused2), "utf8") + 16;
+          const PAGE_OVERHEAD_BYTES2 = Buffer.byteLength(
             JSON.stringify({
               plugin: PLUGIN_PACKAGE,
               source: WORKSPACE_SOURCE,
@@ -31144,17 +31156,17 @@ function eventsListHandler(context, conversations = createConversationCache()) {
             if (drop !== void 0) {
               if (refused2.length >= EVENT_LIMITS.refused) break;
               const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + (refused2.length === 0 ? 18 : 1);
-              const projected = PAGE_OVERHEAD_BYTES + eventsBytes + refusedBytes + dropBytes;
+              const projected = PAGE_OVERHEAD_BYTES2 + eventsBytes2 + refusedBytes2 + dropBytes;
               if (projected > MAX_BYTES2 && (events3.length > 0 || refused2.length > 0)) break;
               refused2.push(drop);
-              refusedBytes += dropBytes;
+              refusedBytes2 += dropBytes;
             } else {
               if (events3.length >= request.limit) break;
               const eventBytes = Buffer.byteLength(JSON.stringify(item2.event), "utf8") + (events3.length === 0 ? 2 : 1);
-              const projected = PAGE_OVERHEAD_BYTES + eventsBytes + eventBytes + refusedBytes;
+              const projected = PAGE_OVERHEAD_BYTES2 + eventsBytes2 + eventBytes + refusedBytes2;
               if (projected > MAX_BYTES2 && (events3.length > 0 || refused2.length > 0)) break;
               events3.push(item2.event);
-              eventsBytes += eventBytes;
+              eventsBytes2 += eventBytes;
             }
             channelBound = item2.at;
             if (item2.at > hi) hi = item2.at;
@@ -31217,16 +31229,42 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       listed.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order);
       const screened = screenEvents(listed.map((item2) => ({ ...item2.event, text: item2.rawText })));
       const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]));
-      const cleanEvents = listed.filter((item2) => !refusedById.has(item2.event.external_id)).map((item2) => item2.event);
-      const fits = fitPage(cleanEvents, request.limit, MAX_BYTES2);
+      const PAGE_OVERHEAD_BYTES = Buffer.byteLength(
+        JSON.stringify({
+          plugin: PLUGIN_PACKAGE,
+          source: WORKSPACE_SOURCE,
+          account: call.account,
+          owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId },
+          asOf: "2026-12-27T00:00:00.000Z",
+          ...scope2 === void 0 ? {} : { scope: scope2 },
+          more: true,
+          cursor: "x".repeat(1024),
+          trust: "untrusted",
+          events: [],
+          refused: []
+        }),
+        "utf8"
+      ) + 128;
       const events2 = [];
       const refused = [];
+      let eventsBytes = 0;
+      let refusedBytes = 0;
       let consumed = 0;
       for (const item2 of listed) {
         const drop = refusedById.get(item2.event.external_id);
-        if (drop === void 0 && events2.length === fits) break;
-        if (drop === void 0) events2.push(item2.event);
-        else refused.push(drop);
+        if (drop !== void 0) {
+          if (refused.length >= EVENT_LIMITS.refused) break;
+          const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + (refused.length === 0 ? 18 : 1);
+          if (PAGE_OVERHEAD_BYTES + eventsBytes + refusedBytes + dropBytes > MAX_BYTES2 && (events2.length > 0 || refused.length > 0)) break;
+          refused.push(drop);
+          refusedBytes += dropBytes;
+        } else {
+          if (events2.length >= request.limit) break;
+          const eventBytes = Buffer.byteLength(JSON.stringify(item2.event), "utf8") + (events2.length === 0 ? 2 : 1);
+          if (PAGE_OVERHEAD_BYTES + eventsBytes + eventBytes + refusedBytes > MAX_BYTES2 && (events2.length > 0 || refused.length > 0)) break;
+          events2.push(item2.event);
+          eventsBytes += eventBytes;
+        }
         bounds.set(item2.channel, item2.at);
         consumed++;
       }
@@ -34477,7 +34515,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
             throw failure4("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
           }
           answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" };
-        } else if (fromOutput !== void 0 && fromOutput !== null && !isRecord13(fromOutput)) {
+        } else if (fromOutput !== void 0 && fromOutput !== null && !isRecord13(fromOutput) || rawCandidate !== void 0 && rawCandidate !== null) {
           throw failure4("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
         }
       }
@@ -34610,7 +34648,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       const results = isRecord13(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
       const metadata = isRecord13(body["response_metadata"]) ? body["response_metadata"] : {};
-      const next = text4(metadata["next_cursor"]);
+      const next = validateCursor(metadata["next_cursor"], "search page");
       const pageLimitReached = body["page_limit_reached"] === true;
       return {
         messages,
