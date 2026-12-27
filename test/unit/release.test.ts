@@ -40,7 +40,11 @@ test("the release calls the org's reusable plugin release on the public runner",
   assert.deepEqual(job.permissions, { contents: "write" }, "the calling job grants the Release its write token")
   assert.match(job.uses ?? "", new RegExp(`^${RELEASE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}@[0-9a-f]{40}$`), "the call is pinned to a full commit")
   assert.equal(job.needs, "guide", "the release must wait for the guide checks")
-  assert.deepEqual(job.with, { runner: "boxd-public", "extra-artifact": "slack-guide" })
+  assert.deepEqual(job.with, {
+    runner: "boxd-public",
+    "extra-artifact": "slack-guide",
+    "extra-build": 'python3 -B product/guide.py --tag "$GITHUB_REF_NAME" "$EXTRA_DIR"',
+  })
   assert.equal(job.steps, undefined, "no hand-written release step remains")
 })
 

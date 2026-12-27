@@ -59,3 +59,4 @@ jobs:
     with:
       runner: boxd-public
       extra-artifact: slack-guide
+      extra-build: python3 -B product/guide.py --tag "$GITHUB_REF_NAME" "$EXTRA_DIR"
