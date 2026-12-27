@@ -1142,8 +1142,12 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
     `next_cursor: "cur_a"..`,
     `next_cursor: =cur_a`,
     `next_cursor==cur_a`,
+    `next_cursor: foo=bar`,
+    `next_cursor: dGVzdA===`,
     `next_cursor=cur_a:b`,
     `next_cursor: **cur_a`,
+    `next_cursor: **"cur_a"`,
+    `next_cursor: **"cur_a"*`,
   ]) {
     assert.throws(
       () => channelOptions({ text: `### general\n- **ID:** C0MARK00010\n---\nPagination: ${badPagination}` }),
@@ -1153,8 +1157,20 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
   assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00013\n---\nPagination: next_cursor: "cur_a".` }).next, "cur_a")
   assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00014\n---\nPagination: next_cursor: "cur_a". Done` }).next, "cur_a")
   assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00015\n---\nPagination: prev_cursor="old". Next page: "cur_new"` }).next, "cur_new")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00016\n---\nPagination: **next_cursor:** cur_bold` }).next, "cur_bold")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00017\n---\nPagination: **next_cursor:** "cur_boldq"` }).next, "cur_boldq")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00018\n---\nPagination: next_cursor: **"cur_starq"**` }).next, "cur_starq")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00019\n---\nPagination: next_cursor: dGVzdA==` }).next, "dGVzdA==")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00020\n---\nPagination: prev-cursor="old_a" next_cursor="new_b"` }).next, "new_b")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00021\n---\nPagination: prev-cursor="old". Next page: "cur_new"` }).next, "cur_new")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00022\n---\nPagination: More results. Next page: "cur_dot".` }).next, "cur_dot")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00023\n---\nPagination: More results. Next page: "=bad"` }).next, undefined)
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00024\n---\nPagination: next_cursor **: cur_unbal` }).next, undefined)
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00025\n---\nPagination: **next_cursor:* cur_mism` }).next, undefined)
   assert.equal(channelPage({ output: { messages: [], pagination_info: "next_cursor:\ncur_nl" }, text: "" }).next, "cur_nl")
   assert.equal(channelPage({ output: { messages: [], pagination_info: "next_cursor: \ncur_nl2" }, text: "" }).next, "cur_nl2")
+  assert.equal(channelPage({ output: { messages: [], pagination_info: "next_cursor:\n\ncur_nl3" }, text: "" }).next, "cur_nl3")
+  assert.equal(channelPage({ text: "next_cursor:\ncur_md_nl\n" }).next, "cur_md_nl")
   for (const badChannels of ["oops", {}, 123, null]) {
     assert.throws(
       () => channelOptions({ output: { channels: badChannels }, text: "" }),

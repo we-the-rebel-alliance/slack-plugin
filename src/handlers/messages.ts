@@ -226,8 +226,11 @@ export function validateCursor(value: unknown, where: string): string | undefine
 }
 
 const CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i
-const CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?/gi
-const UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*$/
+const CURSOR_KEY_SRC = String.raw`(?<![A-Za-z0-9_*-])(?:(\*{1,2})(?:next[ _]?cursor|cursor)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor)[ \t]*[:=])`
+const CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)*(?!\n)`, "gi")
+const CURSOR_KEY_TEST = new RegExp(CURSOR_KEY_SRC, "i")
+const TRAILING_CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*$`, "i")
+const UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-]+={0,2}$/
 
 /** Screen a full pagination text line/field for secrets/length before extracting and validating every cursor token. */
 export function extractCursorFromText(raw: string, where: string): string | undefined {
@@ -238,12 +241,17 @@ export function extractCursorFromText(raw: string, where: string): string | unde
     const start = (match.index ?? 0) + match[0].length
     const first = raw[start]
     if (first === undefined || /[\s,;)\]]/.test(first)) continue
-    if (first === `"` || first === `'` || first === "`") {
-      const close = raw.indexOf(first, start + 1)
+    const leadStars = /^(\*{1,2})(?=["'`])/.exec(raw.slice(start))?.[1] ?? ""
+    const qStart = start + leadStars.length
+    const qFirst = raw[qStart]
+    if (qFirst === `"` || qFirst === `'` || qFirst === "`") {
+      const close = raw.indexOf(qFirst, qStart + 1)
       if (close < 0) throw bad()
-      const inner = raw.slice(start + 1, close)
-      const afterClose = raw[close + 1]
-      const afterPeriod = raw[close + 2]
+      const inner = raw.slice(qStart + 1, close)
+      if (leadStars !== "" && raw.slice(close + 1, close + 1 + leadStars.length) !== leadStars) throw bad()
+      const afterIdx = close + 1 + leadStars.length
+      const afterClose = raw[afterIdx]
+      const afterPeriod = raw[afterIdx + 1]
       const validAfterClose =
         afterClose === undefined ||
         /[\s,;)\]]/.test(afterClose) ||
@@ -297,7 +305,9 @@ function jsonRecordOf(answer: { readonly output?: unknown; readonly text: string
 function markdownPagination(content: string): { readonly hasMore?: boolean; readonly cursor?: string } {
   let hasMore: boolean | undefined
   let cursor: string | undefined
-  for (const line of content.split(/\r?\n/)) {
+  const lines = content.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
     if (!PAGINATION.test(line)) continue
     if (/has[ _]?more/i.test(line)) {
       const value = MARKDOWN_HAS_MORE.exec(line)?.[1]?.toLowerCase()
@@ -310,7 +320,17 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
       }
       hasMore = parsed
     }
-    const found = extractCursorFromText(line, "message page")
+    let cursorLine = line
+    if (TRAILING_CURSOR_KEY.test(line)) {
+      let nextIdx = i + 1
+      while (nextIdx < lines.length && lines[nextIdx]!.trim() === "") nextIdx++
+      const nextLine = lines[nextIdx]?.trim()
+      if (nextLine !== undefined && !PAGINATION.test(nextLine) && nextLine !== "---" && !/^[-#*]/.test(nextLine) && !/^[a-z_ ]+:/i.test(nextLine)) {
+        cursorLine = `${line}\n${nextLine}`
+        i = nextIdx
+      }
+    }
+    const found = extractCursorFromText(cursorLine, "message page")
     if (found !== undefined) {
       if (cursor !== undefined && cursor !== found) {
         throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
@@ -470,10 +490,10 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
   const next =
     /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---"
       ? (extractCursorFromText(last, "channel list") ??
-        (!/\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=]/i.test(last)
+        (!CURSOR_KEY_TEST.test(last)
           ? (() => {
-              const labelled = /:\s*"([A-Za-z0-9+/=_-]{4,})"\s*$/.exec(last)?.[1]
-              return labelled !== undefined && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : undefined
+              const labelled = /:\s*"([A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*={0,2})"\.?\s*$/.exec(last)?.[1]
+              return labelled !== undefined && labelled.length >= 4 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : undefined
             })()
           : undefined))
       : undefined

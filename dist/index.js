@@ -29732,8 +29732,11 @@ function validateCursor(value, where) {
   return trimmed;
 }
 var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
-var CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?/gi;
-var UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*$/;
+var CURSOR_KEY_SRC = String.raw`(?<![A-Za-z0-9_*-])(?:(\*{1,2})(?:next[ _]?cursor|cursor)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor)[ \t]*[:=])`;
+var CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)*(?!\n)`, "gi");
+var CURSOR_KEY_TEST = new RegExp(CURSOR_KEY_SRC, "i");
+var TRAILING_CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*$`, "i");
+var UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-]+={0,2}$/;
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
   const found = [];
@@ -29742,12 +29745,17 @@ function extractCursorFromText(raw, where) {
     const start = (match.index ?? 0) + match[0].length;
     const first = raw[start];
     if (first === void 0 || /[\s,;)\]]/.test(first)) continue;
-    if (first === `"` || first === `'` || first === "`") {
-      const close = raw.indexOf(first, start + 1);
+    const leadStars = /^(\*{1,2})(?=["'`])/.exec(raw.slice(start))?.[1] ?? "";
+    const qStart = start + leadStars.length;
+    const qFirst = raw[qStart];
+    if (qFirst === `"` || qFirst === `'` || qFirst === "`") {
+      const close = raw.indexOf(qFirst, qStart + 1);
       if (close < 0) throw bad();
-      const inner = raw.slice(start + 1, close);
-      const afterClose = raw[close + 1];
-      const afterPeriod = raw[close + 2];
+      const inner = raw.slice(qStart + 1, close);
+      if (leadStars !== "" && raw.slice(close + 1, close + 1 + leadStars.length) !== leadStars) throw bad();
+      const afterIdx = close + 1 + leadStars.length;
+      const afterClose = raw[afterIdx];
+      const afterPeriod = raw[afterIdx + 1];
       const validAfterClose = afterClose === void 0 || /[\s,;)\]]/.test(afterClose) || afterClose === "." && (afterPeriod === void 0 || /[\s,;)\]]/.test(afterPeriod));
       if (/["'`]/.test(inner) || !validAfterClose) throw bad();
       const validated2 = validateCursor(inner, where);
@@ -29792,7 +29800,9 @@ function jsonRecordOf(answer) {
 function markdownPagination(content) {
   let hasMore;
   let cursor;
-  for (const line of content.split(/\r?\n/)) {
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (!PAGINATION.test(line)) continue;
     if (/has[ _]?more/i.test(line)) {
       const value = MARKDOWN_HAS_MORE.exec(line)?.[1]?.toLowerCase();
@@ -29805,7 +29815,18 @@ function markdownPagination(content) {
       }
       hasMore = parsed3;
     }
-    const found = extractCursorFromText(line, "message page");
+    let cursorLine = line;
+    if (TRAILING_CURSOR_KEY.test(line)) {
+      let nextIdx = i + 1;
+      while (nextIdx < lines.length && lines[nextIdx].trim() === "") nextIdx++;
+      const nextLine = lines[nextIdx]?.trim();
+      if (nextLine !== void 0 && !PAGINATION.test(nextLine) && nextLine !== "---" && !/^[-#*]/.test(nextLine) && !/^[a-z_ ]+:/i.test(nextLine)) {
+        cursorLine = `${line}
+${nextLine}`;
+        i = nextIdx;
+      }
+    }
+    const found = extractCursorFromText(cursorLine, "message page");
     if (found !== void 0) {
       if (cursor !== void 0 && cursor !== found) {
         throw failure4("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.");
@@ -29934,9 +29955,9 @@ function channelLayout(content) {
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "") end--;
   const last = end < 0 ? "" : lines[end].trimEnd();
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") ?? (!/\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=]/i.test(last) ? (() => {
-    const labelled = /:\s*"([A-Za-z0-9+/=_-]{4,})"\s*$/.exec(last)?.[1];
-    return labelled !== void 0 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : void 0;
+  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") ?? (!CURSOR_KEY_TEST.test(last) ? (() => {
+    const labelled = /:\s*"([A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*={0,2})"\.?\s*$/.exec(last)?.[1];
+    return labelled !== void 0 && labelled.length >= 4 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : void 0;
   })() : void 0) : void 0;
   return next === void 0 ? { options } : { options, next };
 }
