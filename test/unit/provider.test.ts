@@ -78,6 +78,63 @@ test("channelPage reads Slack's Markdown messages", () => {
   assert.equal(page.next, "abc123")
 })
 
+test("channelPage refuses malformed entries and contradictory pagination", () => {
+  assert.throws(
+    () => channelPage({ output: { messages: [{ user: "U0AAKAI001", text: "no timestamp" }] }, text: "" }),
+    /UNAVAILABLE: Slack's message page included an entry without a usable timestamp/,
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], has_more: true }, text: "" }),
+    /UNAVAILABLE: Slack's message page says has_more but gave no usable next cursor/,
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], has_more: false, response_metadata: { next_cursor: "more" } }, text: "" }),
+    /UNAVAILABLE: Slack's message page says has_more is false but also gave a next cursor/,
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], has_more: "yes" }, text: "" }),
+    /UNAVAILABLE: Slack's message page has a non-boolean has_more flag/,
+  )
+  assert.deepEqual(
+    channelPage({ output: { messages: [], has_more: true, response_metadata: { next_cursor: "more" } }, text: "" }),
+    { messages: [], next: "more" },
+  )
+  assert.deepEqual(channelPage({ output: { messages: [], has_more: false }, text: "" }), { messages: [] })
+})
+
+test("channelPage refuses malformed messages fields and thread timestamps, and checks Markdown pagination", () => {
+  const markdown = (extra: string) =>
+    ["### Message 1", "- **Message TS:** 1794996900.000100", "- **Text:** hi", "---", extra].join("\n")
+  assert.throws(
+    () => channelPage({ output: { messages: { bad: true } }, text: markdown("Pagination: next_cursor: \"abc123\"") }),
+    /UNAVAILABLE: Slack's message page has a malformed messages field/,
+    "a non-array, non-string messages field never falls back to answer text",
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [{ ts: "1794996900.000100", user: "U0AAKAI001", thread_ts: "not-a-ts", text: "hi" }] }, text: "" }),
+    /UNAVAILABLE: Slack's message page included an entry with a malformed thread_ts/,
+  )
+  assert.throws(
+    () => channelPage({ text: ["- **Message TS:** 1794996900.000100", "- **Thread TS:** not-a-ts"].join("\n") }),
+    /UNAVAILABLE: Slack's message page included an entry with a malformed Thread TS/,
+  )
+  assert.throws(
+    () => channelPage({ text: markdown("has_more: true") }),
+    /UNAVAILABLE: Slack's message page says has_more but gave no usable next cursor/,
+  )
+  assert.throws(
+    () => channelPage({ text: markdown('has_more: false\nnext_cursor: "abc123"') }),
+    /UNAVAILABLE: Slack's message page says has_more is false but also gave a next cursor/,
+  )
+  assert.throws(
+    () => channelPage({ text: markdown("has_more: yes") }),
+    /UNAVAILABLE: Slack's message page has a non-boolean has_more flag/,
+  )
+  const continued = channelPage({ text: markdown('- **Has more:** true\nPagination: next_cursor: "abc123"') })
+  assert.equal(continued.next, "abc123")
+  assert.equal(continued.messages.length, 1)
+})
+
 test("channelOptions reads Slack's JSON channel list", () => {
   const listed = channelOptions({ output: { channels: [{ id: "C0AAWORK01", name: "research" }], response_metadata: { next_cursor: "more" } }, text: "" })
   assert.deepEqual(listed.options, [{ id: "C0AAWORK01", label: "research" }])
@@ -319,6 +376,182 @@ test("credentials names every credential on the alias's server, with the active 
 test("credentials falls back to the active credential when OpenCode gives no integration list", async () => {
   const found = await credentials(webContext(), "work")
   assert.deepEqual(found.map((item) => [item.id, item.active]), [["int-work", true]])
+})
+
+test("credentials derives a trusted revision from resolved credential values, not the connection id alone", async () => {
+  let resolved: Record<string, unknown> = { type: "oauth", access: "access-a", refresh: "refresh-a", metadata: { scope: "channels:read" } }
+  const context: WebContext = {
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      get: async ({ integrationID }) => ({
+        data: { id: integrationID, connections: [{ type: "credential", id: "cred-work", label: "Slack", method: "oauth" }] },
+      }),
+      connection: {
+        active: async () => ({ type: "credential", id: "cred-work" }),
+        resolve: async () => resolved,
+      },
+    },
+  }
+  const first = await credentials(context, "work")
+  assert.equal(first[0]?.id, "cred-work")
+  assert.ok(first[0]?.revision !== undefined)
+  resolved = { ...resolved, access: "access-b" }
+  const second = await credentials(context, "work")
+  assert.notEqual(second[0]?.revision, first[0]?.revision, "a changed token with the same connection id has a new revision")
+  resolved = { type: "oauth", access: "access-a", refresh: "refresh-a", metadata: { scope: "channels:read", revision: "host-r1" } }
+  const third = await credentials(context, "work")
+  resolved = { type: "oauth", access: "access-a", refresh: "refresh-a", metadata: { scope: "channels:read", revision: "host-r2" } }
+  const fourth = await credentials(context, "work")
+  assert.notEqual(fourth[0]?.revision, third[0]?.revision, "a host-supplied revision change is trusted and detected")
+})
+
+test("credentials refuses when the active connection changes while resolving", async () => {
+  let activeCalls = 0
+  const context: WebContext = {
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      get: async ({ integrationID }) => ({
+        data: {
+          id: integrationID,
+          connections: [
+            { type: "credential", id: "cred-old", label: "Old", method: "oauth" },
+            { type: "credential", id: "cred-new", label: "New", method: "oauth" },
+          ],
+        },
+      }),
+      connection: {
+        active: async () => {
+          activeCalls += 1
+          return activeCalls === 1 ? { type: "credential", id: "cred-old" } : { type: "credential", id: "cred-new" }
+        },
+        resolve: async (connection) => ({
+          type: "oauth",
+          access: `access-${(connection as { readonly id: string }).id}`,
+          refresh: "refresh",
+        }),
+      },
+    },
+  }
+  await assert.rejects(
+    () => credentials(context, "work"),
+    /UNAVAILABLE: the active Slack credential for the account "work" changed while its credentials were being resolved/,
+  )
+})
+
+test("web provider identity returns a trusted revision and refuses credential changes during auth.test", async () => {
+  let resolveCalls = 0
+  let stable = true
+  const context = {
+    tool: { list: async () => [] },
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      get: async ({ integrationID }: { readonly integrationID: string }) => ({
+        data: { id: integrationID, connections: [{ type: "credential", id: "cred-work", label: "Slack", method: "oauth" }] },
+      }),
+      connection: {
+        active: async () => ({ type: "credential", id: "cred-work" }),
+        resolve: async () => {
+          resolveCalls += 1
+          return stable
+            ? { type: "oauth", access: "access-stable", refresh: "refresh-stable" }
+            : { type: "oauth", access: `access-${resolveCalls}`, refresh: `refresh-${resolveCalls}` }
+        },
+      },
+    },
+  }
+  const provider = createSlackProvider(context as never)
+  const stub = (async () => ({
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({ ok: true, team_id: "T0AAWORK01", user_id: "U0AAANA001" }),
+  })) as unknown as typeof globalThis.fetch
+  const identity = await withFetch(stub, () => provider.identity("work"))
+  assert.ok(identity.credentialRevision !== undefined, "OAuth identity carries the trusted revision it was verified with")
+  stable = false
+  resolveCalls = 1
+  await withFetch(stub, () =>
+    assert.rejects(
+      () => provider.identity("work"),
+      /UNAVAILABLE: the Slack credential for the account "work" changed while auth.test was running/,
+    ),
+  )
+})
+
+test("web provider refuses a sign-in marked needs_auth during auth.test", async () => {
+  let revoked = false
+  const context = {
+    tool: { list: async () => [] },
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      get: async ({ integrationID }: { readonly integrationID: string }) => ({
+        data: { id: integrationID, connections: [{ type: "credential", id: "cred-work", label: "Slack", method: "oauth" }] },
+      }),
+      connection: {
+        active: async () => ({
+          type: "credential",
+          id: "cred-work",
+          ...(revoked ? { status: { status: "needs_auth", message: "revoked during auth" } } : {}),
+        }),
+        resolve: async () => ({ type: "oauth", access: "access-stable", refresh: "refresh-stable" }),
+      },
+    },
+  }
+  const provider = createSlackProvider(context as never)
+  const stub = (async () => {
+    revoked = true
+    return {
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ ok: true, team_id: "T0AAWORK01", user_id: "U0AAANA001" }),
+    }
+  }) as unknown as typeof globalThis.fetch
+  await withFetch(stub, () =>
+    assert.rejects(
+      () => provider.identity("work"),
+      /NEEDS_SIGN_IN: .*no usable Slack sign-in|NEEDS_SIGN_IN: the Slack credential for the account "work" is no longer available/,
+    ),
+  )
+})
+
+test("web provider accounts rechecks the credential binding after async auth.test", async () => {
+  let resolveCalls = 0
+  let stable = true
+  const context = {
+    tool: { list: async () => [] },
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      get: async ({ integrationID }: { readonly integrationID: string }) => ({
+        data: { id: integrationID, connections: [{ type: "credential", id: "cred-work", label: "Slack", method: "oauth" }] },
+      }),
+      connection: {
+        active: async () => ({ type: "credential", id: "cred-work" }),
+        resolve: async () => {
+          resolveCalls += 1
+          return stable
+            ? { type: "oauth", access: "access-stable", refresh: "refresh-stable" }
+            : { type: "oauth", access: `access-${resolveCalls}`, refresh: `refresh-${resolveCalls}` }
+        },
+      },
+    },
+  }
+  const provider = createSlackProvider(context as never)
+  const stub = (async () => ({
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({ ok: true, team_id: "T0AAWORK01", user_id: "U0AAANA001" }),
+  })) as unknown as typeof globalThis.fetch
+  const accounts = await withFetch(stub, () => provider.accounts("work"))
+  assert.equal(accounts[0]?.credentialID, "cred-work")
+  assert.ok(accounts[0]?.credentialRevision !== undefined)
+  assert.equal(accounts[0]?.identity.credentialRevision, accounts[0]?.credentialRevision)
+  stable = false
+  resolveCalls = 0
+  await withFetch(stub, () =>
+    assert.rejects(
+      () => provider.accounts("work"),
+      /UNAVAILABLE: the Slack credentials for the account "work" changed while auth.test was running/,
+    ),
+  )
 })
 
 test("each alias's read runs that alias's own server tool", async () => {
@@ -707,6 +940,79 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
   assert.equal(brokerCalls, 6)
 })
 
+test("broker accounts expose no trusted credential revision and refuse a token change during auth.test", async () => {
+  let token = ["xoxp", "broker", "one"].join("-")
+  const provider = createSlackProvider(
+    { ...webContext({ connected: false }), tool: { list: async () => [] } } as never,
+    () => policyOf(undefined, DEFAULT_SCOPES),
+    {
+      isBroker: (alias) => alias === "corp",
+      resolve: async () => token,
+      current: () => token,
+    },
+  )
+  const stableStub = (async () => ({
+    status: 200,
+    headers: { get: () => null },
+    json: async () => ({ ok: true, team_id: "T0AACORP01", user_id: "U0AACORP01" }),
+  })) as unknown as typeof globalThis.fetch
+  const accounts = await withFetch(stableStub, () => provider.accounts("corp"))
+  assert.equal(accounts[0]?.credentialID, "broker:corp")
+  assert.equal(accounts[0]?.credentialRevision, undefined, "a broker alias does not invent a credential revision")
+  assert.equal((await withFetch(stableStub, () => provider.identity("corp"))).credentialRevision, undefined)
+
+  const movingStub = (async () => {
+    token = ["xoxp", "broker", "two"].join("-")
+    return {
+      status: 200,
+      headers: { get: () => null },
+      json: async () => ({ ok: true, team_id: "T0AACORP01", user_id: "U0AACORP01" }),
+    }
+  }) as unknown as typeof globalThis.fetch
+  await withFetch(movingStub, () =>
+    assert.rejects(
+      () => provider.identity("corp"),
+      /UNAVAILABLE: the broker credential for the account "corp" changed while auth.test was running/,
+    ),
+  )
+})
+
+test("broker token cache does not repopulate stale cache or last after a mid-flight invalidate", async () => {
+  const nowMs = 1_000_000
+  const endpoint = "http://127.0.0.1:4099/connector-tokens"
+  let fetchStartedResolve!: () => void
+  const fetchStarted = new Promise<void>((resolve) => {
+    fetchStartedResolve = resolve
+  })
+  let releaseResolve!: (value: string) => void
+  const release = new Promise<string>((resolve) => {
+    releaseResolve = resolve
+  })
+  let fetches = 0
+  const fresh = ["fresh", "slack", "value"].join("-")
+  const stale = ["stale", "slack", "value"].join("-")
+  const stub = (async (url: string) => {
+    assert.equal(url, endpoint)
+    fetches += 1
+    if (fetches === 1) {
+      fetchStartedResolve()
+      const accessToken = await release
+      return { status: 200, text: async () => JSON.stringify({ accessToken, expiresAt: Math.floor((nowMs + 120_000) / 1000) }) }
+    }
+    return { status: 200, text: async () => JSON.stringify({ accessToken: fresh, expiresAt: Math.floor((nowMs + 120_000) / 1000) }) }
+  }) as unknown as typeof globalThis.fetch
+  const cache = createBrokerTokenCache({ endpointFor: () => endpoint, fetch: stub, now: () => nowMs })
+  const pending = cache.resolve("corp", "auth.test", undefined, { sessionID: "ses_invalidate" })
+  await fetchStarted
+  cache.invalidate("corp", "ses_invalidate")
+  releaseResolve(stale)
+  await pending
+  assert.equal(cache.current("corp", "ses_invalidate"), undefined, "the mid-flight stale token did not repopulate cache or last")
+  const next = await cache.resolve("corp", "auth.test", undefined, { sessionID: "ses_invalidate" })
+  assert.equal(next, fresh)
+  assert.equal(cache.current("corp", "ses_invalidate"), fresh)
+})
+
 test("broker resolver supports env fallback, globalThis bridge, preserves sign-in URLs on NEEDS_SIGN_IN, and maps 401/403/5xx cleanly", async () => {
   const ev = ["xoxp", "env", "ok"].join("-")
   const bv = ["xoxp", "bridge", "ok"].join("-")
@@ -818,4 +1124,41 @@ test("broker resolver supports env fallback, globalThis bridge, preserves sign-i
     if (prevSessionBridge === undefined) delete (globalThis as Record<symbol, unknown>)[sym]
     else (globalThis as Record<symbol, unknown>)[sym] = prevSessionBridge
   }
+})
+
+test("conversation reads is_im and is_mpim and marks missing flags unknown", async () => {
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const stub = (body: Record<string, unknown>) =>
+    (async () => ({ status: 200, headers: { get: () => null }, json: async () => body })) as unknown as typeof globalThis.fetch
+
+  const pub = await withFetch(stub({ ok: true, channel: { id: "C0AAWORK01", name: "research", is_im: false, is_mpim: false, is_private: false, num_members: 3 } }), () =>
+    provider.conversation("work", "C0AAWORK01"),
+  )
+  assert.equal(pub.kind, "public")
+  assert.equal(pub.kindUnknown, undefined)
+
+  const mpim = await withFetch(stub({ ok: true, channel: { id: "C0AAMPIM01", name: "mpdm-a--b-1", is_im: false, is_mpim: true, is_private: true } }), () =>
+    provider.conversation("work", "C0AAMPIM01"),
+  )
+  assert.equal(mpim.kind, "mpim")
+  assert.equal(mpim.kindUnknown, undefined)
+
+  const unknown = await withFetch(stub({ ok: true, channel: { id: "C0AAUNKW01", name: "maybe-channel" } }), () =>
+    provider.conversation("work", "C0AAUNKW01"),
+  )
+  assert.equal(unknown.kindUnknown, true)
+})
+
+test("file reads files.info and returns undefined when files:read is unavailable", async () => {
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const found = await withFetch(
+    (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: true, file: { id: "F0AAFILE001", name: "q4-budget.pdf", title: "Q4 Budget" } }) })) as unknown as typeof globalThis.fetch,
+    () => provider.file!("work", "F0AAFILE001"),
+  )
+  assert.deepEqual(found, { id: "F0AAFILE001", name: "q4-budget.pdf", title: "Q4 Budget" })
+  const missing = await withFetch(
+    (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "missing_scope", needed: "files:read" }) })) as unknown as typeof globalThis.fetch,
+    () => provider.file!("work", "F0AAFILE001"),
+  )
+  assert.equal(missing, undefined)
 })

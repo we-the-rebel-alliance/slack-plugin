@@ -19,7 +19,7 @@ import { effectiveOAuth } from "../options.ts"
 import { policyOf, shortfallsFor } from "../scopes.ts"
 import type { HandlerContext } from "./index.ts"
 
-/** The contract's owner for a Slack sign-in: the user, with the workspace and grid as organizations. */
+/** The contract's owner for a Slack sign-in: the user, with the workspace and grid as organisations. */
 export function ownerOf(identity: SlackIdentity): {
   readonly id: string
   readonly label: string
@@ -49,7 +49,13 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     try {
       const identity = await context.provider.identity(profile.alias, options.signal, options.sessionID)
       const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes
-      const shortfalls = identity.scopes === undefined ? [] : shortfallsFor(policyOf(profile.profile, offered), identity.scopes)
+      const shortfalls = identity.scopes === undefined ? [] : [...shortfallsFor(policyOf(profile.profile, offered), identity.scopes)]
+      if (identity.credentialRevision === undefined || identity.credentialRevision === "") {
+        shortfalls.push({
+          what: "Slack: use direct_list and direct_thread_read with a trusted credential revision (this sign-in path provides none)",
+          fix: "none",
+        })
+      }
       signals[profile.alias] = {
         state: "ready",
         owner: ownerOf(identity),
@@ -106,7 +112,7 @@ const EMPTY_INPUT = { type: "object", properties: {}, additionalProperties: fals
 /** The status handler: one probe-like `auth.test` per alias, then the contract's answer. */
 export function statusHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Read the Slack plugin's state: its host range, every account alias with its owner and what it cannot do yet, and the next step when one is not ready.",
+    description: "Slack: read plugin status, host range, each account alias with owner, shortfalls and next step.",
     input: EMPTY_INPUT,
     output: STATUS_SCHEMA,
     async run(_input, call) {

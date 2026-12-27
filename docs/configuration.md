@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.13",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -25,7 +25,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `accounts` | object | none | One profile per account alias. Each alias is one Slack workspace with its own sign-in. |
 | `oauth` | object | none | The Slack app the sign-ins use. Set client_id here, or paste it in /connect under "Slack app client ID". |
 | `events` | object | none | What the workspace source reads when a call names no channels. A private channel's history needs groups:history, which is not a default scope. |
-| `allowUntestedHost` | boolean | `false` | Start outside the tested OpenCode range. |
+| `allowUntestedHost` | boolean | `false` | Accepted and has no effect; another OpenCode release starts and is reported as untested by status. |
 | `connectorTokenEndpoint` | string | none | Optional host connector-token broker URL for broker-mode accounts. |
 <!-- /generated:configuration -->
 
@@ -33,13 +33,13 @@ Every option is set in the plugin's entry in `opencode.json`:
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `events.channels` | list of ids | `[]` | The channel and direct-message ids a read uses when its call names no scope. A private channel's history needs `groups:history`, which is not a default scope. |
+| `events.channels` | list of ids | `[]` | The channel ids a read uses when its call names no scope. Direct and group direct messages are refused by `events_list` (use `direct_list`). A private channel's history needs `groups:history`, which is not a default scope. |
 | `oauth.client_id` | string | none | The Slack app's client ID. The `/connect` "Slack app client ID" entry sets it otherwise. |
 | `oauth.client_secret` | string | none | Only for a Slack app without PKCE; prefer `{env:SLACK_CLIENT_SECRET}`. |
 | `oauth.redirect_uri` | string | `http://localhost:8765/callback` | A redirect URL registered on the app. |
 | `oauth.callback_port` | integer | none | The local port a proxy forwards an `https:` redirect to; set only with an `https:` redirect. |
 | `oauth.scopes` | list of scopes | the plugin's default list | The most Slack user scopes any sign-in may ask for. |
-| `oauth.auth_server_metadata_url` | string | none | An OAuth metadata document to read instead of Slack's. |
+| `oauth.auth_server_metadata_url` | string | none | An OAuth authorisation-server metadata document to read instead of Slack's. |
 | `accounts.<alias>.access` | `read` \| `write` | `"write"` | What that alias's sign-in asks Slack for: Read-only or Read and write. |
 | `accounts.<alias>.scopes` | list of scopes | the alias uses `oauth.scopes` | The most user scopes that alias's sign-in may ask for. |
 | `accounts.<alias>.attribution` | boolean | `true` | Say in every message the plugin posts through that alias that an agent sent it, as a last line. Set it to `false` to turn the line off for that alias alone. |
@@ -103,22 +103,25 @@ read. It holds `chat:write`, which the actions use to post, edit, schedule and d
 
 ## Channels
 
-`events.channels` is the list of ids a read uses when its call names no scope. A private channel's history needs
-`groups:history`, which is not a default scope: add it to the app and to `oauth.scopes` before reading a `G…` channel
-that is private. `channels:write` and `groups:write` are default: Slack's `slack_create_conversation` tool uses them to
-create a channel and invite people to it, the `channel_invite` commit uses them to invite people to a channel that
-already exists, and the `mark_read` commit uses them for a channel. A direct or group message marked read needs
-`im:write` or `mpim:write`, which are not default.
+`events.channels` is the list of ids a read uses when its call names no scope. A `thread_read` with no scope or an empty
+scope reads only a thread in these channels; an explicit scope names the channel when this list is empty and is
+narrowed to this list when it is set, so neither a missing scope nor an empty one expands authority. A private
+channel's history needs `groups:history`, which is not a default scope: add it to the app and to `oauth.scopes` before
+reading a `G…` channel that is private. `channels:write` and `groups:write` are default: the `slack.channel-create`
+commit runs Slack's `slack_create_conversation` tool with them to create a channel and invite people to it, the
+`channel_invite` commit uses them to invite people to a channel that already exists, and the `mark_read` commit uses them
+for a channel. The four raw send tools stay denied and the action-backed raw mutation tools ask every time on direct calls; these scopes serve their declared actions. A direct or group message
+marked read needs `im:write` or `mpim:write`, which are not default.
 
 ## Access
 
 The plugin's `access` is `all` (the default), `ask-changes` or `read-only`. It is the ceiling; no option widens it. A
 method's `effect: deny` is denied at every level, `all` included, until a later allow rule names it for one agent or
-tool. `allowUntestedHost` lets the plugin start outside `>=2.5.1 <2.7.0`; leave it off.
+tool; an `effect: ask` read asks freshly every time with `metadata.required: true` and no saved answer. `allowUntestedHost` is accepted and has no effect. Another OpenCode release starts and is reported as untested by status; only a missing required host function refuses, and names it.
 
 An account's `access` is the person's sign-in choice, separate from the plugin's access: `read` asks Slack for the read
 scopes only, and `write` (the default) asks for the read and write scopes. A host shows the choice and may preselect it;
-a `sign_in` shortfall's `signIn` answer carries the choice that would allow a missing scope.
+a "sign_in" shortfall's `signIn` answer carries the choice that would allow a missing scope.
 
 ## Accounts
 

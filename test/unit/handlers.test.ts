@@ -5,6 +5,9 @@
  * answer is asserted, never a call the test invented.
  */
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { afterEach, beforeEach, test } from "node:test"
 import type { AgentLike, PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
@@ -35,7 +38,8 @@ afterEach(() => {
 })
 
 const SINCE = "2026-11-17T00:00:00Z"
-const WORK_SCOPE = { channels: ["C0AAWORK01", "D0AAKAI001"] }
+const WORK_SCOPE = { channels: ["C0AAWORK01"] }
+const WORK_CHANNELS_SCOPE = { channels: ["C0AAWORK01", "G0AAWORK02"] }
 const WORK_THREAD = "slack-thread:C0AAWORK01:1794996900.000100"
 /** A token-shaped fake, assembled at runtime so no file in the repository carries a credential-shaped literal. */
 const FAKE_TOKEN = ["9f8e7d6c5b4a39", "281706f5e4d3c2b1a0"].join("")
@@ -65,7 +69,7 @@ test("events_list lists the confirmed channels oldest first, as contract events"
   assert.equal(page.trust, "untrusted")
   assert.equal(page.plugin, "@we-the-rebel-alliance/slack-plugin")
   assert.equal(page.owner.id, "slack:U0AAANA001")
-  assert.deepEqual(page.events.map((event) => event.external_id), ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200", "D0AAKAI001:1795065000.000400", "C0AAWORK01:1795075200.000300"])
+  assert.deepEqual(page.events.map((event) => event.external_id), ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200", "C0AAWORK01:1795075200.000300"])
   for (const event of page.events) assert.match(event.hash, /^sha256:[0-9a-f]{64}$/)
   assert.match(page.events[0]!.occurred_at, /^2026-11-18T/)
   assert.equal(page.more, false)
@@ -89,13 +93,13 @@ test("events_list never skips a same-timestamp event across a page boundary", as
   const provider = withProvider({
     readChannel: async (_alias, input) => {
       if (input.channel_id === "C0AAWORK01") return { messages: [{ ts: tie, user: "U0AAKAI001", name: "Kai Mensah", text: "first in the tie" }] }
-      if (input.channel_id === "D0AAKAI001") return { messages: [{ ts: tie, user: "U0AAKAI001", name: "Kai Mensah", text: "second in the tie" }] }
+      if (input.channel_id === "G0AAWORK02") return { messages: [{ ts: tie, user: "U0AAKAI001", name: "Kai Mensah", text: "second in the tie" }] }
       return { messages: [] }
     },
   })
   const table = handlersWith(provider)
   const read = (input: Readonly<Record<string, unknown>>) =>
-    table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_SCOPE, limit: 1, ...input }, callFor("work")) as Promise<{
+    table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_CHANNELS_SCOPE, limit: 1, ...input }, callFor("work")) as Promise<{
       events: { external_id: string; occurred_at: string }[]
       cursor: string
       more: boolean
@@ -104,7 +108,7 @@ test("events_list never skips a same-timestamp event across a page boundary", as
   assert.deepEqual(first.events.map((event) => event.external_id), ["C0AAWORK01:1795000000.000100"])
   assert.equal(first.more, true)
   const second = await read({ cursor: first.cursor })
-  assert.deepEqual(second.events.map((event) => event.external_id), ["D0AAKAI001:1795000000.000100"])
+  assert.deepEqual(second.events.map((event) => event.external_id), ["G0AAWORK02:1795000000.000100"])
   assert.equal(second.events[0]!.occurred_at, first.events[0]!.occurred_at)
   assert.equal(second.more, false)
   const third = await read({ cursor: second.cursor })
@@ -121,7 +125,7 @@ test("events_list keeps its since filter across every cursor page and repeats no
   const table = handlersWith(provider)
   const run = (input: Readonly<Record<string, unknown>>) => table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_SCOPE, ...input }, callFor("work")) as Promise<{ events: { external_id: string }[]; cursor: string }>
   const matching = (await run({})).events.map((event) => event.external_id)
-  assert.deepEqual(matching, ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200", "D0AAKAI001:1795065000.000400", "C0AAWORK01:1795075200.000300"])
+  assert.deepEqual(matching, ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200", "C0AAWORK01:1795075200.000300"])
 
   const seen: string[] = []
   let cursor: string | undefined
@@ -152,7 +156,43 @@ test("events_list refuses a message that holds a secret, for good", async () => 
 })
 
 test("events_list refuses a channel id the account cannot read", async () => {
-  await assert.rejects(() => run("events_list", { source: "workspace", since: SINCE, scope: { channels: ["C0ZZZZZZ99"] } }), /INPUT_INVALID:/)
+  await assert.rejects(() => run("events_list", { source: "workspace", since: SINCE, scope: { channels: ["C0ZZZZZZ99"] } }), /PERMISSION_DENIED:/)
+})
+
+test("events_list and thread_read refuse direct, group-direct and unverified conversations and point to direct_list/direct_thread_read", async () => {
+  let infoCalls = 0
+  const base = createFakeProvider()
+  const provider = withProvider({
+    conversation: async (alias, id, signal, sessionID) => {
+      infoCalls += 1
+      return base.conversation(alias, id, signal, sessionID)
+    },
+    readChannel: async () => {
+      throw new Error("readChannel must not run for a refused conversation")
+    },
+    readThread: async () => {
+      throw new Error("readThread must not run for a refused conversation")
+    },
+  })
+  const table = handlersWith(provider)
+  await assert.rejects(() => table["events_list"]!.run({ source: "workspace", since: SINCE, scope: { channels: ["D0AAKAI001"] } }, callFor("work")), /PERMISSION_DENIED: .*direct_list/)
+  assert.equal(infoCalls, 0, "D… id is refused without calling conversations.info")
+  await assert.rejects(() => table["thread_read"]!.run({ scope: { channels: ["D0AAKAI001"] }, fields: { thread: "slack-thread:D0AAKAI001:1795065000.000400" } }, callFor("work")), /PERMISSION_DENIED: .*direct_thread_read/)
+  assert.equal(infoCalls, 0, "D… thread id is refused without calling conversations.info")
+
+  // Group direct message (mpim) checked via conversations.info
+  await assert.rejects(() => table["events_list"]!.run({ source: "workspace", since: SINCE, scope: { channels: ["G0AAGRP001"] } }, callFor("work")), /PERMISSION_DENIED: .*direct_list/)
+  assert.equal(infoCalls, 1)
+  // Remembered for the session: a second call does not re-query conversations.info.
+  await assert.rejects(() => table["thread_read"]!.run({ scope: { channels: ["G0AAGRP001"] }, fields: { thread: "slack-thread:G0AAGRP001:1795081280.000100" } }, callFor("work")), /PERMISSION_DENIED: .*direct_thread_read/)
+  assert.equal(infoCalls, 1)
+
+  // Missing/unknown is_im and is_mpim flags refuse closed.
+  const unknownProvider = withProvider({
+    conversation: async (_alias, id) => ({ id, kind: "public", kindUnknown: true, archived: false }),
+  })
+  const unknownTable = handlersWith(unknownProvider)
+  await assert.rejects(() => unknownTable["events_list"]!.run({ source: "workspace", since: SINCE, scope: { channels: ["C0AAWORK01"] } }, callFor("work")), /PERMISSION_DENIED: .*could not confirm/)
 })
 
 test("thread_read answers the listed event's thread, oldest first", async () => {
@@ -164,6 +204,47 @@ test("thread_read answers the listed event's thread, oldest first", async () => 
 test("thread_read refuses a key this source did not write, and a thread outside the confirmed scope", async () => {
   await assert.rejects(() => run("thread_read", { fields: { thread: "not-a-thread" } }), /INPUT_INVALID:/)
   await assert.rejects(() => run("thread_read", { scope: WORK_SCOPE, fields: { thread: PERSONAL_THREAD } }), /PERMISSION_DENIED:/)
+})
+
+test("thread_read missing or empty scope inherits events.channels and never expands authority", async () => {
+  const configured = handlersWith(
+    createFakeProvider(),
+    [],
+    undefined,
+    undefined,
+    readOptions({ accounts: { work: {}, personal: {} }, events: { channels: ["C0AAWORK01"] } }),
+  )
+  const readConfigured = (input: Readonly<Record<string, unknown>>) => configured["thread_read"]!.run(input, callFor("work"))
+  const page = (await readConfigured({ fields: { thread: WORK_THREAD } })) as { events: { external_id: string }[] }
+  assert.deepEqual(page.events.map((event) => event.external_id), ["C0AAWORK01:1794996900.000100", "C0AAWORK01:1794997860.000200"])
+  const emptyScope = (await readConfigured({ scope: {}, fields: { thread: WORK_THREAD } })) as { events: { external_id: string }[] }
+  assert.equal(emptyScope.events.length, 2)
+  await assert.rejects(
+    () => readConfigured({ fields: { thread: "slack-thread:D0AAKAI001:1795065000.000400" } }),
+    /PERMISSION_DENIED:/,
+    "missing scope cannot read a channel outside events.channels",
+  )
+  await assert.rejects(() => readConfigured({ scope: { channels: [] }, fields: { thread: WORK_THREAD } }), /PERMISSION_DENIED:/)
+  await assert.rejects(() => readConfigured({ scope: { channels: ["D0AAKAI001"] }, fields: { thread: WORK_THREAD } }), /PERMISSION_DENIED:/)
+  await assert.rejects(
+    () => readConfigured({ scope: { channels: ["C0AAWORK01", "D0AAKAI001"] }, fields: { thread: "slack-thread:D0AAKAI001:1795065000.000400" } }),
+    /PERMISSION_DENIED:/,
+    "an explicit scope is narrowed to configured events.channels",
+  )
+
+  const unconfigured = fakeTable()
+  await assert.rejects(
+    () => unconfigured["thread_read"]!.run({ fields: { thread: WORK_THREAD } }, callFor("work")),
+    /PERMISSION_DENIED:/,
+    "a missing scope with no configured channel cannot expand",
+  )
+  await assert.rejects(
+    () => unconfigured["thread_read"]!.run({ scope: {}, fields: { thread: WORK_THREAD } }, callFor("work")),
+    /PERMISSION_DENIED:/,
+    "an empty scope with no configured channel cannot expand",
+  )
+  const explicit = (await unconfigured["thread_read"]!.run({ scope: WORK_SCOPE, fields: { thread: WORK_THREAD } }, callFor("work"))) as { events: unknown[] }
+  assert.equal(explicit.events.length, 2, "an explicit grant scope names its channel")
 })
 
 test("thread_read answers TOO_LARGE rather than cutting a thread", async () => {
@@ -411,6 +492,32 @@ test("status says needs_sign_in for an alias with no sign-in", async () => {
   assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "needs_sign_in"], ["personal", "ready"]])
 })
 
+test("status keeps honest identity readiness and reports a direct-binding shortfall when no trusted credential revision exists", async () => {
+  const fake = createFakeProvider()
+  const provider = withProvider({
+    identity: async (alias, signal, sessionID) => {
+      const { credentialRevision: _ignored, ...identity } = await fake.identity(alias, signal, sessionID)
+      return identity
+    },
+  })
+  const table = handlersWith(provider)
+  const answer = (await table["status"]!.run({}, callFor("default"))) as {
+    state: string
+    accounts: { alias: string; state: string; owner?: { id: string }; shortfalls?: StatusShortfall[] }[]
+    nextStep: string | null
+  }
+  assert.equal(answer.state, "ready")
+  assert.deepEqual(answer.accounts.map((entry) => [entry.alias, entry.state]), [["work", "ready"], ["personal", "ready"]])
+  assert.deepEqual(answer.accounts[0]!.shortfalls, [
+    {
+      what: "Slack: use direct_list and direct_thread_read with a trusted credential revision (this sign-in path provides none)",
+      fix: "none",
+    },
+  ])
+  assert.equal(answer.accounts[0]!.owner?.id, "slack:U0AAANA001")
+  assert.equal(answer.nextStep, null)
+})
+
 test("status reports an unreadable agent list as error, never zero", async () => {
   const answer = (await fakeTable()["status"]!.run({}, callFor("default", { unguarded: async () => ({ ok: false as const, error: "the agent list could not be read" }) }))) as {
     state: string
@@ -485,7 +592,7 @@ test("slack.revoke previews and commits end-to-end through register and act", as
     },
     tool: {
       transform: async (cb) => {
-        cb({ namespace: () => undefined, add: () => undefined })
+        cb({ namespace: () => undefined, add: () => undefined, list: () => [], update: () => undefined })
         return { dispose: async () => undefined }
       },
     },
@@ -496,7 +603,11 @@ test("slack.revoke previews and commits end-to-end through register and act", as
       },
     },
   }
-  const registration = await register(regCtx, manifest, table, { telemetry: { version } })
+  const journalDirectory = mkdtempSync(join(tmpdir(), "slack-handlers-"))
+  const registration = await register(regCtx, manifest, table, {
+    telemetry: { version },
+    execution: { path: join(journalDirectory, "execution.sqlite") },
+  })
   try {
     const installed = {
       package: packageName,
@@ -539,5 +650,66 @@ test("slack.revoke previews and commits end-to-end through register and act", as
     assert.deepEqual(revoked, ["work"])
   } finally {
     await registration.dispose()
+    rmSync(journalDirectory, { recursive: true, force: true })
   }
+})
+
+test("Decision 0091: Slack message events carry kind message and channel_id/ts ids, and appliesTo.events matches", async () => {
+  const table = fakeTable()
+  const workspace = (await table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_SCOPE }, callFor("work"))) as {
+    events: { kind: string; external_id: string; ids?: Record<string, unknown> }[]
+  }
+  const mentions = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work"))) as {
+    events: { kind: string; external_id: string; ids?: Record<string, unknown> }[]
+  }
+  const direct = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as {
+    events: { kind: string; external_id: string; ids?: Record<string, unknown> }[]
+  }
+  const all = [...workspace.events, ...mentions.events, ...direct.events]
+  assert.ok(all.length > 0, "the fake lists message events")
+  for (const event of all) {
+    assert.equal(event.kind, "message", event.external_id)
+    assert.deepEqual(Object.keys(event.ids ?? {}).sort(), ["channel_id", "ts"], event.external_id)
+    assert.equal(`${String(event.ids?.["channel_id"])}:${String(event.ids?.["ts"])}`, event.external_id)
+  }
+  let mapped = 0
+  for (const action of manifest.actions) {
+    const declared = new Set(Object.keys(action.input?.properties ?? {}))
+    for (const binding of action.appliesTo?.events ?? []) {
+      mapped += 1
+      for (const [field, source] of Object.entries(binding.input)) {
+        assert.ok(declared.has(field), `${action.id} maps declared field ${field}`)
+        if (source.startsWith("ids.")) {
+          const key = source.slice("ids.".length)
+          assert.ok(all.every((event) => event.ids !== undefined && Object.hasOwn(event.ids, key)), `${action.id}: every message event carries ids.${key}`)
+        }
+      }
+      if (binding.promptField !== undefined) assert.equal(Object.hasOwn(binding.input, binding.promptField), false)
+    }
+  }
+  assert.ok(mapped >= 6, "Slack maps its message actions")
+  const reply = manifest.actions.find((action) => action.id === "slack.reply")
+  assert.deepEqual(reply?.appliesTo?.events, [
+    { kind: "message", input: { account: "account", permalink: "url" }, promptField: "text" },
+  ])
+})
+
+test("Decision 0091: unhosted status, events and probe claim no verified issuer, person, project or grant", async () => {
+  const table = fakeTable()
+  const forbidden = new Set(["issuer", "issuer_verified", "principal", "person", "project", "project_id", "grant", "grants", "verified"])
+  const page = await table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_SCOPE }, callFor("work"))
+  const status = await table["status"]!.run({}, callFor("work"))
+  const probe = await table["probe"]!.run({ source: "workspace", scope: WORK_SCOPE }, callFor("work"))
+  const walk = (held: unknown, path: string): void => {
+    if (Array.isArray(held)) {
+      for (const [index, item] of held.entries()) walk(item, `${path}[${index}]`)
+      return
+    }
+    if (typeof held !== "object" || held === null) return
+    for (const [key, value] of Object.entries(held as Record<string, unknown>)) {
+      assert.equal(forbidden.has(key), false, `${path}.${key} claims verified authority`)
+      walk(value, `${path}.${key}`)
+    }
+  }
+  walk({ page, status, probe }, "")
 })

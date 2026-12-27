@@ -12,8 +12,8 @@ runs the unit tests with Node 24's own test runner.
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is built from `src/index.ts` with esbuild; commit the result |
 | `npm test` | the unit tests pass |
-| `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.6.4 host |
-| `npm run test:host` | the real 2.6.4 host registers every shipped skill and the `/slack` command |
+| `npm run test:pack` | the tarball carries the files whitelist, installs with no runtime dependencies, and starts in the embedded 2.6.7 host |
+| `npm run test:host` | the real 2.6.7 host registers every shipped skill and the `/slack` command |
 | `npm run actionlint` | every workflow parses as a workflow, in CI |
 | `npm run brand` | `scripts/check-brand.sh`: no product brand in the repository's paths or text; CI also runs `--self-test` |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, the forbidden patterns and no bundled kit |
@@ -32,7 +32,7 @@ python3 -B product/test_guide.py
 python3 -B product/guide.py --preview .cache/guide
 ```
 
-Open `.cache/guide/slack-guide.html` offline. CI attaches the candidate and checksums for seven days.
+Open `.cache/guide/slack-guide.html` offline. CI attaches the guide preview and checksums for seven days.
 The preview marks both JSON files with `candidate: true`. The [release procedure](release.md#portable-guide)
 describes the tagged files.
 
@@ -50,38 +50,47 @@ coverage, fragment links, reproducibility, audience separation and release archi
 |---|---|
 | `test/unit/accounts.test.ts` | the Slack-app client ID, one server per alias, the sign-in choice's scopes and no direct OAuth server without a client ID |
 | `test/unit/actions.test.ts` | every write the plugin owns is an action commit, every preview is a read-only plan, and every action input property has a title |
+| `test/unit/beta-contract.test.ts` | the v2 manifest, consent projection, source classification and bus signals, Slack-routed tool descriptions within 300 characters and a namespace summary within 400, all eighteen action titles/effects/reversibility/forms, the four raw send denials, the sensitive reads and channel classification, account aliases, the four confirmation paths with valid synthetic plans, exact principal and workspace binding with same-workspace reauth refusal for every action, and skill and sign-in copy |
 | `test/unit/attribution.test.ts` | the agent line every send and reply posts, the alias that turns it off, and the commit that posts the planned text |
 | `test/unit/channel-invite.test.ts` | the `slack.channel-invite` declaration and preview, public and private invites, the single already-there case and the refused mixed list, the other refusals, a refused plan, the act door and the read-only denial |
 | `test/unit/contract-pin.test.ts` | the contract is pinned to one release tag, and the lockfile, the NOTICE and the two contract pages name the same release |
 | `test/unit/dependencies.test.ts` | the lockfile resolves every cross-spawn at 7.1.0 or later, and the manifest's override holds it there |
-| `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, and the one delete |
-| `test/unit/direct-list.test.ts` | the `slack.direct` source: direct and group messages, mentions and own replies, the 45-second lookback cursor and `self: true` |
+| `test/unit/delete.test.ts` | the `slack.delete` declaration, another person's message refused at the preview and the commit, a changed message refused before deletion, and the one delete |
+| `test/unit/direct-list.test.ts` | the `slack.direct` source: direct and group messages, mentions and own replies, the 45-second lookback cursor, `self: true`, distinct immutable bounded expiring page snapshots bound to account/workspace/user/session/trusted credential revision, stable thread keys and hashes without random handles, entry-pinned snapshots against new membership during an outstanding read, exact membership in both directions with partial/empty detail refusal, legacy/unknown/stale/evicted/account/user/session/reauth/revision/revocation refusals including post-await changes, simultaneous pages, unsupported sign-in paths, secrets refusing the whole detail, workspace thread reads selecting exact members and refusing incomplete page budgets |
 | `test/unit/dist.test.ts` | the committed bundle is the server entry, and a fresh bundle leaves it unchanged |
 | `test/unit/doc-drift.test.ts` | no page names another OpenCode release or plugin version, every install tag matches `package.json`, the tested release sits inside the host range, the testing page lists every test file, and the changelog holds one section per version |
-| `test/unit/extra-actions.test.ts` | every remaining write action: its declaration, its preview's confirm fields (with `reaches` cut to 20 for a channel creation of up to 100 people), its one write with Slack's own parameter names, an account mismatch refused, the act door, the register's replay, the `channels_snapshot` rows, kinds, invalid ids and truncation, and the read-only denial |
+| `test/unit/extra-actions.test.ts` | every remaining write action: its declaration, its preview's confirm fields (with `reaches` cut to 20 for a channel creation of up to 100 people), its one write with Slack's own parameter names, an account mismatch refused, edit and delete exact-state and agent-line checks, the act door, the register's replay, the `channels_snapshot` rows, kinds, invalid ids and truncation, and the read-only denial |
 | `test/unit/fixture.test.ts` | the committed conformance recording is what the handlers answer now |
-| `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices and a scope the app does not offer |
+| `test/unit/handlers.test.ts` | every handler, over two synthetic workspaces, with `status` shortfalls for both sign-in choices, a scope the app does not offer, a direct-binding shortfall without a trusted revision while identity readiness stays honest, and `thread_read` scope confinement |
 | `test/unit/mark-read.test.ts` | the `slack.mark-read` declaration and preview, its two refusals, the act door, the register's single use of the plan and the read-only denial |
 | `test/unit/notice.test.ts` | every package inlined in the bundle has its licence in `NOTICE` |
-| `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, `SLACK_OAUTH_*` environment pair, loopback default), the URL and port refusals, the `callback_port` forwarding and the discovery preservation when no redirect is set |
-| `test/unit/presentation.test.ts` | the provider, artwork, administrator setup, scope descriptions, narrowed sign-in and broker behaviour |
-| `test/unit/provider.test.ts` | Slack's two answer shapes, `auth.test`, the Web API refusals, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`, the alias's own tool through `invoke`, and the per-alias credential |
-| `test/unit/raw-writes.test.ts` | Slack's raw write tools denied at every access level and for every alias |
+| `test/unit/oauth-redirect.test.ts` | the OAuth redirect precedence (alias, top-level, `SLACK_OAUTH_` environment pair, loopback default), the URL and port refusals, the `callback_port` forwarding and the discovery preservation when no redirect is set |
+| `test/unit/presentation.test.ts` | the provider, artwork, administrator setup, scope descriptions, narrowed sign-in, broker behaviour, neutral and two alternate-brand screens, callback, wrong-account and limited-grant views |
+| `test/unit/provider.test.ts` | Slack's two answer shapes including refusal of malformed entries and contradictory `has_more`/cursor pages, `auth.test`, the Web API refusals, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`, the alias's own tool through `invoke`, per-alias credential revisions, and post-resolution/auth credential rechecks for OAuth and broker paths |
+| `test/unit/raw-writes.test.ts` | Slack's raw send tools denied at every access level and for every alias, with the raw reaction tool following its write class |
 | `test/unit/release.test.ts` | the release calls the org's reusable plugin release, pinned to a full commit, on the public runner |
-| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that calls Slack not at all and keeps the act door's checks, and the commit's one post |
+| `test/unit/reply.test.ts` | the `slack.reply` declaration, a preview that verifies the principal and keeps the act door's checks, and the commit's one post |
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
 | `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
 | `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
 | `test/unit/source-category.test.ts` | every declared source resolves to the `chat` category through `sourceCategoryOf` |
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
-| `test/pack/pack.test.ts` | the packed tarball's file set, consumer imports of both JSON exports and all three icons, and its start in the real embedded host |
-| `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.6.4 host |
+| `test/unit/tool-route.test.ts` | the eight tool-backed actions: preview and commit on stock OpenCode, required confirmation metadata without save, direct raw calls asking every time, and each commit's single inner call allowance |
+| `test/pack/pack.test.ts` | the packed tarball's file set, v2 manifest, consumer imports of both JSON exports and all three icons, its start in the real embedded 2.6.7 host and untested status on another OpenCode version, refusing only when a required host function is missing |
+| `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.6.7 host |
 
 ## The conformance fixture
 
 `fixtures/conformance.json` is recorded from the plugin's own handlers over the two synthetic workspaces. It carries the
-personal account's Read-only shortfalls and a recorded `SCOPE_MISSING` refusal with its provider-admin shortfall. After
-a handler change, record it again and commit the result:
+personal account's Read-only shortfalls, a recorded `SCOPE_MISSING` refusal with its provider-admin shortfall, and
+declined confirmation calls for mark-read, delete, edit, schedule and send. The recorded `slack.direct.thread` case
+takes the stable `thread` field of an actual selected direct event and records its whole-page answer from the live
+selected-page snapshot; the arbitrary channel key records a `PERMISSION_DENIED` refusal. `plugin-kit check` still
+reports eighteen unresolved `T1.rpc-confirmation` warnings, one for each action commit, because the conformance host has
+no Slack sign-in and so gets no plan to commit. The action answers in the fixture are recorded from the plugin's own
+handlers over `test/support/fake.ts`. The fixture keeps valid synthetic plan inputs and declined commits, and the unit
+tests prove the allow-only refusals, declined asks, and approved replay. After a handler change, record it again and
+commit the result:
 
 ```sh
 SLACK_RECORD=1 node --test test/unit/fixture.test.ts

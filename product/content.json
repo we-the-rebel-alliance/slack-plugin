@@ -89,18 +89,12 @@
       "id": "collaborate",
       "name": "Work with lists and canvases",
       "area": "Collaboration",
-      "status": "Conditional",
-      "benefit": "Read a shared canvas or list, create one, and add or update its records where Slack allows it.",
-      "setup": "The workspace server must offer these tools. Each change is previewed, then committed after the person confirms.",
+      "status": "Limited",
+      "benefit": "Read a shared canvas or list, and create or update one where Slack allows it.",
+      "setup": "Use a writable alias with the required Slack scopes. Each change is previewed and asks once when it is committed. Slack's own canvas and list tools ask every time.",
       "operations": [
         "mcp:slack_read_canvas",
         "mcp:slack_read_list",
-        "mcp:slack_add_list_record",
-        "mcp:slack_create_canvas",
-        "mcp:slack_create_list",
-        "mcp:slack_update_canvas",
-        "mcp:slack_update_list",
-        "mcp:slack_update_list_record",
         "plan_canvas_create",
         "canvas_create",
         "plan_canvas_update",
@@ -112,23 +106,29 @@
         "plan_list_record_add",
         "list_record_add",
         "plan_list_record_update",
-        "list_record_update"
+        "list_record_update",
+        "mcp:slack_add_list_record",
+        "mcp:slack_create_canvas",
+        "mcp:slack_create_list",
+        "mcp:slack_update_canvas",
+        "mcp:slack_update_list",
+        "mcp:slack_update_list_record"
       ]
     },
     {
       "id": "conversation-tools",
       "name": "Start conversations and add reactions",
       "area": "Collaboration",
-      "status": "Conditional",
-      "benefit": "Create a channel with named people in it, find an emoji, or inspect reactions through the tools Slack offers.",
-      "setup": "Requires the corresponding server tools and Slack permissions. A channel creation is previewed, then committed.",
+      "status": "Limited",
+      "benefit": "Find an emoji or inspect reactions through the tools Slack offers, and prepare a channel creation with named people.",
+      "setup": "Use a writable alias with the required Slack scopes. A channel creation is previewed and asks once when it is committed. Slack's own channel creation tool asks every time.",
       "operations": [
-        "mcp:slack_create_conversation",
         "mcp:slack_search_emojis",
-        "mcp:slack_add_reaction",
         "mcp:slack_get_reactions",
         "plan_channel_create",
-        "channel_create"
+        "channel_create",
+        "mcp:slack_add_reaction",
+        "mcp:slack_create_conversation"
       ]
     },
     {
@@ -136,12 +136,27 @@
       "name": "Request an upload location",
       "area": "Files",
       "status": "Limited",
-      "benefit": "Request an upload address, then share the uploaded file with the reviewed send action. The raw completion tool is denied.",
-      "setup": "Requires a writable account. The address request is previewed, then committed.",
+      "benefit": "Request an upload address, then share the uploaded file with the reviewed send action.",
+      "setup": "Use a writable alias with the required Slack scopes. The upload address is previewed and asks once when it is committed. Slack's own upload address tool asks every time.",
       "operations": [
         "plan_file_upload_url",
         "file_upload_url",
         "mcp:slack_get_file_upload_url"
+      ]
+    },
+    {
+      "id": "private",
+      "name": "Read private messages and files",
+      "area": "Messages",
+      "status": "Limited",
+      "benefit": "Read direct messages, mentions, private search results and files after you agree to each read.",
+      "setup": "Sign in with the scopes for private reads. Each of these reads asks every time.",
+      "operations": [
+        "mentions_list",
+        "direct_list",
+        "direct_thread_read",
+        "mcp:slack_read_file",
+        "mcp:slack_search_public_and_private"
       ]
     },
     {
@@ -152,13 +167,8 @@
       "benefit": "Identify the declared methods that the manifest explicitly denies.",
       "setup": "These entries document policy. They are unavailable as direct calls and are excluded from customer examples.",
       "operations": [
-        "mentions_list",
-        "direct_list",
-        "direct_thread_read",
         "mcp:slack_complete_file_upload",
-        "mcp:slack_read_file",
         "mcp:slack_schedule_message",
-        "mcp:slack_search_public_and_private",
         "mcp:slack_send_message",
         "mcp:slack_send_message_draft"
       ]

@@ -4,25 +4,27 @@
  * The preview reads the message with `conversations.replies` and refuses it unless the signed-in user wrote it, so a
  * workspace admin's sign-in never edits another person's words. It shows the conversation, the message, the proposed
  * text and who can read it, and writes nothing. The commit takes only `{ planId }`, reads the message again, checks the
- * same author, and replaces its text with `chat.update`. Slack marks the message as edited, so this is `notify`: the
- * people who can read the conversation see the changed words.
+ * same author and the exact previous text, and replaces its text with `chat.update`. A message that changed since the
+ * preview is refused before anything is written. Slack marks the message as edited, so this is `notify`: the people who
+ * can read the conversation see the changed words.
  *
- * The agent line is not added to an edit: the message already carries the line its first send or reply gave it, and an
- * edit replaces only the words the person approved.
+ * An edit keeps an existing agent line: the message already carries the line its first send or reply gave it, and the
+ * previewed replacement text keeps that line. An edit never adds the line to a message that did not carry it.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
 import type { SlackMessage } from "../provider/types.ts"
+import { editedText, hasAgentLine } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
-import { partiesOf } from "./parties.ts"
-import { actionInput, plannedFor, previewSchema } from "./preview.ts"
+import { broadcastWarning, partiesOf, previewTextLines } from "./parties.ts"
+import { plannedFor, previewSchema } from "./preview.ts"
 import { TEXT_LIMIT, targetOf, workspaceOf } from "./reply.ts"
 
-/** A workspace id, `T…`, or a grid organization's `E…`. */
+/** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 /** A user id. */
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
@@ -57,9 +59,8 @@ const EDIT_INPUT: JsonSchema = {
   additionalProperties: false,
 }
 
-/** The preview's input, and the action's, which adds the account selector. */
+/** The preview's input. */
 export const EDIT_PLAN_INPUT = EDIT_INPUT
-export const EDIT_ACTION_INPUT = actionInput(EDIT_INPUT)
 
 const PLAN_ANSWER = previewSchema("edit", ANSWER, {
   reaches: true,
@@ -109,6 +110,7 @@ function planned(value: unknown, account: string): EditPlan {
     typeof text !== "string" ||
     text.trim() === "" ||
     typeof previous !== "string" ||
+    (hasAgentLine(previous) && !hasAgentLine(text)) ||
     typeof team !== "string" ||
     !TEAM_ID.test(team) ||
     typeof author !== "string" ||
@@ -135,17 +137,30 @@ async function ownMessage(context: HandlerContext, call: MethodCall, where: { re
   return message
 }
 
+/** The message, or a refusal when it disappeared, changed author or changed text since the preview. */
+async function unchangedMessage(context: HandlerContext, call: MethodCall, where: { readonly channel: string; readonly ts: string; readonly threadTs: string }, plan: EditPlan): Promise<SlackMessage> {
+  const message = await ownMessage(context, call, where, plan.author)
+  if (message.text !== plan.previous) {
+    throw failure(
+      "PLAN_INVALID",
+      `the message ${plan.ts} changed since plan_edit previewed it`,
+      "Plan the edit again from the message's current text.",
+    )
+  }
+  return message
+}
+
 /** `plan_edit`: preview replacing the account's own message text without editing it. */
 export function planEditHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview editing a Slack message this account posted: the conversation, who can read it, its current text and the new text, with nothing changed. " +
-      "Pass the message's permalink and the words that replace its text. A message someone else wrote is refused. It answers the planId that edit commits.",
+      "Slack: preview replacing this account's own message text from its permalink, showing conversation, readers, current and new text " +
+      "with nothing changed. Another person's message is refused. Answers the planId edit commits.",
     input: EDIT_PLAN_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
       const target = targetOf(String(input["permalink"] ?? ""))
-      const text = textOf(input["text"])
+      const words = textOf(input["text"])
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(target.host)) {
         throw failure(
@@ -155,14 +170,21 @@ export function planEditHandler(context: HandlerContext): MethodHandler {
         )
       }
       const message = await ownMessage(context, call, target, identity.userId)
+      const text = editedText(message.text, words)
+      if (text.length > TEXT_LIMIT) {
+        throw failure("INPUT_INVALID", `the message's new text is ${text.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the text, then plan the edit again.")
+      }
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID)
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
+      const mention = broadcastWarning(text, parties.where)
       return {
         method: "edit",
         output: { account: call.account, channel_id: target.channel, ts: target.ts, text, previous: message.text, edited: true, trust: "untrusted" as const },
         reaches: parties.reaches,
         changes: [
+          ...(mention === undefined ? [] : [mention]),
           `Replace the text of the account's own message ${target.ts} in ${parties.where}.`,
+          ...previewTextLines("New text", text),
           "Slack marks the message as edited, and everyone who can read the conversation sees the new words.",
         ],
         cost: "Editing is free; Slack's own rate limits apply.",
@@ -180,8 +202,8 @@ export function planEditHandler(context: HandlerContext): MethodHandler {
 export function editHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Commit a plan_edit: replace the text of the message it previewed, after checking again that the signed-in user wrote it. " +
-      "It takes only the planId plan_edit answered.",
+      "Slack: commit a plan_edit: replace its previewed message text after checking the signed-in Slack user wrote it, " +
+      "using only its planId.",
     input: COMMIT_INPUT,
     output: EDIT_OUTPUT,
     async run(_input, call: MethodCall) {
@@ -197,7 +219,7 @@ export function editHandler(context: HandlerContext): MethodHandler {
       if (identity.userId !== plan.author) {
         throw failure("PERMISSION_DENIED", "the account is now signed in as another Slack user than the one who wrote the message", "Sign in as the message's author, then plan the edit again.")
       }
-      await ownMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, identity.userId)
+      await unchangedMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, plan)
       await context.provider.editMessage(call.account, { channel: plan.channel, ts: plan.ts, text: plan.text }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "edit" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "edit" })

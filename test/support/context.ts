@@ -13,6 +13,7 @@ import type { Bus, BusEmitResult } from "@we-the-rebel-alliance/plugin-contract/
 import { createAccountTelemetry, type AccountProfile, type AccountTelemetry } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodCall, HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createHandlers } from "../../src/handlers/index.ts"
+import type { ConversationCache } from "../../src/handlers/conversations.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { readOptions, type SlackOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
@@ -55,9 +56,9 @@ export function recordingBus(): { readonly bus: Bus; readonly emitted: Emitted[]
 }
 
 /** One call, as a door would hand it to a handler. */
-export function callFor(account: string, options: { readonly bus?: Bus; readonly signal?: AbortSignal; readonly unguarded?: MethodCall["unguardedAgents"]; readonly plan?: unknown; readonly traceparent?: string; readonly tracestate?: string } = {}): MethodCall {
+export function callFor(account: string, options: { readonly bus?: Bus; readonly signal?: AbortSignal; readonly unguarded?: MethodCall["unguardedAgents"]; readonly plan?: unknown; readonly traceparent?: string; readonly tracestate?: string; readonly sessionID?: string; readonly door?: MethodCall["door"] } = {}): MethodCall {
   return {
-    sessionID: "ses_unit",
+    sessionID: options.sessionID ?? "ses_unit",
     agent: "build",
     messageID: "msg_unit",
     id: "call_unit",
@@ -66,7 +67,7 @@ export function callFor(account: string, options: { readonly bus?: Bus; readonly
     account,
     bus: options.bus ?? recordingBus().bus,
     unguardedAgents: options.unguarded ?? (async () => ({ ok: true as const, agents: [] })),
-    door: "codemode",
+    door: options.door ?? "codemode",
     traceparent: options.traceparent ?? "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     ...(options.tracestate === undefined ? {} : { tracestate: options.tracestate }),
     ...(options.plan === undefined ? {} : { plan: options.plan }),
@@ -81,8 +82,22 @@ export function handlersWith(
   profiles: readonly AccountProfile[] = PROFILES,
   options: SlackOptions = OPTIONS,
   revokeAccount?: (alias: string, signal?: AbortSignal) => Promise<void>,
+  directNow?: () => number,
+  conversations?: ConversationCache,
 ): HandlerTable {
-  return createHandlers({ manifest, profiles, options, provider, version, hostVersion: "2.6.4", problems, accountEvents, revokeAccount })
+  return createHandlers({
+    manifest,
+    profiles,
+    options,
+    provider,
+    version,
+    hostVersion: "2.6.7",
+    problems,
+    accountEvents,
+    revokeAccount,
+    ...(directNow === undefined ? {} : { directNow }),
+    ...(conversations === undefined ? {} : { conversations }),
+  })
 }
 
 /** The table over the default fake. */

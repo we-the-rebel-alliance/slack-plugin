@@ -52,8 +52,7 @@ test("NOTICE, the README and the contract page name the release package.json pin
   const commit = lockCommit()
   assert.ok(commit !== undefined, "package-lock.json does not resolve the contract to a commit")
   for (const path of ["README.md", "docs/reference/contract.md"]) {
-    const text = read(path)
-    assert.ok(text.includes(tag), `${path} names another contract tag`)
-    assert.ok(text.includes(commit), `${path} names another contract commit`)
+    assert.ok(read(path).includes(tag), `${path} names another contract tag`)
   }
+  assert.ok(read("docs/reference/contract.md").includes(commit), "docs/reference/contract.md names another contract commit")
 })

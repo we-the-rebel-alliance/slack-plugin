@@ -84,21 +84,6 @@ export function planOf(value: unknown, method: string): Readonly<Record<string, 
   return { ...plan, output }
 }
 
-/** A string a plan holds, or a refusal when it is not one. */
-export function planString(plan: Readonly<Record<string, unknown>>, key: string, method: string): string {
-  const value = plan[key]
-  if (typeof value !== "string" || value.trim() === "") throw planRefusal(method)
-  return value
-}
-
-/** A string inside a plan's `output`, or a refusal when it is not one. */
-export function outputString(plan: Readonly<Record<string, unknown>>, key: string, method: string): string {
-  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? (plan["output"] as Record<string, unknown>) : {}
-  const value = output[key]
-  if (typeof value !== "string" || value.trim() === "") throw planRefusal(method)
-  return value
-}
-
 /** True when `value` is a pattern-matching string, for an optional plan field. */
 export function matches(value: unknown, pattern: RegExp): boolean {
   return typeof value === "string" && pattern.test(value)

@@ -1,26 +1,31 @@
 /**
  * The preview-then-commit actions whose write is one of Slack's own MCP tools (contract §8).
  *
- * Each action here has a plan that validates and shows the change, and a commit that takes only `{ planId }` and runs
- * the alias's own Slack tool through the provider. The tool is Slack's: it holds the credential and the behaviour, and
- * the plugin is the one confirmation in front of it. A plan belongs to the method that made it and to the account that
- * confirmed it, so a commit never runs one account's change under another's. After the write the commit emits `changed`
- * for the workspace feed, because a client that shows the workspace re-reads it.
+ * Each action here has a plan that validates and shows the change (including the content, field values, columns,
+ * sections and any extra vendor fields, plus what is replaced or lost), and a commit that takes only `{ planId }` and
+ * runs the alias's own Slack tool through the provider. The tool is Slack's: it holds the credential and the behaviour,
+ * and the plugin is the one confirmation in front of it. A plan belongs to the method that made it and to the account
+ * that confirmed it, so a commit never runs one account's change under another's. After the write the commit emits
+ * `changed` for the workspace feed, because a client that shows the workspace re-reads it.
  *
- * Every vendor call carries exactly the parameter names the recorded `inputSchema` of Slack's tool declares
- * (`test/fixtures/live-tools.json`): `slack_create_canvas` takes `{ title, content }`, `slack_update_canvas` takes
- * `canvas_id` with `action` and `content`, `slack_create_list` takes `name` and optionally `description` and `columns`,
+ * Parameter names follow Slack's tools: `slack_create_canvas` takes `{ title, content }`, `slack_update_canvas` takes
+ * `canvas_id` with `action` and `content` (and/or `sections`), `slack_create_list` takes `name` and optionally
+ * `description` and `columns`, `slack_update_list` takes `list_id` and optionally `name`, `description` and `columns`,
  * `slack_add_list_record` takes `columns`, `slack_update_list_record` takes `updated_columns`, and
- * `slack_get_file_upload_url` takes `content_length`. A plugin-side name that differs is mapped here, once.
+ * `slack_get_file_upload_url` takes `content_length`. Where Slack's tool may accept extra vendor fields (for example
+ * canvas sections, list column updates or group direct messages), the action accepts an optional `extra` object and
+ * shows it word by word in the preview.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
-import { WORKSPACE_CAPABILITY } from "./mark-read.ts"
+import { CHANNELS_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { cut } from "./messages.ts"
-import { actionInput, plannedFor, previewSchema } from "./preview.ts"
+import { describeDocument, formatPeopleLine, labelUsers, previewExtraLines, previewJsonLines, previewTextLines } from "./parties.ts"
+import { plannedFor, previewSchema } from "./preview.ts"
+import { PLAN_BINDING_PROPERTIES, planBinding, verifyPlanPrincipal } from "./principal.ts"
 
 /** A Slack canvas or list id: a file id `F…`, or a short alphanumeric identifier. */
 const DOCUMENT_ID = /^[A-Za-z0-9_-]{6,64}$/
@@ -52,22 +57,97 @@ function idOf(input: Readonly<Record<string, unknown>>, key: string, pattern: Re
   return line
 }
 
-/** The answer every MCP-backed commit gives: what Slack's tool answered, and that the change was made. */
-const TOOL_ANSWER: JsonSchema = {
-  type: "object",
-  properties: {
-    account: { type: "string" },
-    output: { type: "string" },
-    result: {},
-    done: { type: "boolean" },
-    trust: { type: "string", enum: ["untrusted"] },
-  },
-  required: ["account", "output", "done", "trust"],
-  additionalProperties: false,
+/** Optional extra vendor fields passed through unchanged; refuses collisions with mapped top-level fields. */
+function extraOf(input: Readonly<Record<string, unknown>>, reserved: readonly string[], tool: string): Readonly<Record<string, unknown>> | undefined {
+  const value = input["extra"]
+  if (value === undefined) return undefined
+  if (!isRecord(value) || Object.keys(value).length === 0) {
+    throw failure("INPUT_INVALID", "extra is not a non-empty object of vendor fields", `Pass additional fields for ${tool} as a non-empty object, or leave extra out.`)
+  }
+  const conflict = Object.keys(value).find((key) => reserved.includes(key))
+  if (conflict !== undefined) {
+    throw failure("INPUT_INVALID", `extra must not set ${conflict}, which this action manages directly`, `Pass ${conflict} as the action's own field, or remove it from extra.`)
+  }
+  return value
 }
 
-/** The preview fields each MCP-backed plan answers: its method, its output, its changes, its cost and its trust. */
-const planAnswer = (method: string, options: { reaches?: boolean } = {}): JsonSchema => previewSchema(method, TOOL_ANSWER, options)
+/** Optional non-empty list of objects (used for canvas sections and list column updates). */
+function objectListOf(input: Readonly<Record<string, unknown>>, key: string): readonly Readonly<Record<string, unknown>>[] | undefined {
+  const value = input[key]
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length === 0 || !value.every((entry) => isRecord(entry) && Object.keys(entry).length > 0)) {
+    throw failure("INPUT_INVALID", `the ${key} are not a non-empty list of objects`, `Pass each entry in ${key} as an object, or leave ${key} out.`)
+  }
+  return value as readonly Readonly<Record<string, unknown>>[]
+}
+
+/** Build an MCP-backed action's output schema with optional preview detail fields. */
+function toolAnswer(extra: Readonly<Record<string, JsonSchema>> = {}): JsonSchema {
+  return {
+    type: "object",
+    properties: {
+      account: { type: "string" },
+      output: { type: "string" },
+      result: {},
+      done: { type: "boolean" },
+      trust: { type: "string", enum: ["untrusted"] },
+      ...extra,
+    },
+    required: ["account", "output", "done", "trust"],
+    additionalProperties: false,
+  }
+}
+
+const TOOL_ANSWER: JsonSchema = toolAnswer()
+
+export const CHANNEL_CREATE_OUTPUT: JsonSchema = toolAnswer({
+  name: { type: "string" },
+  is_private: { type: "boolean" },
+  users: { type: "array", items: { type: "string" } },
+  extra: { type: "object", additionalProperties: true },
+})
+
+export const CANVAS_CREATE_OUTPUT: JsonSchema = toolAnswer({
+  title: { type: "string" },
+  content: { type: "string" },
+})
+
+export const CANVAS_UPDATE_OUTPUT: JsonSchema = toolAnswer({
+  canvas_id: { type: "string" },
+  action: { type: "string" },
+  content: { type: "string" },
+  sections: { type: "array", items: { type: "object", additionalProperties: true } },
+  extra: { type: "object", additionalProperties: true },
+})
+
+export const LIST_CREATE_OUTPUT: JsonSchema = toolAnswer({
+  name: { type: "string" },
+  description: { type: "string" },
+  columns: { type: "array", items: { type: "object", additionalProperties: true } },
+})
+
+export const LIST_UPDATE_OUTPUT: JsonSchema = toolAnswer({
+  list_id: { type: "string" },
+  name: { type: "string" },
+  description: { type: "string" },
+  columns: { type: "array", items: { type: "object", additionalProperties: true } },
+  extra: { type: "object", additionalProperties: true },
+})
+
+export const LIST_RECORD_ADD_OUTPUT: JsonSchema = toolAnswer({
+  list_id: { type: "string" },
+  fields: { type: "object", additionalProperties: true },
+})
+
+export const LIST_RECORD_UPDATE_OUTPUT: JsonSchema = toolAnswer({
+  list_id: { type: "string" },
+  record_id: { type: "string" },
+  fields: { type: "object", additionalProperties: true },
+})
+
+/** The preview fields each MCP-backed plan answers: its method, its output, its changes, its cost, its trust and its bound principal. */
+const planAnswer = (method: string, output: JsonSchema, options: { reaches?: boolean } = {}): JsonSchema =>
+  previewSchema(method, output, { ...(options.reaches === true ? { reaches: true } : {}), extra: PLAN_BINDING_PROPERTIES })
 
 /** The plan a stored value is, or a refusal naming this action's preview. */
 function planned(value: unknown, method: string, account: string): Readonly<Record<string, unknown>> {
@@ -112,6 +192,26 @@ const planRecord = (plan: Readonly<Record<string, unknown>>, key: string, method
   return value
 }
 
+/** An optional plain object inside a plan, or a refusal when present with another shape. */
+const planOptionalRecord = (plan: Readonly<Record<string, unknown>>, key: string, method: string): Readonly<Record<string, unknown>> | undefined => {
+  const value = plan[key]
+  if (value === undefined) return undefined
+  if (!isRecord(value) || Object.keys(value).length === 0) {
+    throw failure("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: ${key} is not a non-empty object`, "Plan the change again, then commit the new planId.")
+  }
+  return value
+}
+
+/** An optional list of objects inside a plan, or a refusal when present with another shape. */
+const planOptionalObjectList = (plan: Readonly<Record<string, unknown>>, key: string, method: string): readonly Readonly<Record<string, unknown>>[] | undefined => {
+  const value = plan[key]
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.length === 0 || !value.every((entry) => isRecord(entry) && Object.keys(entry).length > 0)) {
+    throw failure("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: ${key} is not a non-empty list of objects`, "Plan the change again, then commit the new planId.")
+  }
+  return value as readonly Readonly<Record<string, unknown>>[]
+}
+
 /** A whole number of bytes inside a plan, or a refusal. */
 const planLength = (plan: Readonly<Record<string, unknown>>, method: string): number => {
   const value = plan["length"]
@@ -120,21 +220,34 @@ const planLength = (plan: Readonly<Record<string, unknown>>, method: string): nu
 }
 
 /** Run one of the alias's Slack tools for a stored plan, and answer what it said. */
-async function commitTool(context: HandlerContext, call: MethodCall, method: string, tool: string, vendorInput: Readonly<Record<string, unknown>>): Promise<unknown> {
-  if (planned(call.plan, method, call.account) === undefined) throw failure("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.")
+async function commitTool(
+  context: HandlerContext,
+  call: MethodCall,
+  method: string,
+  tool: string,
+  vendorInput: Readonly<Record<string, unknown>>,
+  input: Readonly<Record<string, unknown>>,
+): Promise<unknown> {
+  const planId = typeof input["planId"] === "string" ? input["planId"] : ""
+  if (planId === "") throw failure("PLAN_INVALID", `the ${method} commit carries no exact planId`, "Plan the change again, then commit the new planId.")
+  const plan = planned(call.plan, method, call.account)
+  await verifyPlanPrincipal(context, call, plan, method, method.replaceAll("_", " "))
   const answer = await context.provider.invoke(call.account, tool, vendorInput, call)
   if (answer.output === undefined && answer.text.trim() === "") {
     throw failure("UNAVAILABLE", `Slack's ${tool} answered nothing`, "Try again; if it keeps failing, read the plugin's status.")
   }
   await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: method })
+  if (method === "channel_create") {
+    await call.bus.emit("changed", { capability: CHANNELS_CAPABILITY, account: call.account, reason: method })
+  }
   return { account: call.account, output: answer.text, ...(answer.output === undefined ? {} : { result: answer.output }), done: true, trust: "untrusted" as const }
 }
 
-/** The input both the action and the preview of a channel creation take. */
+/** The input both the action and the preview of a channel or group DM creation take. */
 const CHANNEL_CREATE_INPUT: JsonSchema = {
   type: "object",
   properties: {
-    name: { type: "string", title: "Channel name", minLength: 1, maxLength: 80, description: "The channel's name, without #, such as project-updates" },
+    name: { type: "string", title: "Channel name", minLength: 1, maxLength: 80, description: "The channel's name, without #, such as project-updates; optional when extra opens a group direct message" },
     is_private: { type: "boolean", title: "Private", description: "Create a private channel; a public one when false or left out" },
     users: {
       type: "array",
@@ -144,64 +257,104 @@ const CHANNEL_CREATE_INPUT: JsonSchema = {
       items: { type: "string", pattern: USER_ID.source },
       description: "The people to invite, by user id (U… or W…); optional",
     },
+    extra: {
+      type: "object",
+      title: "Extra vendor fields",
+      description: "Additional fields for Slack's slack_create_conversation tool (such as group direct message options), shown word by word in the preview",
+      additionalProperties: true,
+    },
   },
-  required: ["name"],
   additionalProperties: false,
 }
 
-/** The channel_create action's input, which adds the account selector. */
-export const CHANNEL_CREATE_ACTION_INPUT = actionInput(CHANNEL_CREATE_INPUT)
-
-/** `plan_channel_create`: preview creating a channel, without creating it. */
-export function planChannelCreateHandler(_context: HandlerContext): MethodHandler {
+/** `plan_channel_create`: preview creating a channel or group direct message, without creating it. */
+export function planChannelCreateHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview creating a Slack channel and inviting named people to it: the name, whether it is private and the people, with nothing created. " +
-      "It answers the planId that channel_create commits.",
+      "Slack: preview creating a channel or group direct message with a name, privacy, optional user ids and optional extra vendor fields. " +
+      "Creates nothing; verifies workspace and user and answers the planId channel_create commits.",
     input: CHANNEL_CREATE_INPUT,
-    output: planAnswer("channel_create", { reaches: true }),
+    output: planAnswer("channel_create", CHANNEL_CREATE_OUTPUT, { reaches: true }),
     async run(input, call: MethodCall) {
-      const name = lineOf(input, "name")
+      const name = optionalLine(input, "name")
       const isPrivate = input["is_private"] === true
       const users = input["users"]
       if (users !== undefined && (!Array.isArray(users) || users.length < 1 || users.length > MAX_USERS || !users.every((id) => typeof id === "string" && USER_ID.test(id)))) {
         throw failure("INPUT_INVALID", "the people are not one to 100 Slack user ids", "Pass one to 100 user ids such as U0123ABCD45.")
       }
+      const extra = extraOf(input, ["channel_name", "is_private", "user_ids"], "slack_create_conversation")
+      if (name === undefined && extra === undefined && users === undefined) {
+        throw failure("INPUT_INVALID", "the conversation names neither a channel name nor extra vendor fields", "Pass name, or pass group direct message fields in extra.")
+      }
       const people = (users ?? []) as string[]
-      // The confirm screen names at most 20 parties: the contract's plan store caps `reaches` there, so a longer invite
-      // is cut and the changes line still names how many people it reaches.
+      const isGroupDm = extra?.["is_mpim"] === true || extra?.["conversation_type"] === "mpim" || (name === undefined && people.length > 0)
+      const principal = await planBinding(context, call)
+      const labelled = people.length === 0 ? [] : await labelUsers(context.provider, call.account, people, call.signal, call.sessionID)
+      const firstLine = isGroupDm
+        ? name === undefined
+          ? "Create a group direct message, as the account's own Slack user."
+          : cut(`Create a group direct message named ${name}, as the account's own Slack user.`, MAX_CHANGE)
+        : name !== undefined
+          ? cut(`Create a ${isPrivate ? "private" : "public"} channel named ${name}, as the account's own Slack user.`, MAX_CHANGE)
+          : "Create a conversation with the extra Slack fields below, as the account's own Slack user."
+      const invitePrefix = `Invite ${people.length === 1 ? "one person" : `${people.length} people`} to it: `
       return {
         method: "channel_create",
-        output: { account: call.account, output: name, done: true, trust: "untrusted" as const },
-        reaches: (people.length === 0 ? [{ id: "slack:channel", label: `the new channel ${name}` }] : people.map((id) => ({ id: `slack:${id}` }))).slice(0, MAX_REACH),
+        output: {
+          account: call.account,
+          output: name ?? (isGroupDm ? "group direct message" : "conversation"),
+          ...(name === undefined ? {} : { name }),
+          is_private: isPrivate,
+          ...(people.length === 0 ? {} : { users: people }),
+          ...(extra === undefined ? {} : { extra }),
+          done: true,
+          trust: "untrusted" as const,
+        },
+        reaches: (labelled.length === 0
+          ? [{ id: "slack:channel", label: cut(name === undefined ? "the new conversation" : `the new channel ${name}`, 200) }]
+          : labelled.map((person) => ({ id: `slack:${person.id}`, ...(person.name === undefined ? {} : { label: person.label }) }))
+        ).slice(0, MAX_REACH),
         changes: [
-          cut(`Create a ${isPrivate ? "private" : "public"} channel named ${name}, as the account's own Slack user.`, MAX_CHANGE),
-          ...(people.length === 0 ? [] : [cut(`Invite ${people.length === 1 ? "one person" : `${people.length} people`} to it: ${people.join(", ")}.`, MAX_CHANGE)]),
-          "Everyone invited gains access to the channel, and Slack notifies them.",
+          firstLine,
+          ...(labelled.length === 0 ? [] : [formatPeopleLine(invitePrefix, labelled, MAX_CHANGE)]),
+          ...(extra === undefined ? [] : previewExtraLines(extra)),
+          "Everyone invited gains access to the conversation, and Slack notifies them.",
         ],
-        cost: "Creating a channel is free; Slack's own rate limits apply.",
+        cost: "Creating a conversation is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
-        name,
+        ...(name === undefined ? {} : { name }),
         is_private: isPrivate,
         users: people,
+        ...(extra === undefined ? {} : { extra }),
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
 }
 
-/** `channel_create`: commit a planned channel with Slack's create-conversation tool. */
+/** `channel_create`: commit a planned channel or group direct message with Slack's create-conversation tool. */
 export function channelCreateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_channel_create: create the channel and invite the people it previewed, as the account's own Slack user. It takes only the planId plan_channel_create answered.",
+    description: "Slack: commit a plan_channel_create: create its previewed channel or group direct message and invite its people as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: CHANNEL_CREATE_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "channel_create", call.account)
-      const name = planValue(plan, "name", "channel_create").trim()
+      const name = planOptional(plan, "name", "channel_create")
       const people = planPeople(plan, "channel_create")
+      const extra = planOptionalRecord(plan, "extra", "channel_create")
+      if (name === undefined && extra === undefined && people.length === 0) {
+        throw failure("PLAN_INVALID", "the stored plan is not the preview plan_channel_create answered: it names no channel name or extra fields", "Plan the change again, then commit the new planId.")
+      }
       if (people.length > MAX_USERS) throw failure("PLAN_INVALID", "the stored plan invites more people than Slack takes", "Plan the change again with at most 100 people.")
-      const vendorInput = { channel_name: name, ...(plan["is_private"] === true ? { is_private: true } : {}), ...(people.length === 0 ? {} : { user_ids: people }) }
-      return commitTool(context, call, "channel_create", "slack_create_conversation", vendorInput)
+      const vendorInput = {
+        ...(extra ?? {}),
+        ...(name === undefined ? {} : { channel_name: name }),
+        ...(plan["is_private"] === true ? { is_private: true } : {}),
+        ...(people.length === 0 ? {} : { user_ids: people }),
+      }
+      return commitTool(context, call, "channel_create", "slack_create_conversation", vendorInput, input)
     },
   }
 }
@@ -218,22 +371,31 @@ const CANVAS_CREATE_INPUT: JsonSchema = {
 }
 
 /** `plan_canvas_create`: preview creating a canvas, without creating it. */
-export function planCanvasCreateHandler(_context: HandlerContext): MethodHandler {
+export function planCanvasCreateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview creating a Slack canvas with a title and its Markdown content, with nothing created. It answers the planId that canvas_create commits.",
+    description:
+      "Slack: preview creating a Slack canvas with a title and Markdown content, with nothing created. " +
+      "Verifies workspace and user; answers the planId canvas_create commits.",
     input: CANVAS_CREATE_INPUT,
-    output: planAnswer("canvas_create"),
+    output: planAnswer("canvas_create", CANVAS_CREATE_OUTPUT),
     async run(input, call: MethodCall) {
       const title = lineOf(input, "title")
       const content = lineOf(input, "content")
+      const principal = await planBinding(context, call)
       return {
         method: "canvas_create",
-        output: { account: call.account, output: title, done: true, trust: "untrusted" as const },
-        changes: [`Create a canvas titled ${cut(title, 100)}, as the account's own Slack user.`, "Everyone who can read the place it is created in can read the canvas."],
+        output: { account: call.account, output: title, title, content, done: true, trust: "untrusted" as const },
+        changes: [
+          cut(`Create a canvas titled "${title}", as the account's own Slack user.`, MAX_CHANGE),
+          ...previewTextLines("Content", content),
+          "Everyone who can read the place it is created in can read the canvas.",
+        ],
         cost: "Creating a canvas is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         title,
         content,
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -242,13 +404,13 @@ export function planCanvasCreateHandler(_context: HandlerContext): MethodHandler
 /** `canvas_create`: commit a planned canvas with Slack's create-canvas tool. */
 export function canvasCreateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_canvas_create: create the canvas it previewed, as the account's own Slack user. It takes only the planId plan_canvas_create answered.",
+    description: "Slack: commit a plan_canvas_create: create its previewed canvas as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: CANVAS_CREATE_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "canvas_create", call.account)
       // `slack_create_canvas` declares `{ title, content }` and nothing else: a channel is never part of the request.
-      return commitTool(context, call, "canvas_create", "slack_create_canvas", { title: planValue(plan, "title", "canvas_create"), content: planValue(plan, "content", "canvas_create") })
+      return commitTool(context, call, "canvas_create", "slack_create_canvas", { title: planValue(plan, "title", "canvas_create"), content: planValue(plan, "content", "canvas_create") }, input)
     },
   }
 }
@@ -259,9 +421,23 @@ const CANVAS_UPDATE_INPUT: JsonSchema = {
   properties: {
     canvas_id: { type: "string", title: "Canvas", pattern: DOCUMENT_ID.source, description: "The canvas's id, from a canvas read" },
     action: { type: "string", title: "Where", enum: [...CANVAS_ACTIONS], default: "append", description: "Where the Markdown goes: append to the end, prepend to the start, or replace the canvas" },
-    content: { type: "string", title: "Content", minLength: 1, maxLength: 100000, description: "The Markdown to write into the canvas" },
+    content: { type: "string", title: "Content", minLength: 1, maxLength: 100000, description: "The Markdown to write into the canvas; optional when sections or extra are given" },
+    sections: {
+      type: "array",
+      title: "Sections",
+      minItems: 1,
+      maxItems: 50,
+      items: { type: "object", additionalProperties: true },
+      description: "Edits to single canvas sections, as Slack's slack_update_canvas tool takes them",
+    },
+    extra: {
+      type: "object",
+      title: "Extra vendor fields",
+      description: "Additional fields for Slack's slack_update_canvas tool, shown word by word in the preview",
+      additionalProperties: true,
+    },
   },
-  required: ["canvas_id", "content"],
+  required: ["canvas_id"],
   additionalProperties: false,
 }
 
@@ -270,29 +446,65 @@ function canvasActionOf(value: unknown): (typeof CANVAS_ACTIONS)[number] {
   return typeof value === "string" && (CANVAS_ACTIONS as readonly string[]).includes(value) ? (value as (typeof CANVAS_ACTIONS)[number]) : "append"
 }
 
-/** `plan_canvas_update`: preview writing to a canvas, without changing it. */
-export function planCanvasUpdateHandler(_context: HandlerContext): MethodHandler {
+/** `plan_canvas_update`: preview writing to a canvas or editing its sections, without changing it. */
+export function planCanvasUpdateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview writing Markdown to an existing Slack canvas, with nothing changed. It answers the planId that canvas_update commits.",
+    description:
+      "Slack: preview writing Markdown, section edits or extra vendor fields to an existing canvas, with nothing changed. " +
+      "Verifies workspace and user; answers the planId canvas_update commits.",
     input: CANVAS_UPDATE_INPUT,
-    output: planAnswer("canvas_update"),
+    output: planAnswer("canvas_update", CANVAS_UPDATE_OUTPUT),
     async run(input, call: MethodCall) {
       const canvas = idOf(input, "canvas_id", DOCUMENT_ID, "a canvas id", "Pass a canvas id such as F0123ABCD45, from a canvas read.")
-      const action = canvasActionOf(input["action"])
       const rawAction = input["action"]
       if (rawAction !== undefined && (typeof rawAction !== "string" || !(CANVAS_ACTIONS as readonly string[]).includes(rawAction))) {
         throw failure("INPUT_INVALID", "the canvas update's action is not append, prepend or replace", "Pass append, prepend or replace, or leave it out to append.")
       }
-      const content = lineOf(input, "content")
+      const action = canvasActionOf(rawAction)
+      const content = optionalLine(input, "content")
+      const sections = objectListOf(input, "sections")
+      const extra = extraOf(input, ["canvas_id", "action", "content", "sections"], "slack_update_canvas")
+      if (content === undefined && sections === undefined && extra === undefined) {
+        throw failure("INPUT_INVALID", "the canvas update names no content, sections or extra fields", "Pass content, sections or extra vendor fields.")
+      }
+      const principal = await planBinding(context, call)
+      const canvasLabel = await describeDocument(context.provider, call.account, canvas, call.signal, call.sessionID)
+      const headline =
+        content !== undefined && action === "replace"
+          ? cut(`Replace ALL content of the canvas ${canvasLabel}: the existing content is LOST.`, MAX_CHANGE)
+          : content !== undefined
+            ? cut(`${action === "append" ? "Append content to" : "Prepend content to"} the canvas ${canvasLabel}, as the account's own Slack user.`, MAX_CHANGE)
+            : sections !== undefined
+              ? cut(`Edit ${sections.length} ${sections.length === 1 ? "section" : "sections"} of the canvas ${canvasLabel}: replaced or deleted section content is LOST.`, MAX_CHANGE)
+              : cut(`Update the canvas ${canvasLabel} with extra Slack fields, as the account's own Slack user.`, MAX_CHANGE)
       return {
         method: "canvas_update",
-        output: { account: call.account, output: canvas, done: true, trust: "untrusted" as const },
-        changes: [`${action === "append" ? "Append content to" : action === "prepend" ? "Prepend content to" : "Replace the content of"} the canvas ${canvas}, as the account's own Slack user.`, "Everyone who can read the canvas sees the new content."],
+        output: {
+          account: call.account,
+          output: canvas,
+          canvas_id: canvas,
+          ...(content === undefined ? {} : { action, content }),
+          ...(sections === undefined ? {} : { sections }),
+          ...(extra === undefined ? {} : { extra }),
+          done: true,
+          trust: "untrusted" as const,
+        },
+        changes: [
+          headline,
+          ...(content === undefined ? [] : previewTextLines("Content", content)),
+          ...(sections === undefined ? [] : previewJsonLines("Sections", sections)),
+          ...(extra === undefined ? [] : previewExtraLines(extra)),
+          "Everyone who can read the canvas sees the new content.",
+        ],
         cost: "Updating a canvas is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         canvas_id: canvas,
         action,
-        content,
+        ...(content === undefined ? {} : { content }),
+        ...(sections === undefined ? {} : { sections }),
+        ...(extra === undefined ? {} : { extra }),
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -301,14 +513,26 @@ export function planCanvasUpdateHandler(_context: HandlerContext): MethodHandler
 /** `canvas_update`: commit a planned canvas update with Slack's update-canvas tool. */
 export function canvasUpdateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_canvas_update: write the content it previewed to the same canvas, as the account's own Slack user. It takes only the planId plan_canvas_update answered.",
+    description: "Slack: commit a plan_canvas_update: write its previewed content or section edits to the same canvas as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: CANVAS_UPDATE_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "canvas_update", call.account)
       const canvas = planIdent(plan, "canvas_id", "canvas_update", DOCUMENT_ID, "a canvas id")
       const action = canvasActionOf(plan["action"])
-      return commitTool(context, call, "canvas_update", "slack_update_canvas", { canvas_id: canvas, action, content: planValue(plan, "content", "canvas_update") })
+      const content = planOptional(plan, "content", "canvas_update")
+      const sections = planOptionalObjectList(plan, "sections", "canvas_update")
+      const extra = planOptionalRecord(plan, "extra", "canvas_update")
+      if (content === undefined && sections === undefined && extra === undefined) {
+        throw failure("PLAN_INVALID", "the stored plan is not the preview plan_canvas_update answered: it names no change", "Plan the change again, then commit the new planId.")
+      }
+      const vendorInput = {
+        ...(extra ?? {}),
+        canvas_id: canvas,
+        ...(content === undefined ? {} : { action, content }),
+        ...(sections === undefined ? {} : { sections }),
+      }
+      return commitTool(context, call, "canvas_update", "slack_update_canvas", vendorInput, input)
     },
   }
 }
@@ -361,20 +585,33 @@ function columnsOf(input: Readonly<Record<string, unknown>>): readonly Readonly<
 }
 
 /** `plan_list_create`: preview creating a list, without creating it. */
-export function planListCreateHandler(_context: HandlerContext): MethodHandler {
+export function planListCreateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview creating a Slack list with a name, an optional description and optional columns, with nothing created. It answers the planId that list_create commits.",
+    description:
+      "Slack: preview creating a Slack list with a name, optional description and optional columns, with nothing created. " +
+      "Verifies workspace and user; answers the planId list_create commits.",
     input: LIST_CREATE_INPUT,
-    output: planAnswer("list_create"),
+    output: planAnswer("list_create", LIST_CREATE_OUTPUT),
     async run(input, call: MethodCall) {
       const name = lineOf(input, "name")
       const description = optionalLine(input, "description")
       const columns = columnsOf(input)
+      const principal = await planBinding(context, call)
       return {
         method: "list_create",
-        output: { account: call.account, output: name, done: true, trust: "untrusted" as const },
+        output: {
+          account: call.account,
+          output: name,
+          name,
+          ...(description === undefined ? {} : { description }),
+          ...(columns === undefined ? {} : { columns }),
+          done: true,
+          trust: "untrusted" as const,
+        },
         changes: [
-          cut(`Create a list named ${name}, as the account's own Slack user.`, MAX_CHANGE),
+          cut(`Create a list named "${name}", as the account's own Slack user.`, MAX_CHANGE),
+          ...(description === undefined ? [] : previewTextLines("Description", description)),
+          ...(columns === undefined ? [] : previewJsonLines("Columns", columns)),
           "Everyone who can read the place it is created in can read the list.",
         ],
         cost: "Creating a list is free; Slack's own rate limits apply.",
@@ -382,6 +619,8 @@ export function planListCreateHandler(_context: HandlerContext): MethodHandler {
         name,
         ...(description === undefined ? {} : { description }),
         ...(columns === undefined ? {} : { columns }),
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -390,17 +629,17 @@ export function planListCreateHandler(_context: HandlerContext): MethodHandler {
 /** `list_create`: commit a planned list with Slack's create-list tool. */
 export function listCreateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_list_create: create the list it previewed, as the account's own Slack user. It takes only the planId plan_list_create answered.",
+    description: "Slack: commit a plan_list_create: create its previewed list as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: LIST_CREATE_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "list_create", call.account)
       const name = planValue(plan, "name", "list_create")
       const description = planOptional(plan, "description", "list_create")
       const columns = plan["columns"]
       if (columns !== undefined && (!Array.isArray(columns) || columns.length === 0)) throw failure("PLAN_INVALID", "the stored plan is not the preview plan_list_create answered: the columns are empty", "Plan the change again, then commit the new planId.")
       const vendorInput = { name, ...(description === undefined ? {} : { description }), ...(columns === undefined ? {} : { columns }) }
-      return commitTool(context, call, "list_create", "slack_create_list", vendorInput)
+      return commitTool(context, call, "list_create", "slack_create_list", vendorInput, input)
     },
   }
 }
@@ -412,37 +651,74 @@ const LIST_UPDATE_INPUT: JsonSchema = {
     list_id: { type: "string", title: "List", pattern: DOCUMENT_ID.source, description: "The list's id, from a list read" },
     name: { type: "string", title: "Name", minLength: 1, maxLength: 200, description: "The list's new name; leave it out to keep the name" },
     description: { type: "string", title: "Description", minLength: 1, maxLength: 2000, description: "The list's new description, as Markdown; leave it out to keep the description" },
+    columns: {
+      type: "array",
+      title: "Columns",
+      minItems: 1,
+      maxItems: 50,
+      items: { type: "object", additionalProperties: true },
+      description: "Columns to add, each with a name and a type; to change or delete columns, pass columns_to_update or columns_to_delete in extra",
+    },
+    extra: {
+      type: "object",
+      title: "Extra vendor fields",
+      description: "Additional fields for Slack's slack_update_list tool, shown word by word in the preview",
+      additionalProperties: true,
+    },
   },
   required: ["list_id"],
   additionalProperties: false,
 }
 
-/** `plan_list_update`: preview renaming a list or replacing its description, without changing it. */
-export function planListUpdateHandler(_context: HandlerContext): MethodHandler {
+/** `plan_list_update`: preview renaming a list, replacing its description or changing its columns, without changing it. */
+export function planListUpdateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview renaming a Slack list or replacing its description, with nothing changed. It answers the planId that list_update commits.",
+    description:
+      "Slack: preview renaming a Slack list, replacing its description, changing its columns or passing extra vendor fields, with nothing changed. " +
+      "Verifies workspace and user; answers the planId list_update commits.",
     input: LIST_UPDATE_INPUT,
-    output: planAnswer("list_update"),
+    output: planAnswer("list_update", LIST_UPDATE_OUTPUT),
     async run(input, call: MethodCall) {
       const list = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.")
-      const name = input["name"]
-      const description = input["description"]
-      if (name === undefined && description === undefined) throw failure("INPUT_INVALID", "the update names no change", "Pass a new name, a new description, or both.")
-      if (name !== undefined && (typeof name !== "string" || name.trim() === "")) throw failure("INPUT_INVALID", "the list's name is empty", "Pass a name, or leave it out.")
-      if (description !== undefined && (typeof description !== "string" || description.trim() === "")) throw failure("INPUT_INVALID", "the list's description is empty", "Pass a description, or leave it out.")
+      const name = optionalLine(input, "name")
+      const description = optionalLine(input, "description")
+      const columns = objectListOf(input, "columns")
+      const extra = extraOf(input, ["list_id", "name", "description", "columns"], "slack_update_list")
+      if (name === undefined && description === undefined && columns === undefined && extra === undefined) {
+        throw failure("INPUT_INVALID", "the update names no change", "Pass a new name, a new description, columns, or extra vendor fields.")
+      }
+      const principal = await planBinding(context, call)
+      const listLabel = await describeDocument(context.provider, call.account, list, call.signal, call.sessionID)
       return {
         method: "list_update",
-        output: { account: call.account, output: list, done: true, trust: "untrusted" as const },
+        output: {
+          account: call.account,
+          output: list,
+          list_id: list,
+          ...(name === undefined ? {} : { name }),
+          ...(description === undefined ? {} : { description }),
+          ...(columns === undefined ? {} : { columns }),
+          ...(extra === undefined ? {} : { extra }),
+          done: true,
+          trust: "untrusted" as const,
+        },
         changes: [
-          `Update the list ${list}, as the account's own Slack user.`,
-          ...(typeof name === "string" ? [cut(`Rename it to ${name.trim()}.`, MAX_CHANGE)] : []),
-          ...(typeof description === "string" ? ["Replace its description with the new Markdown."] : []),
+          cut(`Update the list ${listLabel}, as the account's own Slack user.`, MAX_CHANGE),
+          ...(name === undefined ? [] : [cut(`Rename it to "${name}".`, MAX_CHANGE)]),
+          ...(description === undefined ? [] : ["Replace its description (the old description is LOST):", ...previewTextLines("Description", description)]),
+          ...(columns === undefined ? [] : ["Add columns to it.", ...previewJsonLines("Columns", columns)]),
+          ...(extra === undefined ? [] : previewExtraLines(extra)),
+          "Everyone who can read the list sees the change.",
         ],
         cost: "Updating a list is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         list_id: list,
-        ...(typeof name === "string" ? { name: name.trim() } : {}),
-        ...(typeof description === "string" ? { description: description.trim() } : {}),
+        ...(name === undefined ? {} : { name }),
+        ...(description === undefined ? {} : { description }),
+        ...(columns === undefined ? {} : { columns }),
+        ...(extra === undefined ? {} : { extra }),
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -451,17 +727,27 @@ export function planListUpdateHandler(_context: HandlerContext): MethodHandler {
 /** `list_update`: commit a planned list update with Slack's update-list tool. */
 export function listUpdateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_list_update: apply the change it previewed to the same list, as the account's own Slack user. It takes only the planId plan_list_update answered.",
+    description: "Slack: commit a plan_list_update: apply its previewed change to the same list as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: LIST_UPDATE_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "list_update", call.account)
       const list = planIdent(plan, "list_id", "list_update", DOCUMENT_ID, "a list id")
       const name = planOptional(plan, "name", "list_update")
       const description = planOptional(plan, "description", "list_update")
-      if (name === undefined && description === undefined) throw failure("PLAN_INVALID", "the stored plan is not the preview plan_list_update answered: it names no change", "Plan the change again, then commit the new planId.")
-      const vendorInput = { list_id: list, ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }) }
-      return commitTool(context, call, "list_update", "slack_update_list", vendorInput)
+      const columns = planOptionalObjectList(plan, "columns", "list_update")
+      const extra = planOptionalRecord(plan, "extra", "list_update")
+      if (name === undefined && description === undefined && columns === undefined && extra === undefined) {
+        throw failure("PLAN_INVALID", "the stored plan is not the preview plan_list_update answered: it names no change", "Plan the change again, then commit the new planId.")
+      }
+      const vendorInput = {
+        ...(extra ?? {}),
+        list_id: list,
+        ...(name === undefined ? {} : { name }),
+        ...(description === undefined ? {} : { description }),
+        ...(columns === undefined ? {} : { columns_to_add: columns }),
+      }
+      return commitTool(context, call, "list_update", "slack_update_list", vendorInput, input)
     },
   }
 }
@@ -478,23 +764,33 @@ const LIST_RECORD_ADD_INPUT: JsonSchema = {
 }
 
 /** `plan_list_record_add`: preview adding one record to a list, without adding it. */
-export function planListRecordAddHandler(_context: HandlerContext): MethodHandler {
+export function planListRecordAddHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview adding one record to a Slack list, with nothing added. It answers the planId that list_record_add commits.",
+    description:
+      "Slack: preview adding one record to a Slack list, with nothing added. " +
+      "Verifies workspace and user; answers the planId list_record_add commits.",
     input: LIST_RECORD_ADD_INPUT,
-    output: planAnswer("list_record_add"),
+    output: planAnswer("list_record_add", LIST_RECORD_ADD_OUTPUT),
     async run(input, call: MethodCall) {
       const list = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.")
       const fields = input["fields"]
       if (!isRecord(fields) || Object.keys(fields).length === 0) throw failure("INPUT_INVALID", "the record names no fields", "Pass at least one field, by column name.")
+      const principal = await planBinding(context, call)
+      const listLabel = await describeDocument(context.provider, call.account, list, call.signal, call.sessionID)
       return {
         method: "list_record_add",
-        output: { account: call.account, output: list, done: true, trust: "untrusted" as const },
-        changes: [cut(`Add one record to the list ${list}, with the fields ${Object.keys(fields).join(", ")}, as the account's own Slack user.`, MAX_CHANGE), "Everyone who can read the list sees the new record."],
+        output: { account: call.account, output: list, list_id: list, fields, done: true, trust: "untrusted" as const },
+        changes: [
+          cut(`Add one record to the list ${listLabel}, as the account's own Slack user.`, MAX_CHANGE),
+          ...previewJsonLines("Fields", fields),
+          "Everyone who can read the list sees the new record.",
+        ],
         cost: "Adding a record is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         list_id: list,
         fields,
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -503,14 +799,14 @@ export function planListRecordAddHandler(_context: HandlerContext): MethodHandle
 /** `list_record_add`: commit a planned record with Slack's add-list-record tool. */
 export function listRecordAddHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_list_record_add: add the record it previewed to the same list, as the account's own Slack user. It takes only the planId plan_list_record_add answered.",
+    description: "Slack: commit a plan_list_record_add: add its previewed record to the same list as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: LIST_RECORD_ADD_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "list_record_add", call.account)
       // `slack_add_list_record` names the record's cells `columns`; the plugin's own field is `fields`.
       const vendorInput = { list_id: planIdent(plan, "list_id", "list_record_add", DOCUMENT_ID, "a list id"), columns: planRecord(plan, "fields", "list_record_add") }
-      return commitTool(context, call, "list_record_add", "slack_add_list_record", vendorInput)
+      return commitTool(context, call, "list_record_add", "slack_add_list_record", vendorInput, input)
     },
   }
 }
@@ -528,25 +824,35 @@ const LIST_RECORD_UPDATE_INPUT: JsonSchema = {
 }
 
 /** `plan_list_record_update`: preview updating one record, without changing it. */
-export function planListRecordUpdateHandler(_context: HandlerContext): MethodHandler {
+export function planListRecordUpdateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview updating one record in a Slack list, with nothing changed. It answers the planId that list_record_update commits.",
+    description:
+      "Slack: preview updating one Slack list record, with nothing changed. " +
+      "Verifies workspace and user; answers the planId list_record_update commits.",
     input: LIST_RECORD_UPDATE_INPUT,
-    output: planAnswer("list_record_update"),
+    output: planAnswer("list_record_update", LIST_RECORD_UPDATE_OUTPUT),
     async run(input, call: MethodCall) {
       const list = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.")
       const record = idOf(input, "record_id", DOCUMENT_ID, "a record id", "Pass a record id such as Rec0123ABCD4, from a list read.")
       const fields = input["fields"]
       if (!isRecord(fields) || Object.keys(fields).length === 0) throw failure("INPUT_INVALID", "the update names no fields", "Pass at least one field, by column name.")
+      const principal = await planBinding(context, call)
+      const listLabel = await describeDocument(context.provider, call.account, list, call.signal, call.sessionID)
       return {
         method: "list_record_update",
-        output: { account: call.account, output: record, done: true, trust: "untrusted" as const },
-        changes: [cut(`Update the record ${record} in the list ${list}, with the fields ${Object.keys(fields).join(", ")}, as the account's own Slack user.`, MAX_CHANGE), "Everyone who can read the list sees the new values."],
+        output: { account: call.account, output: record, list_id: list, record_id: record, fields, done: true, trust: "untrusted" as const },
+        changes: [
+          cut(`Update the record ${record} in the list ${listLabel} (previous values of changed fields are replaced).`, MAX_CHANGE),
+          ...previewJsonLines("Fields", fields),
+          "Everyone who can read the list sees the new values.",
+        ],
         cost: "Updating a record is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         list_id: list,
         record_id: record,
         fields,
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -555,10 +861,10 @@ export function planListRecordUpdateHandler(_context: HandlerContext): MethodHan
 /** `list_record_update`: commit a planned record update with Slack's update-list-record tool. */
 export function listRecordUpdateHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_list_record_update: apply the record change it previewed, as the account's own Slack user. It takes only the planId plan_list_record_update answered.",
+    description: "Slack: commit a plan_list_record_update: apply its previewed record change as the account's own Slack user, using only its planId.",
     input: COMMIT_INPUT,
-    output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    output: LIST_RECORD_UPDATE_OUTPUT,
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "list_record_update", call.account)
       // `slack_update_list_record` names the changed cells `updated_columns`; the plugin's own field is `fields`.
       const vendorInput = {
@@ -566,7 +872,7 @@ export function listRecordUpdateHandler(context: HandlerContext): MethodHandler 
         record_id: planIdent(plan, "record_id", "list_record_update", DOCUMENT_ID, "a record id"),
         updated_columns: planRecord(plan, "fields", "list_record_update"),
       }
-      return commitTool(context, call, "list_record_update", "slack_update_list_record", vendorInput)
+      return commitTool(context, call, "list_record_update", "slack_update_list_record", vendorInput, input)
     },
   }
 }
@@ -583,15 +889,18 @@ const FILE_UPLOAD_URL_INPUT: JsonSchema = {
 }
 
 /** `plan_file_upload_url`: preview requesting an upload address, without uploading. */
-export function planFileUploadUrlHandler(_context: HandlerContext): MethodHandler {
+export function planFileUploadUrlHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Preview requesting an upload address from Slack for a named file, with nothing uploaded. It answers the planId that file_upload_url commits.",
+    description:
+      "Slack: preview requesting an upload address for a named file, with nothing uploaded. " +
+      "Verifies workspace and user; answers the planId file_upload_url commits.",
     input: FILE_UPLOAD_URL_INPUT,
-    output: planAnswer("file_upload_url"),
+    output: planAnswer("file_upload_url", TOOL_ANSWER),
     async run(input, call: MethodCall) {
       const filename = lineOf(input, "filename")
       const length = input["length"]
       if (typeof length !== "number" || !Number.isInteger(length) || length < 1) throw failure("INPUT_INVALID", "the file's size is not a positive whole number of bytes", "Pass the file's size in bytes as length.")
+      const principal = await planBinding(context, call)
       return {
         method: "file_upload_url",
         output: { account: call.account, output: filename, done: true, trust: "untrusted" as const },
@@ -600,6 +909,8 @@ export function planFileUploadUrlHandler(_context: HandlerContext): MethodHandle
         trust: "untrusted" as const,
         filename,
         length,
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -608,14 +919,14 @@ export function planFileUploadUrlHandler(_context: HandlerContext): MethodHandle
 /** `file_upload_url`: commit a planned upload-address request with Slack's file-upload tool. */
 export function fileUploadUrlHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "Commit a plan_file_upload_url: request the upload address it previewed from Slack, as the account's own user. It takes only the planId plan_file_upload_url answered.",
+    description: "Slack: commit a plan_file_upload_url: request its previewed upload address from Slack as the account's own user, using only its planId.",
     input: COMMIT_INPUT,
     output: TOOL_ANSWER,
-    async run(_input, call: MethodCall) {
+    async run(input, call: MethodCall) {
       const plan = planned(call.plan, "file_upload_url", call.account)
       // `slack_get_file_upload_url` names the size `content_length`; the plugin's own field is `length`.
       const vendorInput = { filename: planValue(plan, "filename", "file_upload_url"), content_length: planLength(plan, "file_upload_url") }
-      return commitTool(context, call, "file_upload_url", "slack_get_file_upload_url", vendorInput)
+      return commitTool(context, call, "file_upload_url", "slack_get_file_upload_url", vendorInput, input)
     },
   }
 }

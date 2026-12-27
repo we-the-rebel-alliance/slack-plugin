@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { DELETE_INPUT, DELETE_OUTPUT } from "../../src/handlers/delete.ts"
 import { manifest } from "../../src/manifest.ts"
+import type { SlackProvider } from "../../src/provider/types.ts"
 import { actPreview } from "../support/act.ts"
 import { callFor, handlersWith, recordingBus } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
@@ -38,7 +39,7 @@ const commit = (table: ReturnType<typeof handlersWith>, preview: unknown, option
 test("the manifest declares slack.delete, previewed by plan_delete and committed by delete, asking at every level", () => {
   const action = manifest.actions.find((entry) => entry.id === "slack.delete")
   assert.ok(action !== undefined, "slack.delete is declared")
-  assert.equal(action.effect, "irreversible")
+  assert.deepEqual(action.effects, ["irreversible"])
   assert.equal(action.preview, "plan_delete")
   assert.equal(action.commit, "delete")
   assert.deepEqual(action.output, DELETE_OUTPUT)
@@ -69,7 +70,9 @@ test("plan_delete names the person a direct message reached", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake)
   const sent = (await table["plan_send"]!.run({ to: "U0AAKAI001", text: "Wrong person, sorry." }, callFor("work"))) as Preview
-  assert.equal(sent.output["channel_id"], "D0AAKAI001")
+  assert.equal(sent.output["channel_id"], undefined, "preview does not open the direct message")
+  const committed = (await table["send"]!.run({ planId: "plan_fixture_send_1" }, callFor("work", { plan: sent }))) as Record<string, unknown>
+  assert.equal(committed["channel_id"], "D0AAKAI001")
   const withKai = handlersWith({
     ...fake,
     message: async (_alias, input) => ({ ts: input.ts, user: "U0AAANA001", text: "Wrong person, sorry." }),
@@ -88,6 +91,31 @@ test("plan_delete and delete refuse a message someone else wrote", async () => {
   const own = await plan(table, OWN)
   await assert.rejects(() => commit(table, { ...own, output: { ...own.output, ts: "1795075200.000300" } }), /PERMISSION_DENIED:/)
   assert.deepEqual(fake.deletes, [])
+})
+
+test("plan_delete and delete refuse a message whose text or author changed after the preview", async () => {
+  const base = createFakeProvider()
+  let text = OWN_TEXT
+  let author = "U0AAANA001"
+  const provider: SlackProvider = {
+    ...base,
+    message: async (alias, input, signal, sessionID) => {
+      const found = await base.message(alias, input, signal, sessionID)
+      return found !== undefined && alias === "work" && input.ts === "1794996900.000100" ? { ...found, user: author, text } : found
+    },
+  }
+  const table = handlersWith(provider)
+  const first = await plan(table, OWN)
+  text = `${OWN_TEXT} Someone edited this after the preview.`
+  await assert.rejects(
+    () => commit(table, first),
+    (error: unknown) => /PLAN_INVALID: the message .* changed since plan_delete previewed it/.test(String(error)),
+  )
+  assert.deepEqual(base.deletes, [], "a changed message is refused before chat.delete")
+  const second = await plan(table, OWN)
+  author = "U0AAKAI001"
+  await assert.rejects(() => commit(table, second), /PERMISSION_DENIED:/)
+  assert.deepEqual(base.deletes, [], "a changed author is refused before chat.delete")
 })
 
 test("delete removes the planned message and nothing else", async () => {

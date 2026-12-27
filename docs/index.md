@@ -15,9 +15,11 @@ later; `slack.react` and `slack.unreact` add and remove the account's reaction; 
 own message; `slack.mark-read` marks a conversation read; `slack.channel-invite` invites people to an existing channel;
 `slack.channel-create` creates one with named people; the canvas, list and upload actions change a canvas, change or add
 to a list, and request an upload address; and `slack.revoke` disconnects one alias. Its own writes are those commits.
-Slack's raw send, draft, schedule and file-share tools are denied, so a message goes only where `slack.send` resolved it.
-Slack's create-conversation tool creates a channel and invites the people named in the same `share` call; a Read and
-write sign-in asks for the write scopes these need, and a Read-only one does not. `status` lists what a ready account
+Slack's four raw send, draft, schedule and file-share tools are denied and the action-backed raw mutation tools
+ask every time on direct calls. A message goes only where `slack.send` resolved it, and the declared channel, canvas,
+list and upload actions show more before the person decides; the raw reaction tool follows its `write` class. The `slack.channel-create` action runs
+Slack's create-conversation tool and invites the people named in the same `share` call; a Read and write sign-in asks
+for the write scopes these need, and a Read-only one does not. `status` lists what a ready account
 cannot do yet and whether a new sign-in, this deployment's settings, or the Slack app's administrator would allow it.
 
 ## How it fits together
@@ -31,8 +33,9 @@ flowchart LR
   API --> Slack
 ```
 
-OpenCode holds the Slack sign-in, one grant for each alias's MCP server. The plugin stores nothing, writes no token to
-disk and logs none.
+OpenCode holds the Slack sign-in, one grant for each alias's MCP server. The plugin writes no token to disk and logs
+none; previews and results are kept in a local SQLite file under the person's data folder (see [Security](security.md)). Use this plugin only for Slack; for email, calendars, cloud documents, notes or other chat services,
+use that service's own plugin tools.
 
 ## Where to start
 

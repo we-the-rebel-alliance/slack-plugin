@@ -1,11 +1,12 @@
 /**
  * `plan_reply` and `reply`: a reply to a Slack message, previewed and then committed (contract §8).
  *
- * The preview reads the message's permalink into the conversation and the thread, and shows the exact text and who it
- * reaches. It writes nothing and calls Slack not at all. The text the preview shows, and the commit posts, ends with the
- * agent line, so the message says an agent sent it; an alias whose profile turns the line off posts only its words. The
- * commit posts the previewed text with `chat.postMessage` as the account's own sign-in, after checking the permalink
- * names that account's workspace, and emits `changed` for the workspace source.
+ * The preview reads the message's permalink into the conversation and the thread, verifies the signed-in Slack
+ * workspace and user with `auth.test`, and shows the exact text and who it reaches. It writes nothing. The text the
+ * preview shows, and the commit posts, ends with the agent line, so the message says an agent sent it; an alias whose
+ * profile turns the line off posts only its words. The commit posts the previewed text with `chat.postMessage` as the
+ * account's own sign-in, after checking the permalink names that account's workspace and the same verified principal
+ * and workspace still hold, and emits `changed` for the workspace source.
  *
  * The permalink is the feed's own address for a message: a mention carries it as its `url`, so a client that shows the
  * mention can reply to it without parsing the plugin's thread keys.
@@ -17,6 +18,8 @@ import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
+import { broadcastWarning, partiesOf, previewTextLines } from "./parties.ts"
+import { checkPlanPrincipal, PLAN_BINDING_PROPERTIES, planBinding } from "./principal.ts"
 
 /** The most characters Slack keeps in one message; a longer text is refused rather than truncated. */
 export const TEXT_LIMIT = 40_000
@@ -118,8 +121,9 @@ const PLAN_ANSWER = {
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
     workspace: { type: "string", description: "The workspace the permalink names; the commit checks the account is signed in to it" },
+    ...PLAN_BINDING_PROPERTIES,
   },
-  required: ["method", "output", "reaches", "changes", "cost", "trust", "workspace"],
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "workspace", "team", "author"],
   additionalProperties: false,
 } as const
 
@@ -133,16 +137,18 @@ const INPUT = {
   additionalProperties: false,
 } as const
 
-/** The channel, thread, text and workspace a stored plan holds, or a refusal when it is not a preview's plan. */
-function planned(value: unknown): Omit<ReplyTarget, "ts"> & { readonly text: string } {
+/** The channel, thread, text and workspace a stored plan holds, or a refusal when it is not a preview's plan for this account. */
+function planned(value: unknown, account: string): Omit<ReplyTarget, "ts"> & { readonly text: string } {
   const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
   const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? (plan["output"] as Record<string, unknown>) : {}
   const channel = output["channel_id"]
   const threadTs = output["thread_ts"]
   const text = output["text"]
+  const outputAccount = output["account"]
   const workspace = plan["workspace"]
   if (
     plan["method"] !== "reply" ||
+    typeof outputAccount !== "string" ||
     typeof channel !== "string" ||
     !CONVERSATION_ID.test(channel) ||
     typeof threadTs !== "string" ||
@@ -153,6 +159,13 @@ function planned(value: unknown): Omit<ReplyTarget, "ts"> & { readonly text: str
     !WORKSPACE_HOST.test(workspace)
   ) {
     throw failure("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.")
+  }
+  if (outputAccount !== account) {
+    throw failure(
+      "ACCOUNT_MISMATCH",
+      `the reply was planned for the Slack account "${outputAccount}", and this commit is for "${account}"`,
+      "Commit the plan under the account that planned it, or plan the reply again from this account.",
+    )
   }
   return { channel, threadTs, text, host: workspace }
 }
@@ -173,9 +186,8 @@ function textOf(value: unknown): string {
 export function planReplyHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview a reply to a Slack message: the conversation, the thread, the exact text and who it reaches, with nothing sent. " +
-      "The text ends with the line that says an agent sent it. Pass the message's permalink, as a mention's url carries it, and the words to post. " +
-      "It answers the planId that reply commits.",
+      "Slack: preview a reply from a message permalink: conversation, thread, exact text and who it reaches, with nothing sent. " +
+      "Pass the permalink and text. The text ends with the agent line; answers the planId reply commits.",
     input: INPUT,
     output: PLAN_ANSWER,
     async run(input, call) {
@@ -184,17 +196,25 @@ export function planReplyHandler(context: HandlerContext): MethodHandler {
       if (text.length > TEXT_LIMIT) {
         throw failure("INPUT_INVALID", `the reply's text is ${text.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.")
       }
+      const principal = await planBinding(context, call)
+      const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID)
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
+      const mention = broadcastWarning(text, parties.where)
       return {
         method: "reply",
         output: { account: call.account, channel_id: target.channel, thread_ts: target.threadTs, text, trust: "untrusted" as const },
-        reaches: [{ id: `slack:${target.channel}`, label: `the conversation ${target.channel}` }],
+        reaches: parties.reaches,
         changes: [
-          `Post a reply in the conversation ${target.channel}, in the thread ${target.threadTs}, as the account's own Slack user.`,
+          ...(mention === undefined ? [] : [mention]),
+          `Post a reply in ${parties.where}, thread ${target.threadTs}, as the account's own Slack user.`,
+          ...previewTextLines("Text", text),
           "Slack notifies the thread's participants, and everyone in the conversation can read the reply.",
         ],
         cost: "Sending is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         workspace: target.host,
+        team: principal.team,
+        author: principal.author,
       }
     },
   }
@@ -204,12 +224,12 @@ export function planReplyHandler(context: HandlerContext): MethodHandler {
 export function replyHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Commit a plan_reply: post the reply it previewed, in the same conversation and thread, as the account's own Slack user. " +
-      "It takes only the planId plan_reply answered, and answers the reply's ts and permalink.",
+      "Slack: commit a plan_reply: post the previewed reply in the same conversation and thread as the account's own Slack user, " +
+      "using only its planId; answer its ts and permalink.",
     input: COMMIT_INPUT,
     output: REPLY_OUTPUT,
     async run(_input, call: MethodCall) {
-      const plan = planned(call.plan)
+      const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
         throw failure(
@@ -218,6 +238,7 @@ export function replyHandler(context: HandlerContext): MethodHandler {
           "Reply from the account that can see that message, or use a permalink from this account's workspace.",
         )
       }
+      checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "reply", call, "reply")
       const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" })

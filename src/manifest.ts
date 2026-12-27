@@ -1,7 +1,7 @@
 /**
  * The plugin's manifest, read from the installed package on disk.
  *
- * `capabilities` in `package.json` is the one source of truth (contract §4): the catalog validates and hashes it, and
+ * `capabilities` in `package.json` is the one source of truth (contract §4): the catalogue validates and hashes it, and
  * `plugin-kit` compares every generated doc section with it. Nothing else in the plugin repeats a method, source or
  * action. The version beside it is the installed package's, which status reports.
  */

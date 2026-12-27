@@ -10,12 +10,14 @@
 import { Plugin } from "@opencode/plugin"
 import { accessLevel, rulesFor, unguardedAgents, type UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
 import { accountsOf, createAccountTelemetry, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { registerAppIntegration, registerSlackAccounts, resolveClient, serverName, type ClientState } from "./accounts.ts"
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
+import { classifySlackMcpCall, createConversationCache } from "./handlers/conversations.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
 import { manifest, version } from "./manifest.ts"
 import { readOptions, effectiveOAuth } from "./options.ts"
+import { mcpRoutesFor } from "./mcp-routes.ts"
 import { createBrokerTokenCache } from "./provider/broker.ts"
 import { createSlackProvider } from "./provider/slack.ts"
 import { policyOf, requestedScopes, type ScopePolicy } from "./scopes.ts"
@@ -51,6 +53,9 @@ export default Plugin.define({
       client = {}
     }
     const accounts = await registerSlackAccounts(ctx, manifest, options, client)
+    const aliases = plan.value.accounts.map((account) => account.alias)
+    const conversations = createConversationCache()
+    const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: mcpRoutesFor(aliases) })
     const policyFor = (alias: string): ScopePolicy | undefined => {
       const account = plan.value.accounts.find((entry) => entry.alias === alias)
       if (account === undefined) return undefined
@@ -70,11 +75,19 @@ export default Plugin.define({
       manifest,
       profiles: plan.value.accounts,
       options,
-      provider: createSlackProvider(ctx, policyFor, {
-        isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
-        resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
-        invalidate: (alias, sessionID) => brokerCache.invalidate(alias, sessionID),
-      }),
+      provider: createSlackProvider(
+        ctx,
+        policyFor,
+        {
+          isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
+          resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
+          current: (alias, sessionID) => brokerCache.current(alias, sessionID),
+          invalidate: (alias, sessionID) => brokerCache.invalidate(alias, sessionID),
+        },
+        mcpAllowance,
+        (alias, sessionID, conversation) => conversations.remember(alias, sessionID, conversation),
+      ),
+      conversations,
       version,
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],
@@ -99,10 +112,13 @@ export default Plugin.define({
           .catch(() => undefined)
       },
     }
-    const registration = await register(ctx, manifest, createHandlers(context), { telemetry: { version } })
+    const registration = await register(ctx, manifest, createHandlers(context), {
+      telemetry: { version },
+      mcpGuard: mcpAllowance,
+      classifyMcpCall: classifySlackMcpCall(conversations),
+    })
     // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
     // generated rules, so the command and the method cannot disagree.
-    const aliases = plan.value.accounts.map((account) => account.alias)
     const command = await ctx.command.transform((editor) => {
       editor.add({
         name: "slack",

@@ -10,6 +10,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
+import { AGENT_LINE } from "../../src/handlers/attribution.ts"
 import { EDIT_OUTPUT } from "../../src/handlers/edit.ts"
 import { REACT_OUTPUT, REACT_ACTION_INPUT } from "../../src/handlers/reactions.ts"
 import { SCHEDULE_OUTPUT } from "../../src/handlers/schedule.ts"
@@ -72,7 +73,16 @@ test("the manifest declares 18 actions, each a read-only plan and a commit that 
     assert.equal(preview?.plans, true, `${action.id}'s preview plans`)
     assert.equal(commit?.commits, action.preview, `${action.id}'s commit names its plan`)
     assert.equal(commit?.effect, "ask", `${action.id}'s commit asks at every access level`)
-    assert.ok(["local", "notify", "irreversible"].includes(action.effect), `${action.id}'s effect is one the contract defines`)
+    assert.ok(action.effects.length > 0, `${action.id} declares at least one effect`)
+    for (const effect of action.effects) assert.ok(["local", "notify", "spend", "irreversible"].includes(effect), `${action.id}'s effect is one the contract defines`)
+    if (action.effects.includes("local")) assert.deepEqual(action.effects, ["local"], `${action.id}: local is exclusive`)
+    assert.equal(typeof action.title, "string")
+    assert.equal(typeof action.description, "string")
+    assert.equal(typeof action.reversible, "boolean")
+    if (action.reversible) assert.ok(action.undo !== undefined, `${action.id} names its undo action`)
+    else assert.equal(action.undo, undefined, `${action.id} only names undo when reversible`)
+    assert.equal(action.effects.includes("irreversible") && action.reversible, false, `${action.id} cannot be reversible and irreversible`)
+    assert.notEqual(action.preview, action.commit)
   }
 })
 
@@ -163,6 +173,57 @@ test("plan_edit refuses another person's message, and the edit changes nothing",
   assert.deepEqual(fake.edits, [])
 })
 
+test("plan_edit preserves an existing agent line, and the commit uses the exact planned text", async () => {
+  const base = createFakeProvider()
+  const previous = `The queue migration is on for Thursday. The runbook is in the shared space.\n\n${AGENT_LINE}`
+  const provider: SlackProvider = {
+    ...base,
+    message: async (alias, input, signal, sessionID) => {
+      const found = await base.message(alias, input, signal, sessionID)
+      return found !== undefined && alias === "work" && input.ts === TS ? { ...found, text: previous } : found
+    },
+  }
+  const table = handlersWith(provider)
+  const preview = await plan(table, "plan_edit", { permalink: OWN_MESSAGE, text: "The queue migration is on for Friday." })
+  assert.equal(preview.output["previous"], previous)
+  assert.equal(preview.output["text"], `The queue migration is on for Friday.\n\n${AGENT_LINE}`)
+  const receipt = (await commit(table, "edit", preview)) as Record<string, unknown>
+  assert.equal(receipt["previous"], previous)
+  assert.equal(receipt["text"], `The queue migration is on for Friday.\n\n${AGENT_LINE}`)
+  assert.deepEqual(base.edits, [{ alias: "work", channel: WORK_PUBLIC, ts: TS, text: `The queue migration is on for Friday.\n\n${AGENT_LINE}` }])
+  // A tampered or stale plan cannot drop the agent line on the way to chat.update.
+  await assert.rejects(
+    () => commit(table, "edit", { ...preview, output: { ...preview.output, text: "The queue migration is on for Friday." } }),
+    /PLAN_INVALID:/,
+  )
+  assert.deepEqual(base.edits.length, 1)
+})
+
+test("edit refuses a message whose text or author changed after plan_edit previewed it", async () => {
+  const base = createFakeProvider()
+  let text = "The queue migration is on for Thursday. The runbook is in the shared space."
+  let author = "U0AAANA001"
+  const provider: SlackProvider = {
+    ...base,
+    message: async (alias, input, signal, sessionID) => {
+      const found = await base.message(alias, input, signal, sessionID)
+      return found !== undefined && alias === "work" && input.ts === TS ? { ...found, user: author, text } : found
+    },
+  }
+  const table = handlersWith(provider)
+  const first = await plan(table, "plan_edit", { permalink: OWN_MESSAGE, text: "A shorter note." })
+  text = "Someone else changed the message after the preview."
+  await assert.rejects(
+    () => commit(table, "edit", first),
+    (error: unknown) => /PLAN_INVALID: the message .* changed since plan_edit previewed it/.test(String(error)),
+  )
+  assert.deepEqual(base.edits, [], "a changed message is refused before chat.update")
+  const second = await plan(table, "plan_edit", { permalink: OWN_MESSAGE, text: "A shorter note." })
+  author = "U0AAKAI001"
+  await assert.rejects(() => commit(table, "edit", second), /PERMISSION_DENIED:/)
+  assert.deepEqual(base.edits, [], "a changed author is refused before chat.update")
+})
+
 test("plan_schedule resolves the conversation, keeps the agent line, and schedule schedules once", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake)
@@ -171,11 +232,21 @@ test("plan_schedule resolves the conversation, keeps the agent line, and schedul
   assert.match(String(preview.output["text"]), /_Sent by an agent on your behalf\._$/)
   assert.equal(preview.reaches?.[0]?.label?.includes("Kai Mensah"), true)
   assert.equal(fake.scheduled.length, 0, "the preview schedules nothing")
+  assert.equal(fake.opened.length, 0, "the preview opens nothing")
+  assert.ok(preview.changes.some((line) => line.includes("The queue switch is complete.")), "the preview shows the text")
+  assert.doesNotMatch(preview.changes.join("\n"), /It can be deleted later/, "does not promise an absent delete method")
   const receipt = (await commit(table, "schedule", preview)) as Record<string, unknown>
   assert.equal(receipt["post_at"], POST_AT)
   assert.equal(receipt["scheduled_id"], "Q0AASCHED01")
+  assert.equal(fake.opened.length, 1, "the commit opens the direct message")
   assert.equal(fake.scheduled.length, 1, "the commit schedules one message")
   assert.equal(fake.scheduled.at(0)?.postAt, String(POST_AT))
+})
+
+test("plan_schedule warns on broadcast mentions before the schedule line", async () => {
+  const table = handlersWith(createFakeProvider())
+  const preview = await plan(table, "plan_schedule", { to: WORK_PUBLIC, text: "<!here> Maintenance starts soon.", post_at: POST_AT })
+  assert.equal(preview.changes[0], "Calls everyone active in #research, 3 members (@here).")
 })
 
 test("plan_schedule refuses a past time, a direct message's own id, and schedules nothing", async () => {
@@ -298,6 +369,67 @@ test("an invite that names the whole workspace plans, and its changes line is cu
   assert.equal(preview.reaches?.length, 20)
   for (const line of preview.changes) assert.ok(line.length <= 500, `${line.length} characters`)
   assert.match(String(preview.changes[1]), /^Invite 100 people to it: U0AAKAI000, /)
+  assert.match(String(preview.changes[1]), /, and \d+ more\.$/)
+})
+
+test("canvas and list previews expose written content, field values, losses and extra vendor fields", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+
+  const replace = await plan(table, "plan_canvas_update", { canvas_id: "F0AACANVAS1", action: "replace", content: "ALL OLD TEXT IS GONE" })
+  assert.equal(replace.output["content"], "ALL OLD TEXT IS GONE")
+  assert.match(replace.changes[0]!, /Migration notes.*F0AACANVAS1.*LOST/)
+  assert.ok(replace.changes.some((line) => line.includes("ALL OLD TEXT IS GONE")))
+
+  const sections = [{ operation: "replace", section_id: "temp:C:123", document_content: { type: "markdown", markdown: "Updated section." } }]
+  const sectionPreview = await plan(table, "plan_canvas_update", { canvas_id: "F0AACANVAS1", sections, extra: { document_type: "canvas" } })
+  assert.deepEqual(sectionPreview.output["sections"], sections)
+  assert.deepEqual(sectionPreview.output["extra"], { document_type: "canvas" })
+  assert.ok(sectionPreview.changes.some((line) => line.includes("Updated section.")))
+  assert.ok(sectionPreview.changes.some((line) => line.includes('{"document_type":"canvas"}')))
+  await commit(table, "canvas_update", sectionPreview)
+  assert.deepEqual(fake.invoked.at(-1)?.input, { document_type: "canvas", canvas_id: "F0AACANVAS1", sections })
+
+  const listUpdate = await plan(table, "plan_list_update", {
+    list_id: "F0AALIST001",
+    description: "New markdown description.",
+    columns: [{ key: "status", name: "State", type: "select" }],
+    extra: { mode: "merge" },
+  })
+  assert.equal(listUpdate.output["description"], "New markdown description.")
+  assert.deepEqual(listUpdate.output["columns"], [{ key: "status", name: "State", type: "select" }])
+  assert.ok(listUpdate.changes.some((line) => line.includes("LOST")))
+  assert.ok(listUpdate.changes.some((line) => line.includes("New markdown description.")))
+  assert.ok(listUpdate.changes.some((line) => line.includes("State")))
+  assert.ok(listUpdate.changes.some((line) => line.includes('{"mode":"merge"}')))
+  await commit(table, "list_update", listUpdate)
+  assert.deepEqual(fake.invoked.at(-1)?.input, {
+    mode: "merge",
+    list_id: "F0AALIST001",
+    description: "New markdown description.",
+    columns_to_add: [{ key: "status", name: "State", type: "select" }],
+  })
+
+  const recordAdd = await plan(table, "plan_list_record_add", { list_id: "F0AALIST001", fields: { salary: 120000 } })
+  assert.deepEqual(recordAdd.output["fields"], { salary: 120000 })
+  assert.ok(recordAdd.changes.some((line) => line.includes("120000")))
+
+  const recordUpdate = await plan(table, "plan_list_record_update", { list_id: "F0AALIST001", record_id: "Rec0AARECORD1", fields: { salary: 130000 } })
+  assert.deepEqual(recordUpdate.output["fields"], { salary: 130000 })
+  assert.ok(recordUpdate.changes.some((line) => line.includes("130000")))
+
+  // Group direct message via optional name + extra vendor fields.
+  const groupDm = await plan(table, "plan_channel_create", { users: ["U0AAKAI001", "U0AALEE001"], extra: { is_mpim: true } })
+  assert.match(groupDm.changes[0]!, /group direct message/)
+  assert.match(groupDm.changes[1]!, /Kai Mensah \(U0AAKAI001\), Lee Park \(U0AALEE001\)/)
+  assert.ok(groupDm.changes.some((line) => line.includes('{"is_mpim":true}')))
+  await commit(table, "channel_create", groupDm)
+  assert.deepEqual(fake.invoked.at(-1)?.input, { is_mpim: true, user_ids: ["U0AAKAI001", "U0AALEE001"] })
+
+  // Extra cannot override fields managed by the action itself.
+  await assert.rejects(() => plan(table, "plan_canvas_update", { canvas_id: "F0AACANVAS1", extra: { canvas_id: "F0OTHER" } }), /INPUT_INVALID: extra must not set canvas_id/)
+  await assert.rejects(() => plan(table, "plan_list_update", { list_id: "F0AALIST001", extra: { list_id: "F0OTHER" } }), /INPUT_INVALID: extra must not set list_id/)
+  await assert.rejects(() => plan(table, "plan_channel_create", { name: "ok", extra: { channel_name: "other" } }), /INPUT_INVALID: extra must not set channel_name/)
 })
 
 test("through the register, a channel creation with more than 20 people plans and commits", async () => {
@@ -417,9 +549,9 @@ test("channels_snapshot carries the truncation the channel list reports", async 
   assert.equal(answer.data.truncated, true)
 })
 
-test("the four Web API commits declare their one operation", () => {
+test("the four Web API commits declare their operations", () => {
   assert.deepEqual(manifest.methods["react"]?.operations, ["auth.test", "reactions.add"])
   assert.deepEqual(manifest.methods["unreact"]?.operations, ["auth.test", "reactions.remove"])
   assert.ok(manifest.methods["edit"]?.operations?.includes("chat.update"))
-  assert.deepEqual(manifest.methods["schedule"]?.operations, ["auth.test", "chat.scheduleMessage"])
+  assert.deepEqual(manifest.methods["schedule"]?.operations, ["auth.test", "conversations.open", "conversations.info", "chat.scheduleMessage"])
 })

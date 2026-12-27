@@ -6,6 +6,7 @@
  * fields an event needs; a message's own formatting is never interpreted.
  */
 import { EVENT_LIMITS, makeEvent, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { failure } from "../errors.ts"
 import type { ChannelOption, ChannelPage, SlackMessage } from "../provider/types.ts"
 
 /** At most `max` characters, ending in `…` when cut, never splitting a surrogate pair. */
@@ -55,6 +56,7 @@ const SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/
 /** A pagination line, which belongs to no message. */
 const PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i
 const NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{6,})/i
+const MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i
 
 type Key = "author" | "ts" | "thread" | "replies" | "permalink" | "text" | "ignored" | "after"
 const KEYS: Readonly<Record<string, Key>> = {
@@ -122,8 +124,12 @@ function blockMessage(lines: readonly string[]): SlackMessage | undefined {
     const value = plain(field[2] ?? "")
     if (key === "author" && who.user === undefined && who.name === undefined) who = authorOf(value)
     else if (key === "ts" && ts === undefined && isTs(value)) ts = value
-    else if (key === "thread" && isTs(value)) threadTs = value
-    else if (key === "replies" && /^\d+$/.test(value)) replies = Number(value)
+    else if (key === "thread") {
+      if (!isTs(value)) {
+        throw failure("UNAVAILABLE", "Slack's message page included an entry with a malformed Thread TS", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      threadTs = value
+    } else if (key === "replies" && /^\d+$/.test(value)) replies = Number(value)
     else if (key === "permalink") permalink = linkOf(field[2] ?? "") ?? permalink
     else if (key === "text" && value !== "") body.push(field[2]!.trim())
     else if (key === "after") after = true
@@ -166,7 +172,15 @@ function objectMessage(item: unknown): SlackMessage | undefined {
   const user = text(data["user"]) ?? text(data["user_id"]) ?? text(data["bot_id"])
   const profile = record(data["user_profile"])
   const name = text(data["user_name"]) ?? text(data["username"]) ?? text(profile["real_name"]) ?? text(profile["display_name"])
-  const threadTs = text(data["thread_ts"])
+  const rawThreadTs = data["thread_ts"]
+  let threadTs: string | undefined
+  if (rawThreadTs !== undefined && rawThreadTs !== null) {
+    const value = text(rawThreadTs)
+    if (value === undefined || !isTs(value)) {
+      throw failure("UNAVAILABLE", "Slack's message page included an entry with a malformed thread_ts", "Try again; if it keeps failing, read the plugin's status.")
+    }
+    threadTs = value
+  }
   const replies = data["reply_count"]
   const permalink = text(data["permalink"])
   return {
@@ -174,7 +188,7 @@ function objectMessage(item: unknown): SlackMessage | undefined {
     ...(user !== undefined && USER_ID.test(user) ? { user } : {}),
     ...(name === undefined ? {} : { name }),
     text: text(data["text"]) ?? "",
-    ...(threadTs !== undefined && isTs(threadTs) ? { threadTs } : {}),
+    ...(threadTs === undefined ? {} : { threadTs }),
     ...(typeof replies === "number" && Number.isInteger(replies) ? { replies } : {}),
     ...(permalink?.startsWith("https://") ? { permalink } : {}),
   }
@@ -189,21 +203,92 @@ const parsed = (value: unknown): unknown => {
   }
 }
 
+/** The `has_more` flag and next cursor Slack's Markdown pagination lines carry, with consistency checks. */
+function markdownPagination(content: string): { readonly hasMore?: boolean; readonly cursor?: string } {
+  let hasMore: boolean | undefined
+  let cursor: string | undefined
+  for (const line of content.split(/\r?\n/)) {
+    if (!PAGINATION.test(line)) continue
+    if (/has[ _]?more/i.test(line)) {
+      const value = MARKDOWN_HAS_MORE.exec(line)?.[1]?.toLowerCase()
+      if (value !== "true" && value !== "false") {
+        throw failure("UNAVAILABLE", "Slack's message page has a non-boolean has_more flag", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const parsed = value === "true"
+      if (hasMore !== undefined && hasMore !== parsed) {
+        throw failure("UNAVAILABLE", "Slack's message page has contradictory has_more flags", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      hasMore = parsed
+    }
+    const found = NEXT_CURSOR.exec(line)?.[1]
+    if (found !== undefined) {
+      if (cursor !== undefined && cursor !== found) {
+        throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      cursor = found
+    }
+  }
+  return {
+    ...(hasMore === undefined ? {} : { hasMore }),
+    ...(cursor === undefined ? {} : { cursor }),
+  }
+}
+
 /** One page of `slack_read_channel` or `slack_read_thread`: its messages, and the cursor of the next page, if any. */
 export function channelPage(answer: { readonly output?: unknown; readonly text: string }): ChannelPage {
   const output = answer.output === undefined || typeof answer.output === "string" ? parsed(answer.output ?? answer.text) : answer.output
   const data = record(output)
   const meta = record(data["response_metadata"])
   const pagination = [text(meta["next_cursor"]), text(data["next_cursor"]), typeof data["pagination_info"] === "string" ? data["pagination_info"] : undefined]
-  let next = pagination[0] ?? pagination[1] ?? NEXT_CURSOR.exec(pagination[2] ?? "")?.[1]
-  let messages: SlackMessage[]
-  if (Array.isArray(data["messages"])) messages = data["messages"].flatMap((item) => objectMessage(item) ?? [])
-  else {
-    const content = typeof data["messages"] === "string" ? data["messages"] : answer.text
-    messages = textMessages(content)
-    if (next === undefined && pagination[2] === undefined) next = content.split(/\r?\n/).filter((line) => PAGINATION.test(line)).map((line) => NEXT_CURSOR.exec(line)?.[1]).find(Boolean)
+  const structuredNext = pagination[0] ?? pagination[1] ?? NEXT_CURSOR.exec(pagination[2] ?? "")?.[1]
+  const rawMessages = data["messages"]
+  if (Array.isArray(rawMessages)) {
+    const messages: SlackMessage[] = []
+    for (const item of rawMessages) {
+      const message = objectMessage(item)
+      if (message === undefined) {
+        throw failure(
+          "UNAVAILABLE",
+          "Slack's message page included an entry without a usable timestamp",
+          "Try again; if it keeps failing, read the plugin's status.",
+        )
+      }
+      messages.push(message)
+    }
+    return pageWithHasMore(data["has_more"], messages, structuredNext)
   }
-  if (data["has_more"] === false) next = undefined
+  if (rawMessages !== undefined && typeof rawMessages !== "string") {
+    throw failure("UNAVAILABLE", "Slack's message page has a malformed messages field", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const content = typeof rawMessages === "string" ? rawMessages : answer.text
+  const markdown = markdownPagination(content)
+  if (structuredNext !== undefined && markdown.cursor !== undefined && structuredNext !== markdown.cursor) {
+    throw failure("UNAVAILABLE", "Slack's message page gave contradictory next cursors", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const structuredHasMore = data["has_more"]
+  if (structuredHasMore !== undefined && typeof structuredHasMore !== "boolean") {
+    throw failure("UNAVAILABLE", "Slack's message page has a non-boolean has_more flag", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (typeof structuredHasMore === "boolean" && markdown.hasMore !== undefined && markdown.hasMore !== structuredHasMore) {
+    throw failure("UNAVAILABLE", "Slack's message page has contradictory has_more flags", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  const hasMore = typeof structuredHasMore === "boolean" ? structuredHasMore : markdown.hasMore
+  const messages = textMessages(content)
+  return pageWithHasMore(hasMore, messages, structuredNext ?? markdown.cursor)
+}
+
+/** Validate Slack's `has_more` flag against the usable cursor it came with; refuse incomplete or contradictory pages. */
+function pageWithHasMore(raw: unknown, messages: SlackMessage[], next: string | undefined): ChannelPage {
+  if (raw !== undefined && typeof raw !== "boolean") {
+    throw failure("UNAVAILABLE", "Slack's message page has a non-boolean has_more flag", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (raw === true && next === undefined) {
+    throw failure("UNAVAILABLE", "Slack's message page says has_more but gave no usable next cursor", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (raw === false && next !== undefined) {
+    throw failure("UNAVAILABLE", "Slack's message page says has_more is false but also gave a next cursor", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (raw === false) return { messages }
   return next === undefined ? { messages } : { messages, next }
 }
 
@@ -248,16 +333,18 @@ export function messageEvent(source: string, account: string, channel: string, m
     text: message.text,
     url: permalinkOf(channel, message, host),
     labels: [kindOfChannel(channel), `channel:${channel}`, ...(reply ? ["thread-reply"] : []), ...(parent !== undefined && !reply ? ["thread-parent"] : [])],
+    ids: { channel_id: channel, ts: message.ts },
   })
 }
 
-/** A thread key as the workspace source writes it: `slack-thread:<channel>:<ts>`. */
+/** A thread key as the sources write it: `slack-thread:<channel>:<ts>`. Direct page proof stays server-side. */
 const THREAD_KEY = /^slack-thread:([CDG][A-Z0-9]{8,12}):(\d{9,11}\.\d{1,6})$/
 
 /** The channel and ts a thread key names, or undefined for a key this source did not write. */
 export function threadOf(key: unknown): { channel: string; ts: string } | undefined {
   const match = typeof key === "string" ? THREAD_KEY.exec(key) : null
-  return match === null ? undefined : { channel: match[1]!, ts: match[2]! }
+  if (match === null) return undefined
+  return { channel: match[1]!, ts: match[2]! }
 }
 
 /** A conversation id Slack's answers and the manifest's scope accept. */

@@ -9,9 +9,9 @@ export interface SlackIdentity {
   readonly teamId: string
   /** The workspace's name, when Slack gives one. */
   readonly teamName?: string
-  /** The Enterprise Grid organization, `E…`; absent outside a grid. */
+  /** The Enterprise Grid organisation, `E…`; absent outside a grid. */
   readonly enterpriseId?: string
-  /** The grid organization's name, when Slack gives one. */
+  /** The grid organisation's name, when Slack gives one. */
   readonly enterpriseName?: string
   /** The signed-in user, `U…` or `W…`. */
   readonly userId: string
@@ -21,12 +21,16 @@ export interface SlackIdentity {
   readonly host?: string
   /** The scopes Slack says the sign-in holds, from `auth.test`'s `x-oauth-scopes` header; absent when it sends none. */
   readonly scopes?: readonly string[]
+  /** A trusted revision of the credential generation that answered, when this sign-in path can establish one. */
+  readonly credentialRevision?: string
 }
 
 /** One signed-in account: the OpenCode credential that holds it, and the workspace and user Slack names. */
 export interface SignedInAccount {
   /** The credential's OpenCode id, which never changes when the account is made active or another is signed in. */
   readonly credentialID: string
+  /** A trusted revision of the credential generation, when this sign-in path can establish one. */
+  readonly credentialRevision?: string
   /** True for the credential OpenCode uses when a call on this server names no other. */
   readonly active: boolean
   readonly identity: SlackIdentity
@@ -90,6 +94,8 @@ export type ConversationKind = "public" | "private" | "mpim" | "im"
 export interface SlackConversation {
   readonly id: string
   readonly kind: ConversationKind
+  /** True when `conversations.info` did not send boolean `is_im` and `is_mpim` flags to distinguish channels from DMs. */
+  readonly kindUnknown?: true
   /** The channel's name, without `#`, when Slack gives one. */
   readonly name?: string
   /** How many people are in it, when Slack counts them. */
@@ -97,6 +103,15 @@ export interface SlackConversation {
   /** A direct message's other person, `U…` or `W…`. */
   readonly user?: string
   readonly archived: boolean
+}
+
+/** One file, as `files.info` describes it. */
+export interface SlackFile {
+  readonly id: string
+  /** The file's original filename, when Slack gives one. */
+  readonly name?: string
+  /** The file's title in Slack, when Slack gives one. */
+  readonly title?: string
 }
 
 /** One file the account uploaded and has not shared yet, by its id, with the title it is shared under. */
@@ -177,6 +192,8 @@ export interface SlackProvider {
   user(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackUser>
   /** `conversations.info`: what one conversation is and how many people it reaches. */
   conversation(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackConversation>
+  /** `files.info`: a file's real name and title, when Slack lets this sign-in read it. */
+  file?(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackFile | undefined>
   /** `conversations.open`: the direct message with one person, opened when there is none. Answers its id and its other person. */
   openDirect(alias: string, user: string, signal?: AbortSignal, sessionID?: string): Promise<{ readonly channel: string; readonly user?: string }>
   /** `conversations.replies`: one message, by its conversation, its ts and the thread it sits in; undefined when Slack has none. */

@@ -96,6 +96,8 @@ export interface BrokerTokenCache {
     signal?: AbortSignal,
     options?: { readonly forceRefresh?: boolean; readonly sessionID?: string },
   ): Promise<string>
+  /** The last token resolved for this alias/session while still current, without triggering a refresh. */
+  current(alias: string, sessionID?: string): string | undefined
   invalidate(alias: string, sessionID?: string): void
 }
 
@@ -114,13 +116,27 @@ export function createBrokerTokenCache(options: {
   readonly now?: () => number
 } = {}): BrokerTokenCache {
   const cache = new Map<string, BrokerToken>()
+  const last = new Map<string, string>()
   const invalidated = new Set<string>()
   const invalidatedAliases = new Set<string>()
+  const generations = new Map<string, number>()
+  const aliasGenerations = new Map<string, number>()
   const now = options.now ?? Date.now
+  const generationOf = (key: string) => generations.get(key) ?? 0
+  const aliasGenerationOf = (alias: string) => aliasGenerations.get(alias) ?? 0
+  const bumpGeneration = (key: string) => generations.set(key, generationOf(key) + 1)
   return {
+    current(alias, sessionID) {
+      const key = brokerCacheKey(alias, sessionID)
+      const cached = cache.get(key)
+      if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) return cached.token
+      return last.get(key)
+    },
     async resolve(alias, method, signal, callOptions) {
       const sessionID = callOptions?.sessionID !== undefined && callOptions.sessionID !== "" ? callOptions.sessionID : undefined
       const key = brokerCacheKey(alias, sessionID)
+      const generation = generationOf(key)
+      const aliasGeneration = aliasGenerationOf(alias)
       const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias)
       if (forceRefresh) {
         cache.delete(key)
@@ -152,23 +168,34 @@ export function createBrokerTokenCache(options: {
         },
         signal,
       )
+      if (generationOf(key) !== generation || aliasGenerationOf(alias) !== aliasGeneration) return fresh.token
       if (fresh.expiresAtMs !== undefined && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
         cache.set(key, fresh)
       } else {
         cache.delete(key)
       }
+      last.set(key, fresh.token)
       return fresh.token
     },
     invalidate(alias, sessionID) {
       if (sessionID !== undefined && sessionID !== "") {
         const key = brokerCacheKey(alias, sessionID)
         cache.delete(key)
+        last.delete(key)
+        bumpGeneration(key)
         invalidated.add(key)
         return
       }
       const prefix = `${alias}\0`
+      aliasGenerations.set(alias, aliasGenerationOf(alias) + 1)
       for (const existing of [...cache.keys()]) {
-        if (existing.startsWith(prefix)) cache.delete(existing)
+        if (existing.startsWith(prefix)) {
+          cache.delete(existing)
+          last.delete(existing)
+        }
+      }
+      for (const existing of [...last.keys()]) {
+        if (existing.startsWith(prefix)) last.delete(existing)
       }
       for (const existing of [...invalidated]) {
         if (existing.startsWith(prefix)) invalidated.delete(existing)

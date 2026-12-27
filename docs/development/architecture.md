@@ -23,7 +23,16 @@ Two ways into Slack, both with the account's own sign-in:
 - **The vendor's MCP tools.** `events_list`, `thread_read`, `direct_thread_read` and `channels_list` run
   `slack_read_channel`, `slack_read_thread` and `slack_list_user_channels` through the host's executor for
   `<server>_<tool>`, with the caller's own context. The person's rules for that tool apply to the inner call, and the
-  plugin never sees the MCP credential.
+  plugin never sees the MCP credential. `direct_list` retains each selected page as its own immutable bounded in-memory
+  snapshot of exact thread membership (thread keys and external ids only, never message content), bound to account,
+  workspace, user, session, scopes and trusted credential revision with expiry. `direct_thread_read` pins those live
+  snapshots at entry, revalidates the binding, revocation and pinned snapshots after async work before delivery, and
+  requires exact membership in both directions; new snapshots created during the async read cannot authorise it. The
+  store is bounded, expires entries and is never persisted. OAuth credential revisions come from the host-supplied
+  revision or resolved credential value, rechecked after async resolution and `auth.test`; a broker alias or connection
+  id alone is refused as unsupported. The eight tool-backed actions run Slack's own tool after their commit has asked
+  once. The guard lets exactly that inner call through without a second question, and a direct call to such a tool asks
+  every time.
 - **Slack's Web API.** `probe`, `mentions_list`, `direct_list`, the reactions, the edit, the schedule and the plans and
   commits of the actions that have no vendor tool use `auth.test`, `assistant.search.context`, `conversations.mark`,
   `conversations.invite`, `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`,
@@ -47,7 +56,7 @@ which is why status names it as a problem until the servers carry it.
 
 ## OpenCode APIs
 
-Only the public plugin context of `@opencode/plugin` 2.6.4:
+Only the public plugin context of `@opencode/plugin` 2.6.7:
 
 | API | For |
 |---|---|

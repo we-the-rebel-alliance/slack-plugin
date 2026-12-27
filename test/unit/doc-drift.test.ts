@@ -52,13 +52,6 @@ interface Manifest {
 const pkg = JSON.parse(read("package.json")) as Manifest
 const { opencode: range, tested } = pkg.capabilities.plugin.host
 
-/** A version as three numbers, so the whole tuple compares and a patch release is not waved through. */
-function parts(version: string): [number, number, number] {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
-  if (match === null) throw new Error(`not a version: ${JSON.stringify(version)}`)
-  return [Number(match[1]), Number(match[2]), Number(match[3])]
-}
-
 /** Whether `version` is at least `floor`, comparing the whole tuple. */
 function atLeast(version: [number, number, number], floor: [number, number, number]): boolean {
   for (const index of [0, 1, 2] as const) {
@@ -67,14 +60,11 @@ function atLeast(version: [number, number, number], floor: [number, number, numb
   return true
 }
 
-test("the manifest declares one tested OpenCode release, inside its range", () => {
-  assert.equal(tested.length, 1, "the manifest tests one OpenCode release")
-  const floor = /^>=(\d+\.\d+\.\d+)/.exec(range)?.[1]
-  const ceiling = /<(\d+\.\d+\.\d+)$/.exec(range)?.[1]
-  assert.ok(floor !== undefined && ceiling !== undefined, `the host range is a range: ${range}`)
-  const found = parts(tested[0]!)
-  assert.ok(atLeast(found, parts(floor)), `${tested[0]} is at or above ${floor}`)
-  assert.ok(!atLeast(found, parts(ceiling)), `${tested[0]} is below ${ceiling}`)
+test("the manifest targets the exact beta OpenCode release and lists only tested 2.6.7 binaries", () => {
+  assert.equal(range, "2.6.7", "the beta host target is exact 2.6.7")
+  assert.ok(Array.isArray(tested), "tested is an array")
+  for (const version of tested) assert.equal(version, "2.6.7", `${version} is not the supported beta host`)
+  assert.ok(tested.length === 0 || tested.includes("2.6.7"), "a tested version names the beta host")
 })
 
 test("the host comparison reads the patch release, not only the minor", () => {
@@ -91,25 +81,25 @@ test("the host comparison reads the patch release, not only the minor", () => {
 // actionlint's or MkDocs's, is not this plugin's business.
 const OPENCODE_RELEASE = /\b2\.\d+\.\d+\b/g
 
-test("every page names the tested OpenCode release and no other", () => {
+test("every page names the beta OpenCode release and no other", () => {
   const found: string[] = []
   for (const page of PAGES) {
-    // The declared range is the one place an untested release is named, because it is the range itself.
-    const text = read(page).split(range).join("").split(tested[0]!).join("")
+    const text = read(page).split(range).join("")
     for (const match of text.matchAll(OPENCODE_RELEASE)) found.push(`${page}: ${match[0]}`)
   }
-  assert.deepEqual(found, [], "a page names an OpenCode release the manifest does not test")
-  assert.ok(PAGES.some((page) => read(page).includes(tested[0]!)), "no page names the tested OpenCode release")
-  assert.ok(PAGES.some((page) => read(page).includes(range)), "no page names the host range")
+  assert.deepEqual(found, [], "a page names an OpenCode release the manifest does not support")
+  assert.ok(PAGES.some((page) => read(page).includes(range)), "no page names the supported OpenCode release")
 })
+
+const expectedTag = `v${pkg.version}`
 
 test("every install tag names package.json's version", () => {
   const stale: string[] = []
   let tags = 0
   for (const page of PAGES) {
-    for (const match of read(page).matchAll(/#v(\d+\.\d+\.\d+)/g)) {
+    for (const match of read(page).matchAll(/#((?:beta-v|v)[0-9][0-9A-Za-z.-]*)/g)) {
       tags += 1
-      if (match[1] !== pkg.version) stale.push(`${page}: ${match[0]} is not v${pkg.version}`)
+      if (match[1] !== expectedTag) stale.push(`${page}: ${match[0]} is not ${expectedTag}`)
     }
   }
   assert.ok(tags > 0, "a person is told how to install a release")
@@ -121,8 +111,13 @@ const PLUGIN_VERSION = /\b0\.0\.\d+\b/g
 test("no page names a plugin version other than the one package.json carries", () => {
   const found: string[] = []
   for (const page of PAGES) {
-    // `0.0.x` is the release line, not a version: it names the line that every release extends.
-    const text = read(page).split(`v${pkg.version}`).join("").split(pkg.version).join("").split("0.0.x").join("")
+    // `0.0.x` is the release line and `0.0.N` the beta version grammar; neither is another released version.
+    const text = read(page)
+      .split(pkg.version).join("")
+      .split(expectedTag).join("")
+      .split("-beta").join("")
+      .split("0.0.x").join("")
+      .split("0.0.N").join("")
     for (const match of text.matchAll(PLUGIN_VERSION)) found.push(`${page}: ${match[0]} is not ${pkg.version}`)
   }
   assert.deepEqual(found, [], "a page names a plugin version the release line no longer carries")
@@ -140,7 +135,7 @@ test("the changelog holds one section per released version", () => {
   const seen = new Set<string>()
   const repeated: string[] = []
   for (const head of heads) {
-    const version = /^(\d+\.\d+\.\d+)\b/.exec(head)?.[1] ?? head
+    const version = /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/.exec(head)?.[1] ?? head
     if (seen.has(version)) repeated.push(version)
     seen.add(version)
   }

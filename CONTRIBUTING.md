@@ -49,5 +49,5 @@ on this fixture (the contract's own example fixture behaves the same way).
 
 ## Commits and releases
 
-Conventional commits. The owner pushes the `vX.Y.Z` tag on `master`; CI publishes the GitHub release through the
-organisation's reusable workflow, and the version and `CHANGELOG.md` section are prepared in the pull request before it.
+Conventional commits. An annotated tag `v<version>` on a green commit of `master` starts `release.yml`, which publishes the GitHub release through the
+organisation's reusable workflow; the version and `CHANGELOG.md` section are prepared in the pull request before it.

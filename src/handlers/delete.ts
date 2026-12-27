@@ -4,7 +4,8 @@
  * The preview reads the message its permalink names with `conversations.replies` and refuses unless the signed-in
  * user wrote it: a workspace admin's sign-in could delete other people's messages, and this action never does. It
  * shows the conversation, who it reaches and the message's text, and deletes nothing. The commit takes only
- * `{ planId }`, reads the message again, checks the same author, and deletes it with `chat.delete`.
+ * `{ planId }`, reads the message again, checks the same author and the exact previous text, refuses a changed message
+ * before anything is written, and deletes it with `chat.delete`.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -16,7 +17,7 @@ import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { partiesOf } from "./parties.ts"
 import { targetOf, workspaceOf } from "./reply.ts"
 
-/** A workspace id, `T…`, or a grid organization's `E…`. */
+/** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 /** A user id. */
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
@@ -84,13 +85,14 @@ interface DeletePlan {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** The plan a preview stored, or a refusal when it is not one `plan_delete` answered. */
-function planned(value: unknown): DeletePlan {
+/** The plan a preview stored, or a refusal when it is not one `plan_delete` answered for this account. */
+function planned(value: unknown, account: string): DeletePlan {
   const plan = isRecord(value) ? value : {}
   const output = isRecord(plan["output"]) ? plan["output"] : {}
   const channel = output["channel_id"]
   const ts = output["ts"]
   const text = output["text"]
+  const planAccount = output["account"]
   const { team, author } = plan
   const threadTs = plan["thread_ts"]
   if (
@@ -106,6 +108,9 @@ function planned(value: unknown): DeletePlan {
     !USER_ID.test(author)
   ) {
     throw failure("PLAN_INVALID", "the stored plan is not the preview plan_delete answered", "Plan the delete again, then commit the new planId.")
+  }
+  if (planAccount !== account) {
+    throw failure("ACCOUNT_MISMATCH", `the plan was made for the account "${String(planAccount)}", and this commit names "${account}"`, "Plan the change again from the account that should make it.")
   }
   return { channel, ts, threadTs, text, team, author }
 }
@@ -124,12 +129,25 @@ async function ownMessage(context: HandlerContext, call: MethodCall, where: { re
   return message
 }
 
+/** The message, or a refusal when it disappeared, changed author or changed text since the preview. */
+async function unchangedMessage(context: HandlerContext, call: MethodCall, where: { readonly channel: string; readonly ts: string; readonly threadTs: string }, plan: DeletePlan): Promise<SlackMessage> {
+  const message = await ownMessage(context, call, where, plan.author)
+  if (message.text !== plan.text) {
+    throw failure(
+      "PLAN_INVALID",
+      `the message ${plan.ts} changed since plan_delete previewed it`,
+      "Plan the delete again from the message's current text.",
+    )
+  }
+  return message
+}
+
 /** `plan_delete`: preview deleting the account's own message without deleting it. */
 export function planDeleteHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview deleting a Slack message this account posted: the conversation, who could read it and its text, with nothing deleted. " +
-      "Pass the message's permalink, as send or reply answered it. A message someone else wrote is refused. It answers the planId that delete commits.",
+      "Slack: preview deleting a message this account posted from its permalink, showing conversation, readers and text with nothing deleted. " +
+      "A message someone else wrote is refused. Answers the planId delete commits.",
     input: DELETE_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
@@ -167,12 +185,12 @@ export function planDeleteHandler(context: HandlerContext): MethodHandler {
 export function deleteHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Commit a plan_delete: delete the message it previewed, after checking again that the signed-in user wrote it. " +
-      "It takes only the planId plan_delete answered.",
+      "Slack: commit a plan_delete: delete its previewed message after checking the signed-in Slack user wrote it, " +
+      "using only its planId.",
     input: COMMIT_INPUT,
     output: DELETE_OUTPUT,
     async run(_input, call: MethodCall) {
-      const plan = planned(call.plan)
+      const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       if (identity.teamId !== plan.team) {
         throw failure(
@@ -184,7 +202,7 @@ export function deleteHandler(context: HandlerContext): MethodHandler {
       if (identity.userId !== plan.author) {
         throw failure("PERMISSION_DENIED", "the account is now signed in as another Slack user than the one who wrote the message", "Sign in as the message's author, then plan the delete again.")
       }
-      await ownMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, identity.userId)
+      await unchangedMessage(context, call, { channel: plan.channel, ts: plan.ts, threadTs: plan.threadTs }, plan)
       await context.provider.deleteMessage(call.account, { channel: plan.channel, ts: plan.ts }, call.signal, call.sessionID)
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "delete" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "delete" })

@@ -19,7 +19,7 @@ const INPUT = {
 /** The channels_list handler. */
 export function channelsListHandler(context: HandlerContext): MethodHandler {
   return {
-    description: "List the Slack conversations this account may confirm for a read, as ids and names. It reads no message.",
+    description: "Slack: list conversations this account may confirm for a workspace read, as ids and names; reads no message.",
     input: INPUT,
     output: LIST_OPTIONS_SCHEMA,
     async run(input, call) {

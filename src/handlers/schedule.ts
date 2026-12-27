@@ -18,16 +18,19 @@ import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
-import { partiesOf, personParty, type Parties } from "./parties.ts"
-import { actionInput, plannedFor, previewSchema } from "./preview.ts"
+import { broadcastWarning, partiesOf, personParty, previewTextLines, type Parties } from "./parties.ts"
+import { plannedFor, previewSchema } from "./preview.ts"
+import { checkPlanPrincipal } from "./principal.ts"
 import { TEXT_LIMIT } from "./reply.ts"
 
 /** Who a message is addressed to: a person (`U…`, `W…`) or a channel (`C…`, `G…`). Never a direct message's `D…`. */
 const RECIPIENT = /^[CGUW][A-Z0-9]{8,12}$/
 /** A person's user id. */
 const PERSON = /^[UW][A-Z0-9]{8,12}$/
-/** A workspace id, `T…`, or a grid organization's `E…`. */
+/** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
+/** A Slack user id, `U…` or `W…`. */
+const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 /** The most seconds ahead Slack schedules a message. */
 const AHEAD_LIMIT = 366 * 24 * 60 * 60
 
@@ -43,7 +46,7 @@ const ANSWER: JsonSchema = {
     ts: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
   },
-  required: ["account", "to", "channel_id", "text", "post_at", "trust"],
+  required: ["account", "to", "text", "post_at", "trust"],
   additionalProperties: false,
 }
 
@@ -74,22 +77,25 @@ const SCHEDULE_INPUT: JsonSchema = {
   additionalProperties: false,
 }
 
-/** The preview's input, and the action's, which adds the account selector. */
+/** The preview's input. */
 export const SCHEDULE_PLAN_INPUT = SCHEDULE_INPUT
-export const SCHEDULE_ACTION_INPUT = actionInput(SCHEDULE_INPUT)
 
 const PLAN_ANSWER = previewSchema("schedule", ANSWER, {
   reaches: true,
-  extra: { team: { type: "string", description: "The workspace the conversation was resolved in; the commit checks the account is still signed in to it" } },
+  extra: {
+    team: { type: "string", description: "The verified Slack workspace the conversation was resolved in; the commit checks the account is still signed in to it" },
+    author: { type: "string", description: "The verified Slack user who planned the message; the commit checks the account is still signed in as that user" },
+  },
 })
 
-/** What a stored plan holds: the conversation, the words, the time and the workspace it was resolved in. */
+/** What a stored plan holds: the recipient, optional resolved channel, the words, the time, the workspace and the Slack user. */
 interface SchedulePlan {
   readonly to: string
-  readonly channel: string
+  readonly channel?: string
   readonly text: string
   readonly postAt: number
   readonly team: string
+  readonly author: string
 }
 
 /** The message's text, trimmed, or a refusal when it holds nothing or more than Slack keeps. */
@@ -138,23 +144,26 @@ function planned(value: unknown, account: string): SchedulePlan {
   const text = output["text"]
   const postAt = output["post_at"]
   const team = plan["team"]
+  const author = plan["author"]
   if (
     typeof to !== "string" ||
     !RECIPIENT.test(to) ||
-    typeof channel !== "string" ||
-    !CONVERSATION_ID.test(channel) ||
-    (PERSON.test(to) ? !channel.startsWith("D") : channel !== to) ||
+    (PERSON.test(to)
+      ? channel !== undefined && (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !channel.startsWith("D"))
+      : typeof channel !== "string" || !CONVERSATION_ID.test(channel) || channel !== to) ||
     typeof text !== "string" ||
     text.trim() === "" ||
     typeof postAt !== "number" ||
     !Number.isInteger(postAt) ||
     postAt < 1 ||
     typeof team !== "string" ||
-    !TEAM_ID.test(team)
+    !TEAM_ID.test(team) ||
+    typeof author !== "string" ||
+    !USER_ID.test(author)
   ) {
     throw failure("PLAN_INVALID", "the stored plan is not the preview plan_schedule answered", "Plan the message again, then commit the new planId.")
   }
-  return { to, channel, text, postAt, team }
+  return { to, ...(typeof channel === "string" ? { channel } : {}), text, postAt, team, author }
 }
 
 /** A time as one line, in the ISO 8601 form and in UTC, for the confirm screen. */
@@ -166,9 +175,8 @@ function atWords(postAt: number): string {
 export function planScheduleHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Preview a Slack message to post later to one person or one channel: who it reaches, the conversation, the exact text and the time, with nothing scheduled. " +
-      "The text ends with the line that says an agent sent it. " +
-      "Pass a person's user id (U…), looked up now, or a channel id (C…), the text, and post_at as a Unix time in seconds in the future. A direct message's D… id is refused. It answers the planId that schedule commits.",
+      "Slack: preview a message for later to one person by user id (U…) or one channel id (C…), with text and post_at as a future " +
+      "Unix time in seconds. A D… id is refused. The text ends with the agent line; nothing is scheduled. Answers the planId schedule commits.",
     input: SCHEDULE_PLAN_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
@@ -180,17 +188,12 @@ export function planScheduleHandler(context: HandlerContext): MethodHandler {
       const postAt = postAtOf(input["post_at"], Math.floor(Date.parse(context.provider.asOf()) / 1000))
       const { provider } = context
       const identity = await provider.identity(call.account, call.signal, call.sessionID)
-      let channel: string
+      let channel: string | undefined
       let parties: Parties
       if (PERSON.test(to)) {
         const person = await personParty(provider, call.account, to, call.signal, call.sessionID)
         if (person.deleted) throw failure("INPUT_INVALID", `the Slack account ${to} is deactivated`, "Ask who to write to instead.")
-        const opened = await provider.openDirect(call.account, to, call.signal, call.sessionID)
-        const found = await provider.conversation(call.account, opened.channel, call.signal, call.sessionID)
-        if ((opened.user !== undefined && opened.user !== to) || found.kind !== "im" || found.user !== to) {
-          throw failure("UNAVAILABLE", `Slack opened a conversation that is not the direct message with ${to}`, "Nothing was scheduled. Try again; if it keeps failing, read the plugin's status.")
-        }
-        channel = found.id
+        // Do not call `conversations.open` in a read preview; the commit opens and verifies the direct message.
         parties = person
       } else {
         const found = await provider.conversation(call.account, to, call.signal, call.sessionID)
@@ -199,17 +202,21 @@ export function planScheduleHandler(context: HandlerContext): MethodHandler {
         channel = found.id
         parties = await partiesOf(provider, call.account, found, call.signal, call.sessionID)
       }
+      const mention = broadcastWarning(text, parties.where)
       return {
         method: "schedule",
-        output: { account: call.account, to, channel_id: channel, text, post_at: postAt, trust: "untrusted" as const },
+        output: { account: call.account, to, ...(channel === undefined ? {} : { channel_id: channel }), text, post_at: postAt, trust: "untrusted" as const },
         reaches: parties.reaches,
         changes: [
+          ...(mention === undefined ? [] : [mention]),
           `Schedule the message in ${parties.where} for ${atWords(postAt)}, as the account's own Slack user.`,
-          "Slack posts it at that time, and everyone it reaches is notified. It can be deleted later, but someone may already have read it.",
+          ...previewTextLines("Text", text),
+          "Slack posts it at that time, and everyone it reaches is notified. Delete the scheduled message in Slack before it posts; once posted, someone may already have read it.",
         ],
         cost: "Scheduling is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
         team: identity.teamId,
+        author: identity.userId,
       }
     },
   }
@@ -219,28 +226,37 @@ export function planScheduleHandler(context: HandlerContext): MethodHandler {
 export function scheduleHandler(context: HandlerContext): MethodHandler {
   return {
     description:
-      "Commit a plan_schedule: schedule the message it previewed, in the conversation it resolved, for the time it showed, as the account's own Slack user. " +
-      "It takes only the planId plan_schedule answered, and answers the scheduled message's id when Slack gives one.",
+      "Slack: commit a plan_schedule: schedule its previewed message in the resolved conversation for the shown time as the account's own Slack user, " +
+      "using only its planId; answer its id when Slack gives one.",
     input: COMMIT_INPUT,
     output: SCHEDULE_OUTPUT,
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      if (identity.teamId !== plan.team) {
-        throw failure(
-          "ACCOUNT_MISMATCH",
-          `the message was planned in the Slack workspace ${plan.team}, and the account "${call.account}" is signed in to ${identity.teamId}`,
-          "Plan the message again from the account that should send it.",
-        )
+      checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "schedule", call, "message")
+      let channel = plan.channel
+      if (PERSON.test(plan.to)) {
+        const opened = await context.provider.openDirect(call.account, plan.to, call.signal, call.sessionID)
+        const found = await context.provider.conversation(call.account, opened.channel, call.signal, call.sessionID)
+        if ((opened.user !== undefined && opened.user !== plan.to) || found.kind !== "im" || found.user !== plan.to) {
+          throw failure("UNAVAILABLE", `Slack opened a conversation that is not the direct message with ${plan.to}`, "Nothing was scheduled. Try again; if it keeps failing, read the plugin's status.")
+        }
+        if (channel !== undefined && found.id !== channel) {
+          throw failure("UNAVAILABLE", `Slack opened ${found.id}, not the planned direct message ${channel}`, "Nothing was scheduled. Plan the message again.")
+        }
+        channel = found.id
+      }
+      if (channel === undefined) {
+        throw failure("PLAN_INVALID", "the stored plan names no conversation to schedule in", "Plan the message again, then commit the new planId.")
       }
       const scheduled = await context.provider.scheduleMessage(
         call.account,
-        { channel: plan.channel, text: plan.text, postAt: String(plan.postAt) },
+        { channel, text: plan.text, postAt: String(plan.postAt) },
         call.signal,
         call.sessionID,
       )
-      if (scheduled.channel !== plan.channel) {
-        throw failure("UNAVAILABLE", `Slack answered the conversation ${scheduled.channel}, not the planned ${plan.channel}`, "Read the conversation in Slack, and delete the scheduled message there if it is wrong.")
+      if (scheduled.channel !== channel) {
+        throw failure("UNAVAILABLE", `Slack answered the conversation ${scheduled.channel}, not the planned ${channel}`, "Read the conversation in Slack, and delete the scheduled message there if it is wrong.")
       }
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "schedule" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "schedule" })
@@ -248,7 +264,7 @@ export function scheduleHandler(context: HandlerContext): MethodHandler {
       return {
         account: call.account,
         to: plan.to,
-        channel_id: plan.channel,
+        channel_id: channel,
         text: plan.text,
         post_at: plan.postAt,
         ...(scheduled.scheduledID === undefined ? {} : { scheduled_id: scheduled.scheduledID }),

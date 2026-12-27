@@ -91,7 +91,7 @@ class Checks(unittest.TestCase):
             self.build()
 
     def test_manifest_review(self):
-        self.raw = self.raw.replace('"tested": [', '"tested": ["0.0.0",')
+        self.raw = self.raw.replace('"tested": []', '"tested": ["0.0.0"]')
         with self.assertRaisesRegex(ValueError, "review capability"):
             self.build()
 
@@ -119,7 +119,10 @@ class Checks(unittest.TestCase):
     def test_wrong_tag(self):
         with patch.object(g, "git", side_effect=[self.commit, self.raw, self.handlers]):
             with self.assertRaisesRegex(ValueError, "tag and package"):
-                g.read_source("v999.0.0")
+                g.read_source("v0.0.9-beta")
+        for bad in ("v0.0.00-beta", "0.0.0-beta", "v0.0.0", "beta-v0.0.0", "v0.0.01-beta"):
+            with self.assertRaisesRegex(ValueError, "expected a beta version tag"):
+                g.read_source(bad)
 
     def test_downloaded_release(self):
         with tempfile.TemporaryDirectory() as tmp:

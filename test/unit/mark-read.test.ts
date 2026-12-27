@@ -1,9 +1,10 @@
 /**
  * The mark-read action: `slack.mark-read` is previewed by `plan_mark_read` and committed by `mark_read`.
  *
- * The preview writes nothing and calls Slack not at all; the commit takes only the `planId` the preview answered and
- * marks the plan's conversation read. The tests prove the declaration, both refusals a plan can meet (an input that is
- * not a conversation id or a message ts, and a plan this action did not answer), and the contract's act door.
+ * The preview verifies the signed-in Slack workspace and user with `auth.test` and writes nothing; the commit takes
+ * only the `planId` the preview answered, requires the same verified workspace and principal, and marks the plan's
+ * conversation read. The tests prove the declaration, both refusals a plan can meet (an input that is not a
+ * conversation id or a message ts, and a plan this action did not answer), and the contract's act door.
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -35,7 +36,7 @@ const commit = (table: ReturnType<typeof handlersWith>, preview: unknown, accoun
 test("the manifest declares slack.mark-read, previewed by plan_mark_read and committed by mark_read", () => {
   const action = manifest.actions.find((entry) => entry.id === "slack.mark-read")
   assert.ok(action !== undefined, "slack.mark-read is declared")
-  assert.equal(action.effect, "local", "marking read changes only the signed-in user's own state")
+  assert.deepEqual(action.effects, ["local"], "marking read changes only the signed-in user's own state")
   assert.equal(action.preview, "plan_mark_read")
   assert.equal(action.commit, "mark_read")
   assert.deepEqual(action.output, MARK_READ_OUTPUT)
@@ -49,16 +50,25 @@ test("the manifest declares slack.mark-read, previewed by plan_mark_read and com
   assert.equal(mark?.class, "write")
   assert.equal(mark?.commits, "plan_mark_read")
   assert.equal(mark?.effect, "ask", "the commit asks at every access level")
-  assert.deepEqual(mark?.operations, ["conversations.mark"])
+  assert.deepEqual(mark?.operations, ["auth.test", "conversations.mark"])
 })
 
-test("plan_mark_read shows the conversation and the ts, writes nothing and calls Slack not at all", async () => {
+test("plan_mark_read shows the conversation and the ts, verifies the principal and writes nothing", async () => {
   const fake = createFakeProvider()
-  const preview = await plan(handlersWith(fake), { channel_id: CHANNEL, ts: TS })
+  let identities = 0
+  const table = handlersWith({
+    ...fake,
+    identity: async (...args) => {
+      identities += 1
+      return fake.identity(...args)
+    },
+  })
+  const preview = await plan(table, { channel_id: CHANNEL, ts: TS })
   assert.equal(preview.method, "mark_read")
   assert.deepEqual(preview.output, { account: "work", channel_id: CHANNEL, ts: TS, marked_read: true, trust: "untrusted" })
   assert.match(preview.changes[0]!, /Mark the conversation C0AAWORK01 read up to the message 1794996900\.000100/)
   assert.equal(preview.trust, "untrusted")
+  assert.equal(identities, 1, "the preview verifies the signed-in principal")
   assert.deepEqual(fake.marks, [], "the preview marks nothing")
 })
 

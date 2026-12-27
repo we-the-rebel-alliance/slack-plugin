@@ -1,6 +1,7 @@
 # Automations
 
-A person or an app drives reads on its own schedule. The plugin stores nothing and keeps no cursor: the caller keeps the
+A person or an app drives reads on its own schedule. The plugin keeps no cursor (only previews and results are kept in
+the local execution file described in [Security](security.md)): the caller keeps the
 cursor in its automation's state, passes it back, and re-reads what the bus says changed. This page gives one recipe per
 source.
 
@@ -22,7 +23,7 @@ the page, and advances the cursor once the page is accepted:
 const page = await tools.slack.events_list({
   account: "work",
   source: "workspace",
-  scope: { channels: ["C0123ABCD45", "D0123ABCD45"] },
+  scope: { channels: ["C0123ABCD45"] },
   ...(state.cursor === undefined ? {} : { cursor: state.cursor }),
 })
 
@@ -48,8 +49,8 @@ state.cursor = page.cursor
 return { state }
 ```
 
-The suggested cadence is every 5 minutes: the search reads the user's own mentions, and `mentions_list` is `effect: deny`,
-so it is denied at every level until a later allow rule names it for the automation's agent.
+The suggested cadence is every 5 minutes: the search reads the user's own mentions, and `mentions_list` is `effect: ask`,
+so it asks freshly every time with `metadata.required: true` and no saved answer at every level.
 
 ## The direct feed
 
@@ -65,8 +66,8 @@ state.cursor = page.cursor
 return { state }
 ```
 
-The suggested cadence is every 2 minutes, with `bus` nudges after local writes. `direct_list` is `effect: deny`, so it
-is denied at every level until a later allow rule names it for the automation's agent.
+The suggested cadence is every 2 minutes, with `bus` nudges after local writes. `direct_list` is `effect: ask`, so it
+asks freshly every time with `metadata.required: true` and no saved answer at every level.
 
 ## After a write
 

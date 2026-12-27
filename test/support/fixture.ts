@@ -7,6 +7,7 @@
  * from the committed file: the kit's redaction would replace every token, and its secret scan exempts only the fixture.
  */
 import { readFileSync } from "node:fs"
+import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { eventHash } from "@we-the-rebel-alliance/plugin-contract/events"
 import { redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
@@ -16,6 +17,7 @@ import { packageName, manifest } from "../../src/manifest.ts"
 import { policyOf, shortfallFor } from "../../src/scopes.ts"
 import { callFor, handlersWith } from "./context.ts"
 import { AS_OF, createFakeProvider } from "./fake.ts"
+import { registered } from "./register.ts"
 
 /** The committed recording this recorder keeps the grants from. */
 const FIXTURE = new URL("../../fixtures/conformance.json", import.meta.url)
@@ -23,7 +25,7 @@ const FIXTURE = new URL("../../fixtures/conformance.json", import.meta.url)
 /** A `since` the recorded cases share: every synthetic message is after it, and it does not move with the clock. */
 const SINCE = "2026-11-17T00:00:00Z"
 
-const WORK_SCOPE = { channels: ["C0AAWORK01", "D0AAKAI001"] }
+const WORK_SCOPE = { channels: ["C0AAWORK01"] }
 const PERSONAL_SCOPE = { channels: ["D0BBROWAN1"] }
 const WORK_THREAD = "slack-thread:C0AAWORK01:1794996900.000100"
 const PERSONAL_THREAD = "slack-thread:D0BBROWAN1:1794942300.000100"
@@ -53,6 +55,29 @@ const LIST_UPDATE = { list_id: "F0AALIST001", name: "Rollout tasks and owners" }
 const LIST_RECORD_ADD = { list_id: "F0AALIST001", fields: { task: "Watch the lag", owner: "U0AAKAI001" } }
 const LIST_RECORD_UPDATE = { list_id: "F0AALIST001", record_id: "Rec0AARECORD1", fields: { task: "Watch the lag after the switch" } }
 const FILE_UPLOAD_URL = { filename: "runbook.md", length: 2048 }
+
+/** A valid synthetic preview followed by a declined RPC commit, for the four provider-reading confirmation paths. */
+async function declinedRpc(planMethod: string, commitMethod: string, input: Readonly<Record<string, unknown>>): Promise<{ method: string; ask: "denied"; expect: { code: string } }> {
+  const action = `slack.${commitMethod}`
+  const rules: readonly PermissionRule[] = [{ action, resource: "*", effect: "ask" }]
+  const plugin = await registered(createFakeProvider({ asOf: AS_OF }), "allow", {
+    rules,
+    denyWhen: (gate) => gate.action === action,
+  })
+  try {
+    const preview = (await plugin.call(planMethod, { account: "work", ...input })) as { readonly planId?: unknown }
+    if (typeof preview.planId !== "string") throw new Error(`${planMethod} answered no planId`)
+    try {
+      await plugin.callRpc(commitMethod, { planId: preview.planId })
+    } catch (error) {
+      const code = (error as { readonly data?: { readonly code?: string } }).data?.code ?? "UNAVAILABLE"
+      return { method: commitMethod, ask: "denied", expect: { code } }
+    }
+    throw new Error(`${commitMethod} was not refused after a valid plan`)
+  } finally {
+    await plugin.dispose()
+  }
+}
 
 /** The fields of a preview §8 defines, as the fixture records them. */
 function previewOf(answer: unknown): Record<string, unknown> {
@@ -112,13 +137,15 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
 
   const workPage = await run("events_list", { source: "workspace", since: SINCE, scope: WORK_SCOPE })
   const workCursor = (workPage as { cursor: string }).cursor
-  const personalPage = await run("events_list", { source: "workspace", since: SINCE, scope: PERSONAL_SCOPE }, "personal")
   const workMentions = await run("mentions_list", { source: "mentions", since: SINCE })
   const personalMentions = await run("mentions_list", { source: "mentions", since: SINCE }, "personal")
   const workDirect = await run("direct_list", { source: "direct", since: SINCE })
   const workDirectCursor = (workDirect as { cursor: string }).cursor
   const workDirectFollowUp = await run("direct_list", { source: "direct", since: SINCE, cursor: workDirectCursor })
   const personalDirect = await run("direct_list", { source: "direct", since: SINCE }, "personal")
+  // The detail case takes the thread field of an actual listed direct event, never a thread key invented for a top-level event.
+  const directThread = (workDirect as { readonly events: readonly { readonly thread: string | null }[] }).events.find((event) => event.thread !== null)?.thread
+  if (directThread === undefined) throw new Error("the work direct fixture lists no thread event")
   const replyPreview = (await run("plan_reply", { permalink: REPLY_TO, text: REPLY_TEXT })) as {
     readonly output: unknown
     readonly reaches: unknown
@@ -199,13 +226,18 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
     sources: {
       "slack.workspace": {
         cases: [
-          { name: "both confirmed channels of the work account", input: { source: "workspace", since: SINCE, scope: WORK_SCOPE }, expect: "page", answer: workPage },
+          { name: "the confirmed channel of the work account", input: { source: "workspace", since: SINCE, scope: WORK_SCOPE }, expect: "page", answer: workPage },
           { name: "the page after the work cursor", input: { source: "workspace", since: SINCE, scope: WORK_SCOPE, cursor: workCursor }, expect: "empty", answer: await run("events_list", { source: "workspace", since: SINCE, scope: WORK_SCOPE, cursor: workCursor }) },
-          { name: "the personal account reads its own direct message", input: { source: "workspace", since: SINCE, scope: PERSONAL_SCOPE }, expect: "page", answer: personalPage },
+          {
+            name: "a direct message is refused by events_list and points to direct_list",
+            input: { source: "workspace", since: SINCE, scope: PERSONAL_SCOPE },
+            expect: { refuses: "PERMISSION_DENIED" },
+            refuses: await refusalOf(() => run("events_list", { source: "workspace", since: SINCE, scope: PERSONAL_SCOPE }, "personal")),
+          },
           {
             name: "a channel the work account cannot read",
             input: { source: "workspace", since: SINCE, scope: { channels: ["C0ZZZZZZ99"] } },
-            expect: { refuses: "INPUT_INVALID" },
+            expect: { refuses: "PERMISSION_DENIED" },
             refuses: await refusalOf(() => run("events_list", { source: "workspace", since: SINCE, scope: { channels: ["C0ZZZZZZ99"] } })),
           },
         ],
@@ -237,7 +269,13 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         ],
         probe: { input: { source: "direct", account: "work" }, answer: await run("probe", { source: "direct" }) },
         details: [
-          { id: "slack.direct.thread", event: { thread: WORK_THREAD }, answer: await run("direct_thread_read", { scope: {}, fields: { thread: WORK_THREAD } }) },
+          { id: "slack.direct.thread", event: { thread: directThread }, answer: await run("direct_thread_read", { scope: {}, fields: { thread: directThread } }) },
+          {
+            id: "slack.direct.thread",
+            event: { thread: WORK_THREAD },
+            expect: { refuses: "PERMISSION_DENIED" },
+            refuses: await refusalOf(() => run("direct_thread_read", { scope: {}, fields: { thread: WORK_THREAD } })),
+          },
         ],
       },
       "slack.channels": {
@@ -303,7 +341,13 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         plan_list_record_update: LIST_RECORD_UPDATE,
         plan_file_upload_url: FILE_UPLOAD_URL,
       },
-      calls: [{ method: "mark_read", ask: "denied", expect: { code: "PERMISSION_DENIED" } }],
+      calls: [
+        { method: "mark_read", ask: "denied", expect: { code: "PERMISSION_DENIED" } },
+        await declinedRpc("plan_delete", "delete", { permalink: DELETE_PERMALINK }),
+        await declinedRpc("plan_edit", "edit", { permalink: DELETE_PERMALINK, text: EDIT_TEXT }),
+        await declinedRpc("plan_schedule", "schedule", SCHEDULE),
+        await declinedRpc("plan_send", "send", { to: SEND_TO, text: SEND_TEXT }),
+      ],
     },
     namespace: manifest.plugin.summary,
   }
