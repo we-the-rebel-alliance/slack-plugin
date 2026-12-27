@@ -84,6 +84,7 @@ export function handlersWith(
   revokeAccount?: (alias: string, signal?: AbortSignal) => Promise<void>,
   directNow?: () => number,
   conversations?: ConversationCache,
+  serverStatus?: (alias: string) => Promise<string | undefined>,
 ): HandlerTable {
   return createHandlers({
     manifest,
@@ -97,6 +98,7 @@ export function handlersWith(
     revokeAccount,
     ...(directNow === undefined ? {} : { directNow }),
     ...(conversations === undefined ? {} : { conversations }),
+    ...(serverStatus === undefined ? {} : { serverStatus }),
   })
 }
 

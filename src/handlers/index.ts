@@ -64,6 +64,8 @@ export interface HandlerContext {
   readonly accountEvents: AccountTelemetry
   /** Optional hook to revoke one alias's session/broker state without affecting `slack-app` or other aliases. */
   readonly revokeAccount?: ((alias: string, signal?: AbortSignal) => Promise<void>) | undefined
+  /** Optional hook returning the alias's MCP server connection status (`connected`, `pending`, `needs_auth`, etc.). */
+  readonly serverStatus?: ((alias: string) => Promise<string | undefined>) | undefined
   /** Test-only clock for bounded direct page snapshot expiry; production uses the system clock. */
   readonly directNow?: (() => number) | undefined
   /** Shared session-scoped cache of conversation kinds from `conversations.info`, read by `classifyMcpCall`. */

@@ -12,10 +12,11 @@ and status names one next step. `tools.slack.probe` confirms one alias with Slac
 
 ## An alias is not ready
 
-- **`NEEDS_SIGN_IN`**: run `/connect`, choose that alias's server (`slack` or `slack-work`), and sign in. If the row is
-  missing, no server was registered: set the Slack app's client ID and restart OpenCode.
+- **`NEEDS_SIGN_IN`**: open `/mcps`, choose that alias's server (`slack` or `slack-work`) and sign in, or run
+  `opencode mcp auth <server>`. If the row is missing, no server was registered: set the Slack app's client ID first and
+  restart OpenCode.
 - **No server at all**: the plugin registers a server only when it resolves the app's client ID. Paste it in `/connect`
-  under **Slack app client ID**, or set `oauth.client_id`, then restart.
+  under **Slack app client ID**, or set `oauth.client_id`, then restart OpenCode and sign in through `/mcps`.
 - **`error`**: status gives the reason and the next step. A reason is redacted and cut, and never carries a token.
 - **A write tool is absent, or the account cannot do something yet**: `status` lists a shortfall for each default scope
   the sign-in does not hold, with what it cannot do and its `fix`. "sign_in": sign in again, choosing Read and write for

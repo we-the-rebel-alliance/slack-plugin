@@ -27,7 +27,7 @@ The plugin registers one server per alias, named `slack` for `default` and `slac
 2. Choose what that alias's sign-in may do in its profile: `"access": "read"` for Read-only, or `"access": "write"` for
    Read and write (the default). A host shows this choice at sign-in and may preselect it.
 3. Restart OpenCode so each alias's server is registered with the app's client ID and that choice's scopes.
-4. `/connect` → `slack` (or `slack-work`) → sign in to that workspace.
+4. Open `/mcps`, choose `slack` (or `slack-work`) and sign in to that workspace, or run `opencode mcp auth <server>`.
 
 A profile may also set `"attribution": false`. Unless it does, every message the plugin posts through the alias ends with
 `_Sent by an agent on your behalf._`, so a colleague can see an agent sent it. The setting applies to that alias alone.

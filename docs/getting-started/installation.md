@@ -14,10 +14,10 @@ service's own plugin instead.
 Install from a release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.2
 ```
 
-The beta tag for this package version is `v0.0.0-beta.1`; a later beta pins its own tag. A Git install does not update by itself: remove the
+The beta tag for this package version is `v0.0.0-beta.2`; a later beta pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 ## Create the Slack app
@@ -37,18 +37,20 @@ set, so Slack's create-conversation tool can create a channel and invite named p
 message and share files. One power is deliberately not default: `groups:history` for a private channel's history. A group
 message marked read needs `mpim:write`, which is not default either.
 
-Scopes are fixed when a sign-in is granted. After an upgrade that adds a scope, run `/connect` and sign in again.
+Scopes are fixed when a sign-in is granted. After an upgrade that adds a scope, open `/mcps`, choose the server and sign
+in again (or run `opencode mcp auth <server>`).
 
 ## Sign in
 
-1. In OpenCode, run `/connect` and choose **Slack app client ID**. Paste the app's client ID. This entry is global:
-   every alias signs in through the same app.
-2. Restart OpenCode. The plugin registers one Slack MCP server per alias, `slack` for `default` and `slack-<alias>` for
-   another, with that app's client ID.
-3. Run `/connect` again and choose that alias's server, then sign in to its workspace. Repeat for each alias.
+The Slack app client ID must be saved before OpenCode can list any `slack` server in `/mcps`:
 
-If you would rather keep the client ID in configuration, set `oauth.client_id` instead of the first step.
-[Configuration](../configuration.md) has the field and an example.
+1. **Save the Slack app client ID (global):** in OpenCode, run `/connect` and choose **Slack app client ID**. Paste the
+   app's client ID. Every alias signs in through the same app. (Or set `oauth.client_id` in configuration; see
+   [Configuration](../configuration.md).)
+2. **Restart OpenCode.** The plugin registers one Slack MCP server per alias, `slack` for `default` and
+   `slack-<alias>` for another, with that app's client ID.
+3. **Sign in to each workspace:** open `/mcps`, choose that alias's server (`slack` or `slack-<alias>`) and sign in, or
+   run `opencode mcp auth <server>`. Repeat for each alias.
 
 ## First check
 

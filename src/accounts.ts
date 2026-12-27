@@ -69,7 +69,7 @@ export async function resolveClient(integration: Pick<Plugin.Context["integratio
   const connection = await integration.connection.active(APP_INTEGRATION_ID).catch(() => undefined)
   const stored = connection === undefined ? undefined : await integration.connection.resolve(connection).catch(() => undefined)
   if (connection === undefined || !isRecord(stored) || stored["type"] !== "key") {
-    return { problem: "no Slack app client ID is set: paste one in /connect under \"Slack app client ID\", or set options.oauth.client_id" }
+    return { problem: "OpenCode started without a Slack app client ID: paste it in /connect under \"Slack app client ID\" or set oauth.client_id, then restart OpenCode" }
   }
   const id = typeof stored["key"] === "string" ? stored["key"].trim() : ""
   if (id === "" || !NO_SPACES.test(id)) {

@@ -11,7 +11,7 @@ List each workspace as an alias in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.1",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.2",
       "options": { "accounts": { "work": { "access": "write" }, "personal": { "access": "read" } } }
     }
   ]
@@ -24,7 +24,8 @@ its own OAuth grant.
 
 ## Sign in to each workspace
 
-Run `/connect`, choose `slack-work`, and sign in to the work workspace. Repeat for `slack-personal`. A sign-in for one
+Open `/mcps`, choose `slack-work` and sign in to the work workspace, or run `opencode mcp auth slack-work`. Repeat for
+`slack-personal`. A sign-in for one
 server never reaches another server's tools or token. The alias's `access` decides what its sign-in asks for: `read`
 asks the read scopes, and `write` asks the read and write scopes. A host shows that choice at sign-in and may preselect
 it.

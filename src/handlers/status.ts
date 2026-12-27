@@ -15,6 +15,7 @@ import type { UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contra
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { SlackIdentity } from "../provider/types.ts"
+import { serverName } from "../accounts.ts"
 import { effectiveOAuth } from "../options.ts"
 import { policyOf, shortfallsFor } from "../scopes.ts"
 import type { HandlerContext } from "./index.ts"
@@ -45,7 +46,28 @@ export interface StatusOptions {
 /** The status answer from the context and the unguarded-agent result, for the method and the command. */
 export async function statusOf(context: HandlerContext, unguardedAgents: UnguardedAgentsResult, options: StatusOptions = {}): Promise<StatusAnswer> {
   const signals: Record<string, AccountSignal> = {}
+  const pendingAliases = new Set<string>()
+  const serverProblems: string[] = []
+  const isBroker = (alias: string): boolean => context.options.aliasAuth[alias]?.mode === "broker"
   for (const profile of context.profiles) {
+    const server = serverName(profile.alias)
+    // A broker alias has no sign-in of its own in OpenCode, so its server's state says nothing about the account.
+    const mcpStatus = isBroker(profile.alias) ? undefined : await context.serverStatus?.(profile.alias).catch(() => undefined)
+    if (mcpStatus === "pending") {
+      pendingAliases.add(profile.alias)
+      signals[profile.alias] = { state: "error", reason: "the server is still connecting" }
+      continue
+    }
+    if (mcpStatus === "needs_auth") {
+      signals[profile.alias] = { state: "needs_sign_in", reason: `${server} needs a sign-in.` }
+      continue
+    }
+    if (mcpStatus === "failed" || mcpStatus === "disabled") {
+      const reason = mcpStatus === "failed" ? "the server could not connect" : "the server is switched off"
+      signals[profile.alias] = { state: "error", reason }
+      serverProblems.push(`${reason}: open /mcps and check ${server}`)
+      continue
+    }
     try {
       const identity = await context.provider.identity(profile.alias, options.signal, options.sessionID)
       const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes
@@ -62,20 +84,38 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
         ...(shortfalls.length === 0 ? {} : { shortfalls }),
       }
     } catch (error) {
-      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in" }
+      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` }
       else signals[profile.alias] = { state: "error", reason: redactReason(error instanceof Error ? error.message : String(error)) }
     }
   }
   const accounts = accountStatuses(context.profiles, signals)
-  context.accountEvents.record(accounts, options.trace)
-  return statusAnswer({
+  const recordable = accounts.filter((account) => !pendingAliases.has(account.alias))
+  if (recordable.length > 0) context.accountEvents.record(recordable, options.trace)
+  const connecting = pendingAliases.size > 0
+  const problems = [...context.problems, ...(connecting ? ["the server is still connecting"] : []), ...serverProblems]
+  const answer = statusAnswer({
     manifest: context.manifest,
     version: context.version,
     hostVersion: context.hostVersion,
     accounts,
-    problems: [...context.problems],
+    problems,
     unguardedAgents,
   })
+  if (context.problems.length === 0 && unguardedAgents.ok) {
+    if (connecting) {
+      return { ...answer, nextStep: "Ask again in a few seconds." }
+    }
+    if (serverProblems.length > 0) return answer
+    const needingSignIn = accounts.find((account) => account.state === "needs_sign_in")
+    if (needingSignIn !== undefined && isBroker(needingSignIn.alias)) {
+      return { ...answer, nextStep: `Authorise Slack for the account "${needingSignIn.alias}" in your workspace connector settings, then read status again.` }
+    }
+    if (needingSignIn !== undefined) {
+      const server = serverName(needingSignIn.alias)
+      return { ...answer, nextStep: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}` }
+    }
+  }
+  return answer
 }
 
 /** What a shortfall's fix means for the `/slack` text. */

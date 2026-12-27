@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.0-beta.2 (2026-12-27)
+
+- Sign-in instructions name `/mcps` and `opencode mcp auth <server>` for workspace sign-ins (while **Slack app client ID**
+  stays in `/connect`, followed by a restart).
+- `status` reports a still-connecting server as `error` ("the server is still connecting", next step "Ask again in a few
+  seconds.") without writing an account event, uses `<server> needs a sign-in.` for `needs_auth` and `NEEDS_SIGN_IN`,
+  and skips pending servers in `accounts_list`.
+
 ## 0.0.0-beta.1 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.2, commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`.

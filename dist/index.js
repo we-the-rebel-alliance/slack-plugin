@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.2. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28905,7 +28905,7 @@ async function resolveClient(integration, options) {
   const connection = await integration.connection.active(APP_INTEGRATION_ID).catch(() => void 0);
   const stored = connection === void 0 ? void 0 : await integration.connection.resolve(connection).catch(() => void 0);
   if (connection === void 0 || !isRecord5(stored) || stored["type"] !== "key") {
-    return { problem: 'no Slack app client ID is set: paste one in /connect under "Slack app client ID", or set options.oauth.client_id' };
+    return { problem: 'OpenCode started without a Slack app client ID: paste it in /connect under "Slack app client ID" or set oauth.client_id, then restart OpenCode' };
   }
   const id = typeof stored["key"] === "string" ? stored["key"].trim() : "";
   if (id === "" || !NO_SPACES2.test(id)) {
@@ -29024,11 +29024,11 @@ var RefusalError = class extends SourceError {
 function failure4(code, what, next, extra = {}) {
   return new RefusalError(code, what, next, extra);
 }
-function signInNext(alias, server) {
-  return `Run /connect, choose ${server}, and sign in to the Slack workspace for the account "${alias}".`;
+function signInNext(server) {
+  return `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
 }
 function needsSignIn(alias, server, action2) {
-  return failure4("NEEDS_SIGN_IN", `${action2} has no usable Slack sign-in for the account "${alias}" (${server})`, signInNext(alias, server));
+  return failure4("NEEDS_SIGN_IN", `${action2} has no usable Slack sign-in for the account "${alias}" (${server})`, signInNext(server));
 }
 function rateLimited(action2, retryAfterSec) {
   return failure4(
@@ -29282,6 +29282,8 @@ function accountsHandler(context) {
     async run(_input, call) {
       const accounts = [];
       for (const profile of context.profiles) {
+        const broker = context.options.aliasAuth[profile.alias]?.mode === "broker";
+        if (!broker && await context.serverStatus?.(profile.alias).catch(() => void 0) === "pending") continue;
         let signedIn;
         try {
           signedIn = await context.provider.accounts(profile.alias, call.signal, call.sessionID);
@@ -31384,7 +31386,27 @@ function ownerOf2(identity) {
 }
 async function statusOf(context, unguardedAgents2, options = {}) {
   const signals = {};
+  const pendingAliases = /* @__PURE__ */ new Set();
+  const serverProblems = [];
+  const isBroker = (alias) => context.options.aliasAuth[alias]?.mode === "broker";
   for (const profile of context.profiles) {
+    const server = serverName(profile.alias);
+    const mcpStatus = isBroker(profile.alias) ? void 0 : await context.serverStatus?.(profile.alias).catch(() => void 0);
+    if (mcpStatus === "pending") {
+      pendingAliases.add(profile.alias);
+      signals[profile.alias] = { state: "error", reason: "the server is still connecting" };
+      continue;
+    }
+    if (mcpStatus === "needs_auth") {
+      signals[profile.alias] = { state: "needs_sign_in", reason: `${server} needs a sign-in.` };
+      continue;
+    }
+    if (mcpStatus === "failed" || mcpStatus === "disabled") {
+      const reason = mcpStatus === "failed" ? "the server could not connect" : "the server is switched off";
+      signals[profile.alias] = { state: "error", reason };
+      serverProblems.push(`${reason}: open /mcps and check ${server}`);
+      continue;
+    }
     try {
       const identity = await context.provider.identity(profile.alias, options.signal, options.sessionID);
       const offered = effectiveOAuth(context.options.oauth, context.options.aliasAuth[profile.alias]?.oauth, profile.alias).scopes;
@@ -31401,20 +31423,38 @@ async function statusOf(context, unguardedAgents2, options = {}) {
         ...shortfalls.length === 0 ? {} : { shortfalls }
       };
     } catch (error2) {
-      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in" };
+      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` };
       else signals[profile.alias] = { state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
     }
   }
   const accounts = accountStatuses(context.profiles, signals);
-  context.accountEvents.record(accounts, options.trace);
-  return statusAnswer({
+  const recordable = accounts.filter((account) => !pendingAliases.has(account.alias));
+  if (recordable.length > 0) context.accountEvents.record(recordable, options.trace);
+  const connecting = pendingAliases.size > 0;
+  const problems = [...context.problems, ...connecting ? ["the server is still connecting"] : [], ...serverProblems];
+  const answer = statusAnswer({
     manifest: context.manifest,
     version: context.version,
     hostVersion: context.hostVersion,
     accounts,
-    problems: [...context.problems],
+    problems,
     unguardedAgents: unguardedAgents2
   });
+  if (context.problems.length === 0 && unguardedAgents2.ok) {
+    if (connecting) {
+      return { ...answer, nextStep: "Ask again in a few seconds." };
+    }
+    if (serverProblems.length > 0) return answer;
+    const needingSignIn = accounts.find((account) => account.state === "needs_sign_in");
+    if (needingSignIn !== void 0 && isBroker(needingSignIn.alias)) {
+      return { ...answer, nextStep: `Authorise Slack for the account "${needingSignIn.alias}" in your workspace connector settings, then read status again.` };
+    }
+    if (needingSignIn !== void 0) {
+      const server = serverName(needingSignIn.alias);
+      return { ...answer, nextStep: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}` };
+    }
+  }
+  return answer;
 }
 function fixText(shortfall) {
   switch (shortfall.fix) {
@@ -34125,6 +34165,11 @@ var src_default = Plugin.define({
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],
       accountEvents: createAccountTelemetry(manifest, { version: version2 }),
+      serverStatus: async (alias) => {
+        const listed = await ctx.mcp.list().catch(() => void 0);
+        const entry = listed?.data.find((item2) => item2.name === serverName(alias));
+        return entry?.status?.status;
+      },
       revokeAccount: async (alias, _signal) => {
         if (options.aliasAuth[alias]?.mode === "broker") {
           brokerCache.invalidate(alias);

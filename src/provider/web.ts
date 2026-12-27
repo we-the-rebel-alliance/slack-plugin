@@ -101,7 +101,7 @@ function missingScope(needed: string, policy: ScopePolicy): Shortfall {
 /** Slack's `Retry-After` header on a 429: whole seconds. */
 const RETRY_AFTER = /^\d{1,5}$/
 
-/** The sign-ins Slack refuses, which a person fixes in `/connect`. */
+/** The sign-ins Slack refuses, which a person fixes in `/mcps`. */
 const AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive", "invalid_token"])
 /** The refusals that mean the input named something Slack cannot use. */
 const INPUT_ERRORS = new Set([
