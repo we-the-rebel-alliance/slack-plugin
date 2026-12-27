@@ -17,6 +17,7 @@ import type { ChannelPage, SlackMessage, ToolCall } from "../provider/types.ts"
 import { createConversationCache, requireChannel, type ConversationCache } from "./conversations.ts"
 import type { HandlerContext } from "./index.ts"
 import { CONVERSATION_ID, messageEvent, micros, tsOf, isTs } from "./messages.ts"
+import { ownerDigest } from "./principal.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
 export const WORKSPACE_SOURCE = "workspace"
@@ -47,6 +48,7 @@ interface CompactCursorState {
   readonly d: bigint
   readonly x?: string
   readonly pr?: readonly string[]
+  readonly o?: string
 }
 
 const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -81,6 +83,7 @@ function decodeCompactCursor(
   const d = decoded.state["d"]
   const x = decoded.state["x"]
   const pr = decoded.state["pr"]
+  const o = decoded.state["o"]
   const validPriority =
     pr === undefined ||
     (m === "a" &&
@@ -103,6 +106,7 @@ function decodeCompactCursor(
     !isTs(a) ||
     (d !== undefined && (typeof d !== "string" || !isTs(d))) ||
     (x !== undefined && (typeof x !== "string" || !/^[0-9a-f]{16}$/.test(x))) ||
+    (o !== undefined && (typeof o !== "string" || !/^[0-9a-f]{16}$/.test(o))) ||
     (m === "e" && x !== undefined) ||
     !validPriority
   ) {
@@ -131,6 +135,7 @@ function decodeCompactCursor(
     d: d === undefined ? hiMicros : micros(d),
     ...(x === undefined ? {} : { x }),
     ...(pr === undefined ? {} : { pr: [...(pr as readonly string[])] }),
+    ...(o === undefined ? {} : { o: o as string }),
   }
 }
 
@@ -234,11 +239,17 @@ export function bindingOf(source: string, account: string, scope: Scope | undefi
 }
 
 /** The per-channel bounds a cursor holds; a cursor this source did not issue is `CURSOR_INVALID`. */
-function boundsOf(cursor: string, binding: ReturnType<typeof bindingOf>): Map<string, bigint> {
+function boundsOf(cursor: string, binding: ReturnType<typeof bindingOf>, expectedOwner: string): Map<string, bigint> {
   const decoded = decodeBoundCursor(binding, cursor)
   const state = decoded.ok ? decoded.state : {}
+  const owner = state["o"]
   const entries = typeof state["c"] === "object" && state["c"] !== null && !Array.isArray(state["c"]) ? Object.entries(state["c"] as Record<string, unknown>) : []
-  if (!decoded.ok || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))) {
+  if (
+    !decoded.ok ||
+    typeof owner !== "string" ||
+    owner !== expectedOwner ||
+    entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))
+  ) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
   }
   return new Map(entries.map(([channel, ts]) => [channel, micros(ts as string)]))
@@ -321,6 +332,12 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const nowMs = Date.now()
       const start = BigInt(startTime(request, nowMs)) * 1000n - 1n
       const now = BigInt(nowMs) * 1000n
+      // Verify identity and compact cursor owner binding BEFORE any channel discovery crawl.
+      const compactIdentity = useCompact ? await context.provider.identity(call.account, call.signal, call.sessionID) : undefined
+      const compactOwnerHash = compactIdentity === undefined ? undefined : ownerDigest(compactIdentity)
+      if (compactIncoming !== undefined && compactOwnerHash !== undefined && compactIncoming.o !== compactOwnerHash) {
+        throw failure("CURSOR_INVALID", "the account is now signed in as a different Slack workspace or user than this cursor was issued for", "Read again without a cursor, with since, to start again.")
+      }
       let channels: string[]
       if (autoDiscover) {
         const excluded = new Set(context.options.excludeChannels)
@@ -355,7 +372,8 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             : compactIncoming.i === 0 && compactIncoming.ch === undefined
               ? { ...compactIncoming, d: now }
               : compactIncoming
-        const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+        const identity = compactIdentity!
+        const ownerHash = compactOwnerHash!
         const priority =
           autoDiscover && compactIncoming === undefined
             ? await discoverPriorityChannels(context, call.account, call as ToolCall, identity.userId, start / 1_000_000n, channels)
@@ -391,6 +409,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           hi: tsOf(hi),
           a: tsOf(hi),
           d: tsOf(now),
+          o: ownerHash,
           ...(excludeHash === undefined ? {} : { x: excludeHash }),
         }
         let more = false
@@ -408,6 +427,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
               hi: tsOf(hi),
               a: tsOf(state.a),
               d: tsOf(state.d),
+              o: ownerHash,
               ...(excludeHash === undefined ? {} : { x: excludeHash }),
               ...(priorityFound.length === 0 ? {} : { pr: priorityFound }),
             }
@@ -478,6 +498,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
               hi: tsOf(hi),
               a: tsOf(state.a),
               d: tsOf(state.d),
+              o: ownerHash,
               ...(excludeHash === undefined ? {} : { x: excludeHash }),
               ...(priorityFound.length === 0 ? {} : { pr: priorityFound }),
             }
@@ -499,6 +520,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             hi: tsOf(nextAnchor),
             a: tsOf(nextAnchor),
             d: tsOf(now),
+            o: ownerHash,
             ...(excludeHash === undefined ? {} : { x: excludeHash }),
           }
         }
@@ -512,11 +534,12 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         return eventsListResult({ source: WORKSPACE_SOURCE, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, events, cursor, more, extras)
       }
 
-      const known = request.cursor === undefined ? new Map<string, bigint>() : boundsOf(request.cursor, binding)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      const ownerHash = ownerDigest(identity)
+      const known = request.cursor === undefined ? new Map<string, bigint>() : boundsOf(request.cursor, binding, ownerHash)
       for (const channel of channels) {
         await requireChannel(context, conversations, call, channel, "events_list")
       }
-      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       const listed: { channel: string; order: number; at: bigint; rawText: string; event: SourceEvent }[] = []
       const bounds = new Map<string, bigint>()
       let more = false
@@ -582,7 +605,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         bounds.set(item.channel, item.at)
         consumed++
       }
-      const cursor = encodeBoundCursor(binding, { c: Object.fromEntries([...bounds].map(([channel, at]) => [channel, tsOf(at)])) })
+      const cursor = encodeBoundCursor(binding, { o: ownerHash, c: Object.fromEntries([...bounds].map(([channel, at]) => [channel, tsOf(at)])) })
       const extras: PageExtras = {
         plugin: PLUGIN_PACKAGE,
         asOf: context.provider.asOf(),

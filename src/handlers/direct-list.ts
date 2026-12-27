@@ -36,6 +36,7 @@ import { bindingOf, MAX_BYTES, PLUGIN_PACKAGE } from "./events-list.ts"
 import type { HandlerContext } from "./index.ts"
 import { linkOf, threadOfLink } from "./mentions-list.ts"
 import { CONVERSATION_ID, cut, isTs, kindOfChannel, micros, tsOf } from "./messages.ts"
+import { ownerDigest } from "./principal.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
 export const DIRECT_SOURCE = "direct"
@@ -361,12 +362,13 @@ function directEvent(
 }
 
 /** Decode a cursor issued by `direct_list` for `binding`, or throw `CURSOR_INVALID`. */
-function decodeDirectCursor(binding: ReturnType<typeof bindingOf>, raw: string): DirectCursor {
+function decodeDirectCursor(binding: ReturnType<typeof bindingOf>, raw: string, expectedOwner: string): DirectCursor {
   const decoded = decodeBoundCursor(binding, raw)
   const t = decoded.ok ? decoded.state["t"] : undefined
   const id = decoded.ok ? decoded.state["id"] : undefined
   const hi = decoded.ok ? decoded.state["hi"] : undefined
   const f = decoded.ok ? decoded.state["f"] : undefined
+  const o = decoded.ok ? decoded.state["o"] : undefined
   const invalid = () => failure("CURSOR_INVALID", "the cursor was not issued by direct_list for this Slack account", "Read again without a cursor, with since, to start again.")
   if (
     !decoded.ok ||
@@ -375,7 +377,9 @@ function decodeDirectCursor(binding: ReturnType<typeof bindingOf>, raw: string):
     (id !== undefined && (typeof id !== "string" || id === "")) ||
     (hi !== undefined && (typeof hi !== "string" || !isTs(hi))) ||
     (f !== undefined && (typeof f !== "string" || !isTs(f))) ||
-    (id !== undefined && f === undefined)
+    (id !== undefined && f === undefined) ||
+    typeof o !== "string" ||
+    o !== expectedOwner
   ) {
     throw invalid()
   }
@@ -414,10 +418,11 @@ export function directListHandler(context: HandlerContext, pages: DirectPageStor
         throw failure("SOURCE_UNKNOWN", `direct_list lists only the source "${DIRECT_SOURCE}"`, `Leave source out, or pass "${DIRECT_SOURCE}".`)
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      const ownerHash = ownerDigest(identity)
       const initialBinding = await currentBinding(context, call, identity)
       const binding = bindingOf(DIRECT_SOURCE, call.account, undefined)
       const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
-      const state: DirectCursor = request.cursor === undefined ? { at: start, hi: start, floor: start } : decodeDirectCursor(binding, request.cursor)
+      const state: DirectCursor = request.cursor === undefined ? { at: start, hi: start, floor: start } : decodeDirectCursor(binding, request.cursor, ownerHash)
       const fetched = await fetchDirectHits(context, call, identity, state)
       // Re-check the authenticated binding, credential generation and revocation after async provider work before the
       // page or its snapshot can be delivered.
@@ -440,6 +445,7 @@ export function directListHandler(context: HandlerContext, pages: DirectPageStor
         }
         const nextHi = advanceTo > state.hi ? advanceTo : state.hi
         const cursor = encodeBoundCursor(binding, {
+          o: ownerHash,
           t: tsOf(advanceTo),
           hi: tsOf(nextHi),
           f: tsOf(state.floor),
@@ -481,6 +487,7 @@ export function directListHandler(context: HandlerContext, pages: DirectPageStor
       let cursorState: Record<string, string>
       if (more && last.id !== undefined) {
         cursorState = {
+          o: ownerHash,
           t: tsOf(last.at),
           id: last.id,
           hi: tsOf(nextHi),
@@ -490,6 +497,7 @@ export function directListHandler(context: HandlerContext, pages: DirectPageStor
         const backed = nextHi > OVERLAP_MICROS ? nextHi - OVERLAP_MICROS : 0n
         const nextFloor = backed > state.floor ? backed : state.floor
         cursorState = {
+          o: ownerHash,
           t: tsOf(nextFloor),
           hi: tsOf(nextHi),
         }

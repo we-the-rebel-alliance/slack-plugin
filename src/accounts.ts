@@ -8,7 +8,16 @@
  * - `mode: "broker"`, where the host supplies short-lived tokens without storing a client secret or refresh token in the VM.
  */
 import type { Plugin } from "@opencode/plugin"
-import { accountName, accountsOf, registerAccounts, type AccountProfile, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  accountName,
+  accountsOf,
+  createDynamicAccountsManager,
+  registerAccounts,
+  type AccountProfile,
+  type AccountStorage,
+  type AccountsRegistration,
+  type DynamicAccountsManager,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { effectiveOAuth, type OAuthOptions, type SlackOptions } from "./options.ts"
 import { MCP_SERVER_URL } from "./provider/endpoints.ts"
@@ -196,6 +205,43 @@ export async function registerSlackAccounts(ctx: Pick<Plugin.Context, "integrati
     accounts: registration.accounts,
     problems: [...problems, ...registration.problems],
   }
+}
+
+/**
+ * Build a dynamic accounts manager backed by `ctx.storage` (`accounts.dynamic.v1`) so accounts added or removed at
+ * runtime update OpenCode's MCP servers without restarting the plugin.
+ */
+export function createSlackAccountsManager(
+  ctx: Pick<Plugin.Context, "integration" | "mcp" | "options"> & { readonly storage: AccountStorage },
+  manifest: Manifest,
+  options: SlackOptions,
+  client: ClientState,
+): DynamicAccountsManager {
+  const profilesMap = accountProfiles(ctx)
+  return createDynamicAccountsManager(ctx, {
+    manifest,
+    options: Object.keys(profilesMap).length === 0 ? {} : { accounts: profilesMap },
+    server: (account: AccountProfile) => {
+      const { mode, oauth: effective } = oauthForAlias(options, account.alias, client.client, false)
+      if (mode === "oauth" && effective.clientId === undefined) {
+        throw new Error(client.problem ?? `OPTIONS_INVALID: no Slack app client ID is set for account "${account.alias}". Next step: set oauth.client_id or paste it under "Slack app client ID" in /connect.`)
+      }
+      const written = options.aliasAuth[account.alias]
+      const perAliasOptions: SlackOptions = {
+        ...options,
+        oauth: effective,
+        aliasAuth: {
+          ...options.aliasAuth,
+          [account.alias]: {
+            ...(written ?? { mode }),
+            mode,
+            ...(written?.oauth === undefined ? {} : { oauth: written.oauth }),
+          },
+        },
+      }
+      return serverConfig(perAliasOptions, account.profile, account.alias)
+    },
+  })
 }
 
 /** The `accounts` option as it was configured: `registerAccounts` reads the aliases and profiles from it. */

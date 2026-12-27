@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.7 (2026-12-27)
+
+- **Card action bindings:** adds `promptField: "emoji"` to `slack.react` and `slack.unreact` on `message` events so cards can collect the emoji name from the person.
+- **Source bindings:** declares `appliesTo.sources` on `slack.send` (`slack.workspace`, `slack.direct`) and `slack.channel-invite` (`slack.workspace`) to match the other Slack workspace and direct-message actions. (`slack.revoke` remains unbound because it disconnects the account rather than acting on a source or event.)
+- **Multi-account and `plugin-contract` `0.0.0-beta.4`:** pins `plugin-contract` `0.0.0-beta.4`, keeps skills unregistered until at least one account is ready, enables dynamic account management via `ctx.storage` when available, and binds `events_list`, `mentions_list`, and `direct_list` cursors to the verified workspace and user hash so a swapped account under the same alias refuses prior cursors with `CURSOR_INVALID`.
+
 ## 0.0.0-beta.6 (2026-12-27)
 
 - **Faster backfills in broker mode:** raises Slack Web API page sizes for `users.conversations`, `conversations.history`, and `conversations.replies` (provider default; `thread_read` continues passing `100` for reply pages) to `1000`, while keeping Slack MCP reads at their native caps (`200` / `100`).

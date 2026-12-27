@@ -5,6 +5,7 @@
  * `auth.test` again and refuses unless both still match, so signing in again on the same alias as another user in the
  * same workspace cannot execute the earlier plan.
  */
+import { createHash } from "node:crypto"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { failure } from "../errors.ts"
@@ -26,6 +27,14 @@ export const PLAN_BINDING_PROPERTIES: Readonly<Record<string, JsonSchema>> = {
 export interface PlanPrincipal {
   readonly team: string
   readonly author: string
+}
+
+/** A short hash binding cursors to both the verified Slack workspace (`teamId`) and user (`userId`). */
+export function ownerDigest(identity: Pick<SlackIdentity, "teamId" | "userId">): string {
+  if (!TEAM_ID.test(identity.teamId) || !USER_ID.test(identity.userId)) {
+    throw failure("UNAVAILABLE", "Slack auth.test returned malformed teamId or userId", "Sign in again and retry.")
+  }
+  return createHash("sha256").update(`${identity.teamId}:${identity.userId}`).digest("hex").slice(0, 16)
 }
 
 /** The verified workspace and user of `identity`, or a refusal when Slack did not give usable ids. */

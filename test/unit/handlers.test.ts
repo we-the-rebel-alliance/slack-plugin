@@ -684,7 +684,12 @@ test("Decision 0091: Slack message events carry kind message and channel_id/ts i
           assert.ok(all.every((event) => event.ids !== undefined && Object.hasOwn(event.ids, key)), `${action.id}: every message event carries ids.${key}`)
         }
       }
-      if (binding.promptField !== undefined) assert.equal(Object.hasOwn(binding.input, binding.promptField), false)
+      if (binding.promptField !== undefined) {
+        assert.equal(Object.hasOwn(binding.input, binding.promptField), false)
+        const properties = action.input?.properties as Readonly<Record<string, { readonly type?: string }>> | undefined
+        const promptSchema = properties?.[binding.promptField]
+        assert.equal(promptSchema?.type, "string", `${action.id} promptField ${binding.promptField} must be a string property`)
+      }
     }
   }
   assert.ok(mapped >= 6, "Slack maps its message actions")
@@ -692,6 +697,17 @@ test("Decision 0091: Slack message events carry kind message and channel_id/ts i
   assert.deepEqual(reply?.appliesTo?.events, [
     { kind: "message", input: { account: "account", permalink: "url" }, promptField: "text" },
   ])
+  for (const id of ["slack.react", "slack.unreact"]) {
+    const reaction = manifest.actions.find((action) => action.id === id)
+    assert.deepEqual(reaction?.appliesTo?.events, [
+      { kind: "message", input: { account: "account", channel_id: "ids.channel_id", ts: "ids.ts" }, promptField: "emoji" },
+    ])
+  }
+  const edit = manifest.actions.find((action) => action.id === "slack.edit")
+  assert.deepEqual(edit?.appliesTo?.sources, ["slack.workspace", "slack.direct"])
+  assert.deepEqual(manifest.actions.find((action) => action.id === "slack.send")?.appliesTo?.sources, ["slack.workspace", "slack.direct"])
+  assert.deepEqual(manifest.actions.find((action) => action.id === "slack.channel-invite")?.appliesTo?.sources, ["slack.workspace"])
+  assert.equal(manifest.actions.find((action) => action.id === "slack.revoke")?.appliesTo, undefined)
 })
 
 test("Decision 0091: unhosted status, events and probe claim no verified issuer, person, project or grant", async () => {

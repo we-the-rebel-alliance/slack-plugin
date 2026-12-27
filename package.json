@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/slack-plugin",
-  "version": "0.0.0-beta.6",
+  "version": "0.0.0-beta.7",
   "private": true,
   "description": "OpenCode plugin for Slack: search and read messages, threads, channels, people, canvases, lists and files, with several workspaces at once",
   "keywords": [
@@ -1077,6 +1077,12 @@
         "title": "Send message",
         "description": "Post a message to a person or channel as the account's own Slack user.",
         "reversible": false,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace",
+            "slack.direct"
+          ]
+        },
         "effects": [
           "notify"
         ],
@@ -1374,6 +1380,11 @@
         "title": "Invite to channel",
         "description": "Invite people to an existing Slack channel.",
         "reversible": false,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
         "effects": [
           "notify"
         ],
@@ -1498,7 +1509,8 @@
                 "account": "account",
                 "channel_id": "ids.channel_id",
                 "ts": "ids.ts"
-              }
+              },
+              "promptField": "emoji"
             }
           ]
         },
@@ -1595,7 +1607,8 @@
                 "account": "account",
                 "channel_id": "ids.channel_id",
                 "ts": "ids.ts"
-              }
+              },
+              "promptField": "emoji"
             }
           ]
         },
@@ -2659,7 +2672,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.3",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.4",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"
