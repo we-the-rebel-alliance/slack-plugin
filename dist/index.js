@@ -29584,8 +29584,9 @@ var plain9 = (value) => value.replace(/\*\*/g, "").replace(/^`|`$/g, "").trim();
 var kindOfChannel = (channel) => /^C/.test(channel) ? "channel" : /^G/.test(channel) ? "group" : "dm";
 var FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _]{0,30}?)(?:\*\*)?\s*:(?:\*\*)?\s?(.*)$/;
 var SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/;
-var PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i;
+var PAGINATION = /^\s*(?:[-*]\s+)?(?:(\*{1,2})(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)[ \t]*[:=])/i;
 var MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i;
+var SINGLE_CURSOR_LINE = /^\*{0,2}["'`]?[^\s]+["'`]?\*{0,2}\.?$/;
 var KEYS = {
   from: "author",
   user: "author",
@@ -29671,8 +29672,13 @@ function blockMessage(lines) {
 }
 function textMessages(content) {
   const blocks = [[]];
-  for (const line of content.split(/\r?\n/)) {
-    if (PAGINATION.test(line)) continue;
+  const lines = content.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (PAGINATION.test(line)) {
+      if (TRAILING_CURSOR_KEY.test(line) && isCursorContinuationLine(lines[i + 1])) i++;
+      continue;
+    }
     if (SEPARATOR.test(line)) {
       blocks.push([]);
       continue;
@@ -29733,10 +29739,14 @@ function validateCursor(value, where) {
 }
 var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
 var CURSOR_KEY_SRC = String.raw`(?<![A-Za-z0-9_*-])(?:(\*{1,2})(?:next[ _]?cursor|cursor)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor)[ \t]*[:=])`;
-var CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)*(?!\n)`, "gi");
+var CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)?`, "gi");
 var CURSOR_KEY_TEST = new RegExp(CURSOR_KEY_SRC, "i");
 var TRAILING_CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*$`, "i");
 var UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-]+={0,2}$/;
+function isCursorContinuationLine(raw) {
+  const trimmed = raw?.trim() ?? "";
+  return trimmed !== "" && !PAGINATION.test(trimmed) && !SEPARATOR.test(trimmed) && !FIELD.test(trimmed) && SINGLE_CURSOR_LINE.test(trimmed);
+}
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
   const found = [];
@@ -29752,12 +29762,14 @@ function extractCursorFromText(raw, where) {
       const close = raw.indexOf(qFirst, qStart + 1);
       if (close < 0) throw bad();
       const inner = raw.slice(qStart + 1, close);
-      if (leadStars !== "" && raw.slice(close + 1, close + 1 + leadStars.length) !== leadStars) throw bad();
-      const afterIdx = close + 1 + leadStars.length;
+      const periodInsideStars = leadStars !== "" && raw[close + 1] === "." && raw.slice(close + 2, close + 2 + leadStars.length) === leadStars;
+      const starsAt = periodInsideStars ? close + 2 : close + 1;
+      if (leadStars !== "" && raw.slice(starsAt, starsAt + leadStars.length) !== leadStars) throw bad();
+      const afterIdx = starsAt + leadStars.length;
       const afterClose = raw[afterIdx];
       const afterPeriod = raw[afterIdx + 1];
-      const validAfterClose = afterClose === void 0 || /[\s,;)\]]/.test(afterClose) || afterClose === "." && (afterPeriod === void 0 || /[\s,;)\]]/.test(afterPeriod));
-      if (/["'`]/.test(inner) || !validAfterClose) throw bad();
+      const validAfterClose = afterClose === void 0 || /[\s,;)\]]/.test(afterClose) || !periodInsideStars && afterClose === "." && (afterPeriod === void 0 || /[\s,;)\]]/.test(afterPeriod));
+      if (/["'`\r\n]/.test(inner) || !validAfterClose) throw bad();
       const validated2 = validateCursor(inner, where);
       if (validated2 !== void 0 && !CURSOR_SENTINEL.test(validated2)) found.push(validated2);
       continue;
@@ -29816,15 +29828,10 @@ function markdownPagination(content) {
       hasMore = parsed3;
     }
     let cursorLine = line;
-    if (TRAILING_CURSOR_KEY.test(line)) {
-      let nextIdx = i + 1;
-      while (nextIdx < lines.length && lines[nextIdx].trim() === "") nextIdx++;
-      const nextLine = lines[nextIdx]?.trim();
-      if (nextLine !== void 0 && !PAGINATION.test(nextLine) && nextLine !== "---" && !/^[-#*]/.test(nextLine) && !/^[a-z_ ]+:/i.test(nextLine)) {
-        cursorLine = `${line}
-${nextLine}`;
-        i = nextIdx;
-      }
+    if (TRAILING_CURSOR_KEY.test(line) && isCursorContinuationLine(lines[i + 1])) {
+      cursorLine = `${line}
+${lines[i + 1].trim()}`;
+      i++;
     }
     const found = extractCursorFromText(cursorLine, "message page");
     if (found !== void 0) {
@@ -29954,9 +29961,15 @@ function channelLayout(content) {
   });
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "") end--;
-  const last = end < 0 ? "" : lines[end].trimEnd();
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") ?? (!CURSOR_KEY_TEST.test(last) ? (() => {
-    const labelled = /:\s*"([A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*={0,2})"\.?\s*$/.exec(last)?.[1];
+  let paginationLine;
+  if (end >= 0 && /^Pagination:/.test(lines[end]) && lines[end - 1]?.trim() === "---") {
+    paginationLine = lines[end].trimEnd();
+  } else if (end >= 1 && /^Pagination:/.test(lines[end - 1]) && lines[end - 2]?.trim() === "---" && TRAILING_CURSOR_KEY.test(lines[end - 1]) && isCursorContinuationLine(lines[end])) {
+    paginationLine = `${lines[end - 1].trimEnd()}
+${lines[end].trim()}`;
+  }
+  const next = paginationLine !== void 0 ? extractCursorFromText(paginationLine, "channel list") ?? (!CURSOR_KEY_TEST.test(paginationLine) && !/cursor/i.test(paginationLine) ? (() => {
+    const labelled = /\bnext(?:[ _]+page)?\s*:\s*"([A-Za-z0-9+/_-]+={0,2})"\.?\s*$/i.exec(paginationLine)?.[1];
     return labelled !== void 0 && labelled.length >= 4 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : void 0;
   })() : void 0) : void 0;
   return next === void 0 ? { options } : { options, next };

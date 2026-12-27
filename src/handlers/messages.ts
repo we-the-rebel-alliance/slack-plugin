@@ -59,8 +59,9 @@ const FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _]{0,30}?)(?:\*\*)?\s*:
 /** A line that only separates messages: `=== THREAD PARENT MESSAGE ===`, `--- Reply 2 of 5 ---`, a heading, a rule. */
 const SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/
 /** A pagination line, which belongs to no message. */
-const PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i
+const PAGINATION = /^\s*(?:[-*]\s+)?(?:(\*{1,2})(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)[ \t]*[:=])/i
 const MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i
+const SINGLE_CURSOR_LINE = /^\*{0,2}["'`]?[^\s]+["'`]?\*{0,2}\.?$/
 
 type Key = "author" | "ts" | "thread" | "replies" | "permalink" | "text" | "ignored" | "after"
 const KEYS: Readonly<Record<string, Key>> = {
@@ -158,8 +159,13 @@ function blockMessage(lines: readonly string[]): SlackMessage | undefined {
 /** The messages in Slack's Markdown text: blocks split at separator lines, and at a second author line. */
 function textMessages(content: string): SlackMessage[] {
   const blocks: string[][] = [[]]
-  for (const line of content.split(/\r?\n/)) {
-    if (PAGINATION.test(line)) continue
+  const lines = content.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (PAGINATION.test(line)) {
+      if (TRAILING_CURSOR_KEY.test(line) && isCursorContinuationLine(lines[i + 1])) i++
+      continue
+    }
     if (SEPARATOR.test(line)) {
       blocks.push([])
       continue
@@ -227,10 +233,21 @@ export function validateCursor(value: unknown, where: string): string | undefine
 
 const CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i
 const CURSOR_KEY_SRC = String.raw`(?<![A-Za-z0-9_*-])(?:(\*{1,2})(?:next[ _]?cursor|cursor)(?:[:=]\1|\1[ \t]*[:=])|(?:next[ _]?cursor|cursor)[ \t]*[:=])`
-const CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)*(?!\n)`, "gi")
+const CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*(?:\r?\n[ \t]*)?`, "gi")
 const CURSOR_KEY_TEST = new RegExp(CURSOR_KEY_SRC, "i")
 const TRAILING_CURSOR_KEY = new RegExp(CURSOR_KEY_SRC + String.raw`[ \t]*$`, "i")
 const UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-]+={0,2}$/
+
+function isCursorContinuationLine(raw: string | undefined): raw is string {
+  const trimmed = raw?.trim() ?? ""
+  return (
+    trimmed !== "" &&
+    !PAGINATION.test(trimmed) &&
+    !SEPARATOR.test(trimmed) &&
+    !FIELD.test(trimmed) &&
+    SINGLE_CURSOR_LINE.test(trimmed)
+  )
+}
 
 /** Screen a full pagination text line/field for secrets/length before extracting and validating every cursor token. */
 export function extractCursorFromText(raw: string, where: string): string | undefined {
@@ -248,15 +265,17 @@ export function extractCursorFromText(raw: string, where: string): string | unde
       const close = raw.indexOf(qFirst, qStart + 1)
       if (close < 0) throw bad()
       const inner = raw.slice(qStart + 1, close)
-      if (leadStars !== "" && raw.slice(close + 1, close + 1 + leadStars.length) !== leadStars) throw bad()
-      const afterIdx = close + 1 + leadStars.length
+      const periodInsideStars = leadStars !== "" && raw[close + 1] === "." && raw.slice(close + 2, close + 2 + leadStars.length) === leadStars
+      const starsAt = periodInsideStars ? close + 2 : close + 1
+      if (leadStars !== "" && raw.slice(starsAt, starsAt + leadStars.length) !== leadStars) throw bad()
+      const afterIdx = starsAt + leadStars.length
       const afterClose = raw[afterIdx]
       const afterPeriod = raw[afterIdx + 1]
       const validAfterClose =
         afterClose === undefined ||
         /[\s,;)\]]/.test(afterClose) ||
-        (afterClose === "." && (afterPeriod === undefined || /[\s,;)\]]/.test(afterPeriod)))
-      if (/["'`]/.test(inner) || !validAfterClose) throw bad()
+        (!periodInsideStars && afterClose === "." && (afterPeriod === undefined || /[\s,;)\]]/.test(afterPeriod)))
+      if (/["'`\r\n]/.test(inner) || !validAfterClose) throw bad()
       const validated = validateCursor(inner, where)
       if (validated !== undefined && !CURSOR_SENTINEL.test(validated)) found.push(validated)
       continue
@@ -321,14 +340,9 @@ function markdownPagination(content: string): { readonly hasMore?: boolean; read
       hasMore = parsed
     }
     let cursorLine = line
-    if (TRAILING_CURSOR_KEY.test(line)) {
-      let nextIdx = i + 1
-      while (nextIdx < lines.length && lines[nextIdx]!.trim() === "") nextIdx++
-      const nextLine = lines[nextIdx]?.trim()
-      if (nextLine !== undefined && !PAGINATION.test(nextLine) && nextLine !== "---" && !/^[-#*]/.test(nextLine) && !/^[a-z_ ]+:/i.test(nextLine)) {
-        cursorLine = `${line}\n${nextLine}`
-        i = nextIdx
-      }
+    if (TRAILING_CURSOR_KEY.test(line) && isCursorContinuationLine(lines[i + 1])) {
+      cursorLine = `${line}\n${lines[i + 1]!.trim()}`
+      i++
     }
     const found = extractCursorFromText(cursorLine, "message page")
     if (found !== undefined) {
@@ -486,13 +500,24 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
   })
   let end = lines.length - 1
   while (end >= 0 && lines[end]!.trim() === "") end--
-  const last = end < 0 ? "" : lines[end]!.trimEnd()
+  let paginationLine: string | undefined
+  if (end >= 0 && /^Pagination:/.test(lines[end]!) && lines[end - 1]?.trim() === "---") {
+    paginationLine = lines[end]!.trimEnd()
+  } else if (
+    end >= 1 &&
+    /^Pagination:/.test(lines[end - 1]!) &&
+    lines[end - 2]?.trim() === "---" &&
+    TRAILING_CURSOR_KEY.test(lines[end - 1]!) &&
+    isCursorContinuationLine(lines[end])
+  ) {
+    paginationLine = `${lines[end - 1]!.trimEnd()}\n${lines[end]!.trim()}`
+  }
   const next =
-    /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---"
-      ? (extractCursorFromText(last, "channel list") ??
-        (!CURSOR_KEY_TEST.test(last)
+    paginationLine !== undefined
+      ? (extractCursorFromText(paginationLine, "channel list") ??
+        (!CURSOR_KEY_TEST.test(paginationLine) && !/cursor/i.test(paginationLine)
           ? (() => {
-              const labelled = /:\s*"([A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*={0,2})"\.?\s*$/.exec(last)?.[1]
+              const labelled = /\bnext(?:[ _]+page)?\s*:\s*"([A-Za-z0-9+/_-]+={0,2})"\.?\s*$/i.exec(paginationLine)?.[1]
               return labelled !== undefined && labelled.length >= 4 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : undefined
             })()
           : undefined))
