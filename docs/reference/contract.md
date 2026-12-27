@@ -20,22 +20,22 @@ surfaces.
 ## Publishes
 
 A beta release is a GitHub Release at `v<version>`, created on a `master` commit whose CI passed and whose tag names the package
-version `0.0.N-beta`:
+version:
 
-- `we-the-rebel-alliance-slack-plugin-0.0.N-beta.tgz`, the package `@we-the-rebel-alliance/slack-plugin`, carrying the
+- `we-the-rebel-alliance-slack-plugin-<version>.tgz`, the package `@we-the-rebel-alliance/slack-plugin`, carrying the
   contract manifest at schema version 2, the [connection presentation and icons](../accounts.md#connection-screens)
   and the committed `dist/index.js`;
 - `conformance.json`, the conformance report from `plugin-kit check`;
 - `SHA256SUMS`, the SHA-256 of each file in the release.
 
-No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta`. The beta line is
-`0.0.N-beta`, and the version `package.json` names is the one the tag carries.
+No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.1`. The beta line is
+`0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json` names is the one the tag carries.
 
 ## Consumes
 
 | What | Pin |
 |---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `v0.0.0-beta.1` in `package.json`, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10` in `package-lock.json`; bundled into `dist/index.js` |
+| `@we-the-rebel-alliance/plugin-contract` | `v0.0.0-beta.2` in `package.json`, commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd` in `package-lock.json`; bundled into `dist/index.js` |
 | OpenCode's plugin API | OpenCode `2.6.7`; `@opencode/plugin` and `@opencode/sdk` `2.6.7` |
 | Slack's hosted MCP server | `https://mcp.slack.com/mcp`; Slack versions it |
 | Slack's Web API | `https://slack.com/api/`; Slack versions it |

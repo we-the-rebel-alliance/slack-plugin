@@ -46,6 +46,7 @@ interface Host {
 
 interface Manifest {
   readonly version: string
+  readonly devDependencies: { readonly "@we-the-rebel-alliance/plugin-contract": string }
   readonly capabilities: { readonly plugin: { readonly host: Host } }
 }
 
@@ -106,16 +107,21 @@ test("every install tag names package.json's version", () => {
   assert.deepEqual(stale, [])
 })
 
-const PLUGIN_VERSION = /\b0\.0\.\d+\b/g
+const PLUGIN_VERSION = /\bv?0\.0\.\d+\b/g
+// The plugin contract has its own version, which the pages name on lines that name the contract.
+const contractTag = pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"].split("#")[1] as string
 
 test("no page names a plugin version other than the one package.json carries", () => {
   const found: string[] = []
   for (const page of PAGES) {
     // `0.0.x` is the release line and `0.0.N` the beta version grammar; neither is another released version.
     const text = read(page)
-      .split(pkg.version).join("")
+      .split("\n")
+      .map((line) => (line.includes("plugin-contract") ? line.split(contractTag).join("") : line))
+      .join("\n")
       .split(expectedTag).join("")
-      .split("-beta").join("")
+      .split(pkg.version).join("")
+      .replace(/-beta(?:\.N)?/g, "")
       .split("0.0.x").join("")
       .split("0.0.N").join("")
     for (const match of text.matchAll(PLUGIN_VERSION)) found.push(`${page}: ${match[0]} is not ${pkg.version}`)
