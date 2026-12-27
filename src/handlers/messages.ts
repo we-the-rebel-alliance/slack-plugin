@@ -226,8 +226,8 @@ export function validateCursor(value: unknown, where: string): string | undefine
 }
 
 const CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i
-const CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=][ \t]*/gi
-const UNQUOTED_CURSOR = /^[A-Za-z0-9+/=_-]+$/
+const CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?/gi
+const UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*$/
 
 /** Screen a full pagination text line/field for secrets/length before extracting and validating every cursor token. */
 export function extractCursorFromText(raw: string, where: string): string | undefined {
@@ -243,7 +243,12 @@ export function extractCursorFromText(raw: string, where: string): string | unde
       if (close < 0) throw bad()
       const inner = raw.slice(start + 1, close)
       const afterClose = raw[close + 1]
-      if (/["'`]/.test(inner) || (afterClose !== undefined && !/[\s,;)\].]/.test(afterClose))) throw bad()
+      const afterPeriod = raw[close + 2]
+      const validAfterClose =
+        afterClose === undefined ||
+        /[\s,;)\]]/.test(afterClose) ||
+        (afterClose === "." && (afterPeriod === undefined || /[\s,;)\]]/.test(afterPeriod)))
+      if (/["'`]/.test(inner) || !validAfterClose) throw bad()
       const validated = validateCursor(inner, where)
       if (validated !== undefined && !CURSOR_SENTINEL.test(validated)) found.push(validated)
       continue
@@ -465,7 +470,7 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
   const next =
     /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---"
       ? (extractCursorFromText(last, "channel list") ??
-        (!/(?:next[ _]?cursor|cursor)\W{0,3}[:=]/i.test(last)
+        (!/\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=]/i.test(last)
           ? (() => {
               const labelled = /:\s*"([A-Za-z0-9+/=_-]{4,})"\s*$/.exec(last)?.[1]
               return labelled !== undefined && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : undefined
@@ -504,6 +509,9 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   const cursors = [metaNext, dataNext, infoNext].filter((value): value is string => value !== undefined)
   if (cursors.some((value) => value !== cursors[0])) {
     throw failure("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+  }
+  if (data["channels"] !== undefined && !Array.isArray(data["channels"])) {
+    throw failure("UNAVAILABLE", "Slack returned an unusable channels field in its channel list", "Try again; if it keeps failing, read the plugin's status.")
   }
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item): ChannelOption[] => {

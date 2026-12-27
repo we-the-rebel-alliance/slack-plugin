@@ -1137,11 +1137,27 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
     `cursor="cur_a`,
     `cursor="cur_a'b"`,
     `next_cursor="cur_a"trailing`,
+    `next_cursor: "cur_a".foo`,
+    `next_cursor: "cur_a"."cur_b"`,
+    `next_cursor: "cur_a"..`,
+    `next_cursor: =cur_a`,
+    `next_cursor==cur_a`,
     `next_cursor=cur_a:b`,
     `next_cursor: **cur_a`,
   ]) {
     assert.throws(
       () => channelOptions({ text: `### general\n- **ID:** C0MARK00010\n---\nPagination: ${badPagination}` }),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    )
+  }
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00013\n---\nPagination: next_cursor: "cur_a".` }).next, "cur_a")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00014\n---\nPagination: next_cursor: "cur_a". Done` }).next, "cur_a")
+  assert.equal(channelOptions({ text: `### general\n- **ID:** C0MARK00015\n---\nPagination: prev_cursor="old". Next page: "cur_new"` }).next, "cur_new")
+  assert.equal(channelPage({ output: { messages: [], pagination_info: "next_cursor:\ncur_nl" }, text: "" }).next, "cur_nl")
+  assert.equal(channelPage({ output: { messages: [], pagination_info: "next_cursor: \ncur_nl2" }, text: "" }).next, "cur_nl2")
+  for (const badChannels of ["oops", {}, 123, null]) {
+    assert.throws(
+      () => channelOptions({ output: { channels: badChannels }, text: "" }),
       (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
     )
   }

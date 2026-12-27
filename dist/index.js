@@ -29732,8 +29732,8 @@ function validateCursor(value, where) {
   return trimmed;
 }
 var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
-var CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=][ \t]*/gi;
-var UNQUOTED_CURSOR = /^[A-Za-z0-9+/=_-]+$/;
+var CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?/gi;
+var UNQUOTED_CURSOR = /^[A-Za-z0-9+/_-][A-Za-z0-9+/=_-]*$/;
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
   const found = [];
@@ -29747,7 +29747,9 @@ function extractCursorFromText(raw, where) {
       if (close < 0) throw bad();
       const inner = raw.slice(start + 1, close);
       const afterClose = raw[close + 1];
-      if (/["'`]/.test(inner) || afterClose !== void 0 && !/[\s,;)\].]/.test(afterClose)) throw bad();
+      const afterPeriod = raw[close + 2];
+      const validAfterClose = afterClose === void 0 || /[\s,;)\]]/.test(afterClose) || afterClose === "." && (afterPeriod === void 0 || /[\s,;)\]]/.test(afterPeriod));
+      if (/["'`]/.test(inner) || !validAfterClose) throw bad();
       const validated2 = validateCursor(inner, where);
       if (validated2 !== void 0 && !CURSOR_SENTINEL.test(validated2)) found.push(validated2);
       continue;
@@ -29932,7 +29934,7 @@ function channelLayout(content) {
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "") end--;
   const last = end < 0 ? "" : lines[end].trimEnd();
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") ?? (!/(?:next[ _]?cursor|cursor)\W{0,3}[:=]/i.test(last) ? (() => {
+  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") ?? (!/\b(?:next[ _]?cursor|cursor)[ \t]*\*{0,2}[ \t]*[:=]/i.test(last) ? (() => {
     const labelled = /:\s*"([A-Za-z0-9+/=_-]{4,})"\s*$/.exec(last)?.[1];
     return labelled !== void 0 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : void 0;
   })() : void 0) : void 0;
@@ -29957,6 +29959,9 @@ function channelOptions(answer) {
   const cursors = [metaNext, dataNext, infoNext].filter((value) => value !== void 0);
   if (cursors.some((value) => value !== cursors[0])) {
     throw failure4("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.");
+  }
+  if (data["channels"] !== void 0 && !Array.isArray(data["channels"])) {
+    throw failure4("UNAVAILABLE", "Slack returned an unusable channels field in its channel list", "Try again; if it keeps failing, read the plugin's status.");
   }
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item2) => {
