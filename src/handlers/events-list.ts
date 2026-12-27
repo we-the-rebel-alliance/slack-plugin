@@ -11,9 +11,8 @@ import { createHash } from "node:crypto"
 import { decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { PAGE_SCHEMA, EVENTS_LIST_INPUT_SCHEMA, eventsListResult, fitPage, parseEventsListInput, screenEvents, startTime, type EventsListRequest, type PageExtras, type RefusedEvent, type Scope, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
-import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { CHANNEL_ID, MAX_CHANNELS } from "../defaults.ts"
-import { failure } from "../errors.ts"
+import { failure, RefusalError } from "../errors.ts"
 import type { ChannelPage, SlackMessage, ToolCall } from "../provider/types.ts"
 import { createConversationCache, requireChannel, type ConversationCache } from "./conversations.ts"
 import type { HandlerContext } from "./index.ts"
@@ -31,13 +30,13 @@ const PAGE_SIZE = 100
 const WINDOW_PAGES = 5
 const CHANNEL_READS = 30
 /** Clock-skew margin subtracted from drain start time when rewinding after a concurrent post. */
-const SKEW_MARGIN_MICROS = 5n * 1_000_000n
+const SKEW_MARGIN_MICROS = 60n * 1_000_000n
 /** Maximum quiet (zero-event) channels scanned in a single compact `events_list` call before yielding `more: true`. */
 const EMPTY_SCAN_CAP = 50
 
 interface CompactCursorState {
   readonly k: 2
-  readonly m?: "a" | "e"
+  readonly m: "a" | "e"
   readonly i: number
   readonly ch?: string
   readonly t: bigint
@@ -52,7 +51,7 @@ const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 function excludeDigest(excluded: readonly string[]): string | undefined {
   if (excluded.length === 0) return undefined
   const canonical = [...excluded].sort(compareIds).join(",")
-  return createHash("sha256").update(canonical).digest("hex").slice(0, 8)
+  return createHash("sha256").update(canonical).digest("hex").slice(0, 16)
 }
 
 function decodeCompactCursor(
@@ -79,7 +78,7 @@ function decodeCompactCursor(
   const d = decoded.state["d"]
   const x = decoded.state["x"]
   if (
-    (m !== undefined && m !== "a" && m !== "e") ||
+    (m !== "a" && m !== "e") ||
     typeof i !== "number" ||
     !Number.isInteger(i) ||
     i < 0 ||
@@ -95,7 +94,7 @@ function decodeCompactCursor(
   ) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
   }
-  if (m !== undefined && m !== expectedMode) {
+  if (m !== expectedMode) {
     throw failure("CURSOR_INVALID", "the channel selection mode changed since this cursor was issued", "Read again without a cursor, with since, to start again.")
   }
   if (expectedMode === "a" && x !== expectedExclude) {
@@ -104,7 +103,7 @@ function decodeCompactCursor(
   const anchor = micros(a)
   return {
     k: 2,
-    ...(m === undefined ? {} : { m }),
+    m,
     i,
     ...(ch === undefined ? {} : { ch }),
     t: micros(t),
@@ -305,20 +304,20 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           const channel = channels[idx]!
           let page: Awaited<ReturnType<typeof channelMessages>>
           const after = idx === startIndex ? initialAfter : state.a
+          scanned++
           try {
             await requireChannel(context, conversations, call, channel, "events_list")
             page = await channelMessages(read, channel, after, now)
           } catch (error) {
             if (
               autoDiscover &&
-              error instanceof SourceError &&
-              (error.code === "PERMISSION_DENIED" || (error.code === "SCOPE_MISSING" && error.message.includes("groups:history")))
+              error instanceof RefusalError &&
+              ((error.code === "SCOPE_MISSING" && error.needed === "groups:history") || (error.code === "PERMISSION_DENIED" && error.providerCode !== undefined))
             ) {
               continue
             }
             throw error
           }
-          scanned++
           const items = page.messages.map((message) => ({
             at: micros(message.ts),
             event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message, identity.host),
@@ -329,20 +328,26 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           const screened = screenEvents(items.map((item) => item.event))
           const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
           const remaining = request.limit - events.length
+          const refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
+          const eventBudget = Math.max(0, MAX_BYTES - refusedBytes)
           const candidateEvents = [...events, ...screened.events]
-          const totalFits = fitPage(candidateEvents, request.limit, MAX_BYTES)
+          const totalFits = eventBudget === 0 ? events.length : fitPage(candidateEvents, request.limit, eventBudget)
           const fits = Math.max(0, Math.min(remaining, totalFits - events.length))
           let added = 0
           let consumed = 0
+          let nextRefusedBytes = refusedBytes
           let channelBound = page.floor
           for (const item of items) {
             const drop = refusedById.get(item.event.external_id)
             if (drop === undefined && added >= fits) break
-            if (drop === undefined) {
+            if (drop !== undefined) {
+              const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + 1
+              if (nextRefusedBytes + dropBytes > MAX_BYTES / 2 && (events.length > 0 || refused.length > 0)) break
+              refused.push(drop)
+              nextRefusedBytes += dropBytes
+            } else {
               events.push(item.event)
               added++
-            } else {
-              refused.push(drop)
             }
             channelBound = item.at
             if (item.at > hi) hi = item.at

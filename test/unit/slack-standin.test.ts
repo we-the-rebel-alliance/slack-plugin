@@ -14,6 +14,8 @@ import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/acces
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { DEFAULT_SCOPES, READ_SCOPES, WRITE_SCOPES } from "../../src/defaults.ts"
 import { createHandlers, type HandlerContext } from "../../src/handlers/index.ts"
+import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
+import { failure } from "../../src/errors.ts"
 import { manifest } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
 import { createSlackProvider } from "../../src/provider/slack.ts"
@@ -755,6 +757,151 @@ test("auto-discovery skips C-prefixed private channels missing groups:history an
     assert.rejects(
       () => handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
       (error: unknown) => error instanceof SourceError && error.code === "TOO_LARGE",
+    ),
+  )
+})
+
+test("auto-discovery caps skipped private channels at EMPTY_SCAN_CAP and propagates host PERMISSION_DENIED", async () => {
+  const withoutGroups = DEFAULT_SCOPES.filter((s) => s !== "groups:history")
+  const channels: StandinChannel[] = []
+  for (let i = 1; i <= 65; i++) {
+    channels.push({
+      id: `G0SKIP${String(i).padStart(5, "0")}`,
+      name: `priv-${i}`,
+      is_private: true,
+      messages: [{ ts: `17977250${String(i).padStart(2, "0")}.000100`, user: "U0PEER0001", text: `secret-${i}` }],
+    })
+  }
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: withoutGroups,
+    channels,
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "skipcap"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+
+  await withFetch(createSlackStandin(state), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 10 }, makeCall("corp") as never)) as {
+      readonly events: readonly unknown[]
+      readonly more: boolean
+      readonly cursor: string
+    }
+    assert.equal(page.events.length, 0)
+    assert.equal(page.more, true)
+    const historyCalls = state.calls.filter((c) => c.method === "conversations.history")
+    assert.equal(historyCalls.length, 50)
+  })
+
+  // A host PERMISSION_DENIED (no providerCode) must propagate rather than being skipped.
+  const baseContext = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const hostDeniedHandlers = createHandlers({
+    ...baseContext,
+    provider: {
+      ...baseContext.provider,
+      readChannel: async () => {
+        throw failure("PERMISSION_DENIED", "Slack's slack_read_channel is not allowed for this session", "Ask the person to allow it.")
+      },
+    },
+  })
+  const pubState: StandinState = {
+    ...state,
+    scopes: [...DEFAULT_SCOPES],
+    channels: [{ id: "C0HOST00001", name: "general", messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "hi" }] }],
+  }
+  await withFetch(createSlackStandin(pubState), () =>
+    assert.rejects(
+      () => hostDeniedHandlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED",
+    ),
+  )
+})
+
+test("compact cursor rejects missing mode field m", async () => {
+  const tokenRef = { value: ["xoxp", "standin", "nomode"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  const binding = {
+    plugin: "@we-the-rebel-alliance/slack-plugin",
+    source: "workspace",
+    account: "corp",
+    scope: { kind: "workspace" },
+  }
+  const cursorWithoutMode = encodeBoundCursor(binding, {
+    k: 2,
+    i: 0,
+    t: "1797724800.000000",
+    hi: "1797724800.000000",
+    a: "1797724800.000000",
+    d: "1797724800.000000",
+  })
+  await withFetch(createSlackStandin(sampleWorkspace(2)), () =>
+    assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE, cursor: cursorWithoutMode }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    ),
+  )
+})
+
+test("channelOptions rejects unanchored IDs, non-string cursors, contradictory cursors, and channelPage scrubs metadata", () => {
+  const fakeSecret = ["ghp", "C".repeat(36)].join("_")
+  const listed = channelOptions({
+    output: {
+      channels: [
+        { id: "C0VALID0001", name: "valid" },
+        { id: "prefix D0123ABCD45", name: "bad-prefix" },
+        { id: "C0VALID0002 junk", name: "bad-suffix" },
+      ],
+    },
+    text: "",
+  })
+  assert.deepEqual(
+    listed.options.map((o) => o.id),
+    ["C0VALID0001"],
+  )
+
+  assert.throws(
+    () => channelOptions({ output: { channels: [], response_metadata: { next_cursor: 123 } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelOptions({ output: { channels: [], response_metadata: { next_cursor: "cur_a" }, next_cursor: "cur_b" }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+
+  const page = channelPage({
+    output: {
+      messages: [
+        {
+          ts: "1797725001.000100",
+          user: `U0PEER0001${"X".repeat(25)}`,
+          user_name: `alice ${fakeSecret}`,
+          permalink: `https://standin.slack.com/archives/C0VALID0001/p1?tok=${fakeSecret}`,
+          text: "hello",
+        },
+      ],
+    },
+    text: "",
+  })
+  assert.equal(page.messages.length, 1)
+  assert.equal(page.messages[0]?.user, undefined)
+  assert.equal(page.messages[0]?.name, undefined)
+  assert.equal(page.messages[0]?.permalink, undefined)
+  assert.equal(page.messages[0]?.text, "hello")
+})
+
+test("broker mode fails closed when response_metadata.next_cursor triggers secret scrubbing", async () => {
+  const fakeSecret = ["ghp", "D".repeat(36)].join("_")
+  const state: StandinState = { ...sampleWorkspace(201), longCursorPrefix: `${fakeSecret}_` }
+  const tokenRef = { value: ["xoxp", "standin", "curscrub"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  await withFetch(createSlackStandin(state), () =>
+    assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
     ),
   )
 })

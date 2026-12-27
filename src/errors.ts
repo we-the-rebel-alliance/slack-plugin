@@ -12,17 +12,23 @@ export interface FailureDetails {
   readonly retryAfterSec?: number
   readonly account?: string
   readonly shortfall?: Shortfall
+  readonly needed?: string
+  readonly providerCode?: string
 }
 
 /** A refusal with the contract's extra fields, which `refusalOf` and a host's read failure both read. */
 export class RefusalError extends SourceError {
   readonly account?: string
   readonly shortfall?: Shortfall
+  readonly needed?: string
+  readonly providerCode?: string
 
   constructor(code: ErrorCode, what: string, next: string, details: FailureDetails = {}) {
     super({ code, what, next, ...(details.retryAfterSec === undefined ? {} : { retryAfterSec: details.retryAfterSec }) })
     if (details.account !== undefined) this.account = details.account
     if (details.shortfall !== undefined) this.shortfall = details.shortfall
+    if (details.needed !== undefined) this.needed = details.needed
+    if (details.providerCode !== undefined) this.providerCode = details.providerCode
   }
 }
 
@@ -67,5 +73,10 @@ function scopeNext(alias: string, scope: string, shortfall: Shortfall): string {
 
 /** Slack refused a call for a scope the sign-in does not hold, with the account and the shortfall beside it. */
 export function scopeMissing(alias: string, scope: string, shortfall: Shortfall): RefusalError {
-  return new RefusalError("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope}`, scopeNext(alias, scope, shortfall), { account: alias, shortfall })
+  return new RefusalError("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope}`, scopeNext(alias, scope, shortfall), {
+    account: alias,
+    shortfall,
+    needed: scope,
+    providerCode: "missing_scope",
+  })
 }

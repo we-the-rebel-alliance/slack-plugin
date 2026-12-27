@@ -5,7 +5,7 @@
  * `channels`) and Markdown. The parser reads the JSON first and the labelled Markdown lines second. It reads only the
  * fields an event needs; a message's own formatting is never interpreted.
  */
-import { EVENT_LIMITS, makeEvent, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { EVENT_LIMITS, makeEvent, secretKinds, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import { failure } from "../errors.ts"
 import type { ChannelOption, ChannelPage, SlackMessage } from "../provider/types.ts"
 
@@ -21,7 +21,10 @@ export function cut(value: string, max: number): string {
 /** Slack's ts: whole seconds, a dot and microseconds. */
 const TS = /^(\d{9,11})\.(\d{1,6})$/
 const USER_ID = /\b([UWB][A-Z0-9]{6,})\b/
-const EXACT_USER_ID = /^[UWB][A-Z0-9]{6,}$/
+const EXACT_USER_ID = /^[UWB][A-Z0-9]{6,20}$/
+
+/** Drop a non-body metadata string if it triggers the contract's secret detector. */
+const cleanMeta = (value: string | undefined): string | undefined => (value !== undefined && secretKinds(value).length === 0 ? value : undefined)
 
 type Data = Readonly<Record<string, unknown>>
 
@@ -138,13 +141,17 @@ function blockMessage(lines: readonly string[]): SlackMessage | undefined {
   if (ts === undefined) return undefined
   const fromLink = permalink === undefined ? undefined : /[?&]thread_ts=(\d{9,11}\.\d{1,6})/.exec(permalink)?.[1]
   const thread = threadTs ?? fromLink
+  const safeName = cleanMeta(who.name)
+  const safeUser = who.user !== undefined && EXACT_USER_ID.test(who.user) ? who.user : undefined
+  const safePermalink = cleanMeta(permalink)
   return {
     ts,
-    ...who,
+    ...(safeUser === undefined ? {} : { user: safeUser }),
+    ...(safeName === undefined ? {} : { name: safeName }),
     text: body.join("\n").trim(),
     ...(thread === undefined ? {} : { threadTs: thread }),
     ...(replies === undefined ? {} : { replies }),
-    ...(permalink === undefined ? {} : { permalink }),
+    ...(safePermalink === undefined ? {} : { permalink: safePermalink }),
   }
 }
 
@@ -172,7 +179,7 @@ function objectMessage(item: unknown): SlackMessage | undefined {
   if (ts === undefined || !isTs(ts)) return undefined
   const user = text(data["user"]) ?? text(data["user_id"]) ?? text(data["bot_id"])
   const profile = record(data["user_profile"])
-  const name = text(data["user_name"]) ?? text(data["username"]) ?? text(profile["real_name"]) ?? text(profile["display_name"])
+  const name = cleanMeta(text(data["user_name"]) ?? text(data["username"]) ?? text(profile["real_name"]) ?? text(profile["display_name"]))
   const rawThreadTs = data["thread_ts"]
   let threadTs: string | undefined
   if (rawThreadTs !== undefined && rawThreadTs !== null) {
@@ -183,7 +190,7 @@ function objectMessage(item: unknown): SlackMessage | undefined {
     threadTs = value
   }
   const replies = data["reply_count"]
-  const permalink = text(data["permalink"])
+  const permalink = cleanMeta(text(data["permalink"]))
   return {
     ts,
     ...(user !== undefined && EXACT_USER_ID.test(user) ? { user } : {}),
@@ -351,7 +358,6 @@ export function threadOf(key: unknown): { channel: string; ts: string } | undefi
 /** A conversation id Slack's answers and the manifest's scope accept. */
 export const CONVERSATION_ID = /^[CDG][A-Z0-9]{8,12}$/
 
-const LISTED_ID = /\b([CDG][A-Z0-9]{8,12})\b/
 /** Slack's Markdown channel list: a `### <name>` heading, then its own `- **ID:**` line. */
 function channelLayout(content: string): { options: ChannelOption[]; next?: string } {
   const lines = content.split(/\r?\n/)
@@ -367,6 +373,9 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
   while (end >= 0 && lines[end]!.trim() === "") end--
   const last = end < 0 ? "" : lines[end]!.trimEnd()
   const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? (/"([A-Za-z0-9+/=_-]{6,})"\s*$/.exec(last)?.[1] ?? NEXT_CURSOR.exec(last)?.[1]) : undefined
+  if (next !== undefined && next.length > 4096) {
+    throw failure("UNAVAILABLE", "Slack returned an unexpectedly long pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+  }
   return next === undefined ? { options } : { options, next }
 }
 
@@ -395,11 +404,16 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item): ChannelOption[] => {
       const entry = record(item)
-      const id = typeof entry["id"] === "string" && LISTED_ID.test(entry["id"]) ? entry["id"] : undefined
+      const id = typeof entry["id"] === "string" && CONVERSATION_ID.test(entry["id"]) ? entry["id"] : undefined
       const name = label(entry["name"])
       return id === undefined ? [] : [{ id, ...(name === undefined ? {} : { label: name }) }]
     })
-    const next = cursorOf(meta["next_cursor"]) ?? cursorOf(data["next_cursor"])
+    const metaNext = cursorOf(meta["next_cursor"])
+    const dataNext = cursorOf(data["next_cursor"])
+    if (metaNext !== undefined && dataNext !== undefined && metaNext !== dataNext) {
+      throw failure("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+    }
+    const next = metaNext ?? dataNext
     return next === undefined ? { options } : { options, next }
   }
   return channelLayout(answer.text)

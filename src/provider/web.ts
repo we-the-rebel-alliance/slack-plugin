@@ -424,9 +424,18 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
   // An accepted error is the call's answer: the caller asked for something that is already true.
   if (body["ok"] === true || options.accept?.includes(error) === true) {
+    const rawMeta = isRecord(body["response_metadata"]) ? body["response_metadata"] : undefined
+    const rawCursor = rawMeta?.["next_cursor"]
+    const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
+    if (typeof rawCursor === "string" && rawCursor.trim() !== "") {
+      const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
+      if (scrubbedMeta?.["next_cursor"] === undefined) {
+        throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
+      }
+    }
     const scopes = grantedScopes(scopesHeader)
     return {
-      body: options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>),
+      body: scrubbed,
       ...(scopes === undefined ? {} : { scopes }),
     }
   }
@@ -437,7 +446,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     throw scopeMissing(alias, needed, missingScope(needed, policy))
   }
   if (error === "ratelimited") throw rateLimited(method)
-  if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.")
+  if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error })
   if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, inputNext(method, error))
   throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
 }

@@ -286,15 +286,19 @@ export function createSlackProvider(
         if (!Array.isArray(body["channels"])) {
           throw failure("UNAVAILABLE", `Slack's users.conversations returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
         }
-        const filtered = opts.excludeDirect
-          ? body["channels"].filter((entry) => {
-              if (!isRecord(entry)) return false
-              const id = typeof entry["id"] === "string" ? entry["id"] : ""
-              if (id.startsWith("D")) return false
-              if (entry["is_im"] === true || entry["is_mpim"] === true) return false
-              return true
-            })
-          : body["channels"]
+        const filtered =
+          opts.excludeDirect || opts.excludeArchived
+            ? body["channels"].filter((entry) => {
+                if (!isRecord(entry)) return false
+                if (opts.excludeArchived && entry["is_archived"] === true) return false
+                if (opts.excludeDirect) {
+                  const id = typeof entry["id"] === "string" ? entry["id"] : ""
+                  if (id.startsWith("D")) return false
+                  if (entry["is_im"] === true || entry["is_mpim"] === true) return false
+                }
+                return true
+              })
+            : body["channels"]
         answer = { output: { ...body, channels: filtered }, text: "" }
       } else {
         const toolInput = {
@@ -304,6 +308,10 @@ export function createSlackProvider(
           ...(cursor === undefined ? {} : { cursor }),
         }
         answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", toolInput, call, mcpAllowance)
+        const parsedOutput = answer.output !== undefined && typeof answer.output === "object" && answer.output !== null && !Array.isArray(answer.output) ? (answer.output as Record<string, unknown>) : undefined
+        if (parsedOutput !== undefined && "channels" in parsedOutput && !Array.isArray(parsedOutput["channels"])) {
+          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
       }
       const listed = channelOptions(answer)
       for (const option of listed.options) {
