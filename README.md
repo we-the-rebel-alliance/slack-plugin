@@ -134,7 +134,7 @@ every time on direct calls.
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.3
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.4
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL

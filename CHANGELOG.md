@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.0-beta.4 (2026-12-27)
+
+- **Release workflow:** passes `extra-build` to `reusable-plugin-release.yml` so the portable guide is built inside the release job when Actions artifact uploads are disabled (`v0.0.0-beta.3` has a tag but no release).
+
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
