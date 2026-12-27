@@ -32,13 +32,13 @@ export function failure(code: ErrorCode, what: string, next: string, extra: Fail
 }
 
 /** The next step for an alias whose server has no usable sign-in. */
-function signInNext(alias: string, server: string): string {
-  return `Run /connect, choose ${server}, and sign in to the Slack workspace for the account "${alias}".`
+function signInNext(server: string): string {
+  return `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`
 }
 
 /** An alias the plugin cannot act as: no server, no sign-in, or a sign-in OpenCode cannot resolve. */
 export function needsSignIn(alias: string, server: string, action: string): SourceError {
-  return failure("NEEDS_SIGN_IN", `${action} has no usable Slack sign-in for the account "${alias}" (${server})`, signInNext(alias, server))
+  return failure("NEEDS_SIGN_IN", `${action} has no usable Slack sign-in for the account "${alias}" (${server})`, signInNext(server))
 }
 
 /** Slack asked the caller to slow down. */

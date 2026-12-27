@@ -134,13 +134,18 @@ every time on direct calls.
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.2
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
-`http://localhost:8765/callback`. Start a new session, run `/connect` and paste the app's client ID under **Slack app
-client ID**, then restart OpenCode. Run `/connect` again, choose `slack`, and sign in to the workspace. Ask the agent
-for `tools.slack.status`; it reports each alias, its state and one next step.
+`http://localhost:8765/callback`.
+
+1. **Register the app's client ID (global):** start a new session, run `/connect`, paste the app's client ID under
+   **Slack app client ID**, and restart OpenCode so the plugin registers the `slack` MCP server.
+2. **Sign in to the workspace:** open `/mcps`, choose `slack` and sign in, or run `opencode mcp auth slack`.
+   In an app that has no `/mcps`, open its list of MCP servers in the settings and sign in there.
+
+Ask the agent for `tools.slack.status`; it reports each alias, its state and the one step that comes next.
 [Installation](docs/getting-started/installation.md) has every step.
 
 A host that serves OpenCode behind an HTTPS proxy sets `oauth.redirect_uri` and `oauth.callback_port`, or the

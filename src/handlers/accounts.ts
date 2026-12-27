@@ -47,6 +47,8 @@ export function accountsHandler(context: HandlerContext): MethodHandler {
     async run(_input, call) {
       const accounts = []
       for (const profile of context.profiles) {
+        const broker = context.options.aliasAuth[profile.alias]?.mode === "broker"
+        if (!broker && (await context.serverStatus?.(profile.alias).catch(() => undefined)) === "pending") continue
         let signedIn: readonly SignedInAccount[]
         try {
           signedIn = await context.provider.accounts(profile.alias, call.signal, call.sessionID)

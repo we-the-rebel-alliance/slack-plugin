@@ -113,7 +113,7 @@ test("the manifest is v2, targets exact OpenCode 2.6.7 with tested empty, and ke
   assert.equal(checked.ok, true, checked.ok ? "" : checked.problems.join("\n"))
   assert.equal(manifest.version, 2)
   assert.equal(packageName, "@we-the-rebel-alliance/slack-plugin")
-  assert.equal(version, "0.0.0-beta.1")
+  assert.equal(version, "0.0.0-beta.2")
   assert.deepEqual(manifest.plugin.host, { opencode: "2.6.7", tested: [] })
   assert.equal(Object.keys(manifest.methods).length, 73)
   assert.equal(Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:")).length, 27)
@@ -677,7 +677,8 @@ test("the shipped skills name only declared tools and actions, and the sign-in a
   assert.match(security, /https:\/\/mcp\.slack\.com\/mcp/)
   assert.match(security, /https:\/\/slack\.com\/api\//)
   const slackSkill = read("skills/slack/SKILL.md")
-  assert.match(slackSkill, /\/connect/, "the main skill explains host-owned sign-in through /connect")
+  assert.match(slackSkill, /\/mcps/, "the main skill explains MCP server sign-in through /mcps")
+  assert.match(slackSkill, /opencode mcp auth/, "the main skill names opencode mcp auth")
   for (const code of ["NEEDS_SIGN_IN", "ACCOUNT_REQUIRED", "ACCOUNT_UNKNOWN", "SCOPE_MISSING", "CURSOR_INVALID", "PERMISSION_DENIED", "PLAN_INVALID", "PLAN_USED"]) {
     assert.ok(slackSkill.includes(code), `the main skill covers ${code}`)
   }

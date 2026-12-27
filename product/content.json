@@ -181,7 +181,7 @@
       "example": "Before a client review, check which Slack account belongs to the project.",
       "steps": [
         "Configure a client ID for a Slack app with an approved redirect and set an account alias for each workspace.",
-        "Restart the host and use /connect to sign in to the chosen workspace. Choose read access for this check.",
+        "Restart OpenCode, then open /mcps, choose the workspace Slack server and sign in (or run opencode mcp auth slack). Choose read access for this check.",
         "Check the account status, select its alias and request the signed-in owner. Stop if the workspace differs."
       ],
       "check": "The signed-in user and workspace match the project. If the account is unavailable, check the sign-in and granted scopes."

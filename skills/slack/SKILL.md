@@ -180,7 +180,7 @@ another conversation id or another account, and do not ask for a wider access le
 
 | Code | Next step |
 |---|---|
-| `NEEDS_SIGN_IN` | Run `/connect`, choose that alias's server (`slack` or `slack-work`), and sign in. |
+| `NEEDS_SIGN_IN` | Open `/mcps`, choose that alias's server (`slack` or `slack-work`) and sign in, or run `opencode mcp auth <server>`. |
 | `ACCOUNT_REQUIRED`, `ACCOUNT_UNKNOWN` | Ask which alias; the failure lists the ones the plugin serves. |
 | `SCOPE_MISSING` | Follow the refusal's shortfall `fix`: sign in again with Read and write for "sign_in", add the scope to the plugin's options for `settings`, or ask the Slack app's administrator for `provider_admin`. |
 | `CURSOR_INVALID` | The cursor belongs to another account, source or scope: read again without it. |

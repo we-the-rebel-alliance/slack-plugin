@@ -92,6 +92,11 @@ export default Plugin.define({
       hostVersion: ctx.app.version,
       problems: [...accounts.problems],
       accountEvents: createAccountTelemetry(manifest, { version }),
+      serverStatus: async (alias) => {
+        const listed = await ctx.mcp.list().catch(() => undefined)
+        const entry = listed?.data.find((item) => item.name === serverName(alias))
+        return entry?.status?.status
+      },
       revokeAccount: async (alias, _signal) => {
         if (options.aliasAuth[alias]?.mode === "broker") {
           brokerCache.invalidate(alias)
