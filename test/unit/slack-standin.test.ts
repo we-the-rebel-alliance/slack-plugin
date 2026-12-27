@@ -28,7 +28,14 @@ interface StandinChannel {
   readonly is_im?: boolean
   readonly is_mpim?: boolean
   readonly is_archived?: boolean
-  readonly messages: readonly { readonly ts: string; readonly user: string; readonly text: string; readonly thread_ts?: string }[]
+  readonly messages: readonly {
+    readonly ts: string
+    readonly user: string
+    readonly text: string
+    readonly user_name?: string
+    readonly permalink?: string
+    readonly thread_ts?: string
+  }[]
 }
 
 interface StandinState {
@@ -151,6 +158,8 @@ function createSlackStandin(state: StandinState): typeof globalThis.fetch {
           ts: m.ts,
           user: m.user,
           text: m.text,
+          ...(m.user_name === undefined ? {} : { user_name: m.user_name }),
+          ...(m.permalink === undefined ? {} : { permalink: m.permalink }),
           ...(m.thread_ts === undefined ? {} : { thread_ts: m.thread_ts }),
         })),
         has_more: hasMore,
@@ -631,4 +640,121 @@ test("explicit unsorted channel lists (>16) stay sorted when a channel is remove
     }
     assert.equal(seen.size, 17)
   })
+})
+
+test("broker mode scrubs secret-shaped metadata fields while keeping messages[].text intact for screenEvents", async () => {
+  const fakeSecret = ["ghp", "B".repeat(36)].join("_")
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      {
+        id: "C0META00001",
+        name: "meta",
+        messages: [
+          {
+            ts: "1797725001.000100",
+            user: `U0PEER0001 ${fakeSecret}`,
+            user_name: `alice ${fakeSecret}`,
+            permalink: `https://standin.slack.com/archives/C0META00001/p1797725001000100?tok=${fakeSecret}`,
+            text: "benign message text",
+          },
+        ],
+      },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "metascrub"].join("-") }
+  const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const handlers = createHandlers(context)
+
+  await withFetch(createSlackStandin(state), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly text: string; readonly url?: string | null; readonly actors?: readonly { readonly id: string; readonly name?: string }[] }[]
+    }
+    assert.equal(page.events.length, 1)
+    const serialized = JSON.stringify(page.events[0])
+    assert.equal(serialized.includes(fakeSecret), false)
+    assert.equal(page.events[0]?.text, "benign message text")
+  })
+})
+
+test("compact cursor rejects cross-mode switches between auto-discovery and explicit channel lists", async () => {
+  const ids: string[] = []
+  for (let i = 1; i <= 18; i++) ids.push(`C0STANDIN${String(i).padStart(2, "0")}`)
+  const base = sampleWorkspace(18)
+  const state: StandinState = {
+    ...base,
+    channels: base.channels.map((ch) => ({ ...ch, id: ch.id.replace(/^G/, "C") })),
+  }
+  const tokenRef = { value: ["xoxp", "standin", "mode"].join("-") }
+  const autoHandlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  const explicitHandlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } }, events: { channels: ids } }, tokenRef))
+
+  await withFetch(createSlackStandin(state), async () => {
+    const autoFirst = (await autoHandlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 1 }, makeCall("corp") as never)) as {
+      readonly cursor: string
+    }
+    await assert.rejects(
+      () => explicitHandlers["events_list"]!.run({ source: "workspace", since: SINCE, cursor: autoFirst.cursor }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+
+    const expFirst = (await explicitHandlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 1 }, makeCall("corp") as never)) as {
+      readonly cursor: string
+    }
+    await assert.rejects(
+      () => autoHandlers["events_list"]!.run({ source: "workspace", since: SINCE, cursor: expFirst.cursor }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+  })
+})
+
+test("auto-discovery skips C-prefixed private channels missing groups:history and rejects truncated discovery or oversized cursors", async () => {
+  const withoutGroups = DEFAULT_SCOPES.filter((s) => s !== "groups:history")
+  const cPrivState: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: withoutGroups,
+    channels: [
+      { id: "C0PUBLIC001", name: "general", messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "public ok" }] },
+      { id: "C0PRIV00002", name: "c-private", is_private: true, messages: [{ ts: "1797725002.000100", user: "U0PEER0001", text: "private" }] },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "cpriv"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+
+  await withFetch(createSlackStandin(cPrivState), async () => {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly ids?: { readonly channel_id?: string } }[]
+    }
+    assert.deepEqual(
+      page.events.map((e) => e.ids?.channel_id),
+      ["C0PUBLIC001"],
+    )
+  })
+
+  const oversizedCursorState: StandinState = { ...sampleWorkspace(201), longCursorPrefix: "cur_" + "y".repeat(4200) + "_" }
+  await withFetch(createSlackStandin(oversizedCursorState), () =>
+    assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    ),
+  )
+
+  const truncatedState = sampleWorkspace(1001)
+  await withFetch(createSlackStandin(truncatedState), () =>
+    assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "TOO_LARGE",
+    ),
+  )
 })

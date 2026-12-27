@@ -30,9 +30,14 @@ export const MAX_BYTES = 65536
 const PAGE_SIZE = 100
 const WINDOW_PAGES = 5
 const CHANNEL_READS = 30
+/** Clock-skew margin subtracted from drain start time when rewinding after a concurrent post. */
+const SKEW_MARGIN_MICROS = 5n * 1_000_000n
+/** Maximum quiet (zero-event) channels scanned in a single compact `events_list` call before yielding `more: true`. */
+const EMPTY_SCAN_CAP = 50
 
 interface CompactCursorState {
   readonly k: 2
+  readonly m?: "a" | "e"
   readonly i: number
   readonly ch?: string
   readonly t: bigint
@@ -54,6 +59,7 @@ function decodeCompactCursor(
   cursor: string,
   binding: ReturnType<typeof bindingOf>,
   requireCompact: boolean,
+  expectedMode: "a" | "e",
   expectedExclude: string | undefined,
 ): CompactCursorState | undefined {
   const decoded = decodeBoundCursor(binding, cursor)
@@ -64,6 +70,7 @@ function decodeCompactCursor(
     }
     return undefined
   }
+  const m = decoded.state["m"]
   const i = decoded.state["i"]
   const ch = decoded.state["ch"]
   const t = decoded.state["t"]
@@ -72,6 +79,7 @@ function decodeCompactCursor(
   const d = decoded.state["d"]
   const x = decoded.state["x"]
   if (
+    (m !== undefined && m !== "a" && m !== "e") ||
     typeof i !== "number" ||
     !Number.isInteger(i) ||
     i < 0 ||
@@ -87,12 +95,16 @@ function decodeCompactCursor(
   ) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
   }
-  if (x !== expectedExclude) {
+  if (m !== undefined && m !== expectedMode) {
+    throw failure("CURSOR_INVALID", "the channel selection mode changed since this cursor was issued", "Read again without a cursor, with since, to start again.")
+  }
+  if (expectedMode === "a" && x !== expectedExclude) {
     throw failure("CURSOR_INVALID", "the excluded channels configuration changed since this cursor was issued", "Read again without a cursor, with since, to start again.")
   }
   const anchor = micros(a)
   return {
     k: 2,
+    ...(m === undefined ? {} : { m }),
     i,
     ...(ch === undefined ? {} : { ch }),
     t: micros(t),
@@ -218,10 +230,11 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const scope = requestedScope
       const binding = bindingOf(WORKSPACE_SOURCE, call.account, scope)
       const mustUseCompact = autoDiscover || explicitChannels.length > MAX_CHANNELS
+      const mode: "a" | "e" = autoDiscover ? "a" : "e"
       const excludeHash = autoDiscover ? excludeDigest(context.options.excludeChannels) : undefined
       // Validate and decode the cursor before discovering channels so an invalid cursor never wastes API calls.
       const compactIncoming =
-        request.cursor === undefined ? undefined : decodeCompactCursor(request.cursor, binding, mustUseCompact, excludeHash)
+        request.cursor === undefined ? undefined : decodeCompactCursor(request.cursor, binding, mustUseCompact, mode, excludeHash)
       const useCompact = mustUseCompact || compactIncoming !== undefined
       let channels: string[]
       if (autoDiscover) {
@@ -238,7 +251,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           throw failure(
             "TOO_LARGE",
             `the Slack workspace has more channels than automatic discovery reads at once`,
-            "Pass explicit scope.channels or exclude channels with events.excludeChannels.",
+            "Pass explicit scope.channels to read a subset of channels.",
           )
         }
         channels = listing.options
@@ -253,7 +266,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const read: Read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call as ToolCall)
 
       if (useCompact) {
-        const state: CompactCursorState = compactIncoming ?? { k: 2, i: 0, t: start, hi: start, a: start, d: now }
+        const state: CompactCursorState = compactIncoming ?? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now }
         const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
         const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state)
         const events: SourceEvent[] = []
@@ -261,6 +274,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         let hi = state.hi
         let cursorState: Record<string, string | number> = {
           k: 2,
+          m: mode,
           i: 0,
           t: tsOf(hi),
           hi: tsOf(hi),
@@ -270,11 +284,13 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         }
         let more = false
         const MAX_CHANNELS_PER_CALL = Math.max(1, request.limit)
+        const MAX_EMPTY_SCANS = Math.max(EMPTY_SCAN_CAP, MAX_CHANNELS_PER_CALL)
         let scanned = 0
         for (let idx = startIndex; idx < channels.length; idx++) {
-          if (events.length >= request.limit || (scanned >= MAX_CHANNELS_PER_CALL && events.length > 0)) {
+          if (events.length >= request.limit || (scanned >= MAX_CHANNELS_PER_CALL && events.length > 0) || scanned >= MAX_EMPTY_SCANS) {
             cursorState = {
               k: 2,
+              m: mode,
               i: idx,
               ch: channels[idx]!,
               t: tsOf(state.a),
@@ -296,7 +312,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             if (
               autoDiscover &&
               error instanceof SourceError &&
-              (error.code === "PERMISSION_DENIED" || (error.code === "SCOPE_MISSING" && channel.startsWith("G")))
+              (error.code === "PERMISSION_DENIED" || (error.code === "SCOPE_MISSING" && error.message.includes("groups:history")))
             ) {
               continue
             }
@@ -335,6 +351,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           if (consumed < items.length || page.more) {
             cursorState = {
               k: 2,
+              m: mode,
               i: idx,
               ch: channel,
               t: tsOf(channelBound),
@@ -348,12 +365,14 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           }
         }
         if (!more) {
-          // If messages arrived after this drain started (`hi > state.d`), rewind the next drain's anchor to just
-          // before `state.d` (clamped to `state.a`) so concurrent posts to already-scanned or newly joined channels
-          // are read on the next poll; consumers deduplicate idempotently by `external_id`.
-          const nextAnchor = hi > state.d ? (state.d > state.a ? state.d - 1n : state.a) : hi
+          // If messages arrived near or after drain start (`hi > state.d - SKEW_MARGIN_MICROS`), rewind the next
+          // drain's anchor with a small clock-skew margin (clamped to `state.a`) so concurrent posts to already-scanned
+          // or newly joined channels are picked up on the next poll; consumers deduplicate idempotently by `external_id`.
+          const rewindTarget = state.d > SKEW_MARGIN_MICROS ? state.d - SKEW_MARGIN_MICROS : 0n
+          const nextAnchor = hi > rewindTarget ? (rewindTarget > state.a ? rewindTarget : state.a) : hi
           cursorState = {
             k: 2,
+            m: mode,
             i: 0,
             t: tsOf(nextAnchor),
             hi: tsOf(nextAnchor),

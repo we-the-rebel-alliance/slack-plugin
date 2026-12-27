@@ -838,6 +838,7 @@
           "label": "Slack"
         },
         "operations": [
+          "users.conversations",
           "slack_list_user_channels"
         ],
         "signals": [
@@ -864,6 +865,8 @@
         },
         "operations": [
           "auth.test",
+          "conversations.info",
+          "conversations.history",
           "slack_read_channel"
         ],
         "scope": {
@@ -874,6 +877,7 @@
           "suggest": {
             "method": "channels_list",
             "operations": [
+              "users.conversations",
               "slack_list_user_channels"
             ]
           }

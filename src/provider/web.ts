@@ -169,8 +169,8 @@ function inputNext(method: SlackApiMethod, error: string): string {
  */
 export interface WebCallOptions {
   readonly accept?: readonly string[]
-  /** Return Slack's JSON without scrubbing secret-shaped strings; used only for reads that run `screenEvents`. */
-  readonly rawBody?: boolean
+  /** Keep `messages[].text` un-scrubbed while scrubbing every other field; used only for reads that run `screenEvents`. */
+  readonly preserveMessageText?: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -185,18 +185,40 @@ function grantedScopes(header: string | null): readonly string[] | undefined {
 }
 
 /** A copy of Slack's answer with every string the contract's detector names a credential left out. */
-function scrub(value: unknown): unknown {
-  if (typeof value === "string") return secretKinds(value).length > 0 ? undefined : value
-  if (Array.isArray(value)) return value.map(scrub).filter((item) => item !== undefined)
+function scrub(value: unknown, preserveText = false): unknown {
+  if (typeof value === "string") return preserveText || secretKinds(value).length === 0 ? value : undefined
+  if (Array.isArray(value)) return value.map((item) => scrub(item, false)).filter((item) => item !== undefined)
   if (isRecord(value)) {
     return Object.fromEntries(
       Object.entries(value).flatMap(([key, item]) => {
-        const kept = scrub(item)
+        const kept = scrub(item, false)
         return kept === undefined ? [] : [[key, kept]]
       }),
     )
   }
   return value
+}
+
+/** Scrub every field in a Slack history/replies answer except each top-level `messages[].text` string for `screenEvents`. */
+function scrubExceptMessageText(body: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(body).flatMap(([key, item]) => {
+      if (key === "messages" && Array.isArray(item)) {
+        const messages = item.map((entry) => {
+          if (!isRecord(entry)) return scrub(entry, false)
+          return Object.fromEntries(
+            Object.entries(entry).flatMap(([field, fieldValue]) => {
+              const kept = field === "text" && typeof fieldValue === "string" ? fieldValue : scrub(fieldValue, false)
+              return kept === undefined ? [] : [[field, kept]]
+            }),
+          )
+        })
+        return [[key, messages]]
+      }
+      const kept = scrub(item, false)
+      return kept === undefined ? [] : [[key, kept]]
+    }),
+  )
 }
 
 /** The integration that holds the alias's server sign-in: the server's own id, or its name when OpenCode lists none. */
@@ -403,7 +425,10 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   // An accepted error is the call's answer: the caller asked for something that is already true.
   if (body["ok"] === true || options.accept?.includes(error) === true) {
     const scopes = grantedScopes(scopesHeader)
-    return { body: options.rawBody === true ? body : (scrub(body) as Record<string, unknown>), ...(scopes === undefined ? {} : { scopes }) }
+    return {
+      body: options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>),
+      ...(scopes === undefined ? {} : { scopes }),
+    }
   }
 
   if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)

@@ -85,8 +85,8 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
-| `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `slack_list_user_channels` | free |
-| `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `slack_read_channel` | free |
+| `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `users.conversations`, `slack_list_user_channels` | free |
+| `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `conversations.info`, `conversations.history`, `slack_read_channel` | free |
 | `slack.mentions` | events | `message` | `mentions_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 | `slack.direct` | events | `message` | `direct_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 

@@ -21,6 +21,7 @@ export function cut(value: string, max: number): string {
 /** Slack's ts: whole seconds, a dot and microseconds. */
 const TS = /^(\d{9,11})\.(\d{1,6})$/
 const USER_ID = /\b([UWB][A-Z0-9]{6,})\b/
+const EXACT_USER_ID = /^[UWB][A-Z0-9]{6,}$/
 
 type Data = Readonly<Record<string, unknown>>
 
@@ -185,7 +186,7 @@ function objectMessage(item: unknown): SlackMessage | undefined {
   const permalink = text(data["permalink"])
   return {
     ts,
-    ...(user !== undefined && USER_ID.test(user) ? { user } : {}),
+    ...(user !== undefined && EXACT_USER_ID.test(user) ? { user } : {}),
     ...(name === undefined ? {} : { name }),
     text: text(data["text"]) ?? "",
     ...(threadTs === undefined ? {} : { threadTs }),
@@ -379,7 +380,18 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   const data = record(output)
   const meta = record(data["response_metadata"])
   const label = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim().replace(/\s+/g, " ").slice(0, 120) : undefined)
-  const cursorOf = (value: unknown) => (typeof value === "string" && value.trim() !== "" && value.trim().length <= 4096 ? value.trim() : undefined)
+  const cursorOf = (value: unknown): string | undefined => {
+    if (value === undefined || value === null) return undefined
+    if (typeof value !== "string") {
+      throw failure("UNAVAILABLE", "Slack returned a non-string pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+    }
+    const trimmed = value.trim()
+    if (trimmed === "") return undefined
+    if (trimmed.length > 4096) {
+      throw failure("UNAVAILABLE", "Slack returned an unexpectedly long pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+    }
+    return trimmed
+  }
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item): ChannelOption[] => {
       const entry = record(item)

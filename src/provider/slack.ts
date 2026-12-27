@@ -395,8 +395,8 @@ export function createSlackProvider(
           ...(input.latest === undefined ? {} : { latest: input.latest }),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         }
-        // Keep message text intact so handlers' `screenEvents` detects and refuses secret-bearing messages/threads.
-        const { body } = await web(alias, "conversations.history", params, call.signal, { rawBody: true }, call.sessionID)
+        // Scrub all metadata fields while keeping `messages[].text` intact so handlers' `screenEvents` refuses secret-bearing messages.
+        const { body } = await web(alias, "conversations.history", params, call.signal, { preserveMessageText: true }, call.sessionID)
         return channelPage({ output: body, text: "" })
       }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
@@ -411,8 +411,8 @@ export function createSlackProvider(
           limit: String(input.limit ?? 100),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         }
-        // Keep message text intact so handlers' `screenEvents` applies whole-thread secret refusal.
-        const { body } = await web(alias, "conversations.replies", params, call.signal, { rawBody: true }, call.sessionID)
+        // Scrub all metadata fields while keeping `messages[].text` intact so handlers' `screenEvents` applies whole-thread refusal.
+        const { body } = await web(alias, "conversations.replies", params, call.signal, { preserveMessageText: true }, call.sessionID)
         return channelPage({ output: body, text: "" })
       }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_thread", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance)
