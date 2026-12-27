@@ -19,6 +19,7 @@ import { failure } from "../../src/errors.ts"
 import { manifest } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
 import { createSlackProvider } from "../../src/provider/slack.ts"
+import { webCallWithToken } from "../../src/provider/web.ts"
 import { policyOf, shortfallsFor } from "../../src/scopes.ts"
 
 const SINCE = "2026-12-20T00:00:00.000Z"
@@ -1115,7 +1116,8 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
 
   // Multi-token contradiction, quoted sentinel followed by real cursor, labelled trailing quoted cursor,
   // pagination_info on channelOptions, NUL-split secrets/bare NUL in labels/cursors, non-record answer.output/text,
-  // word-boundary prev_cursor, mismatched quotes, and short unquoted contradiction.
+  // word-boundary prev_cursor, mismatched/unclosed/embedded quotes, colon in unquoted cursor,
+  // structured cursor preservation/contradiction when channels is absent, and short unquoted contradiction.
   assert.throws(
     () => channelOptions({ text: `### general\n- **ID:** C0MARK00005\n---\nPagination: cursor="cur_a" next_cursor="cur_b"` }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
@@ -1128,6 +1130,33 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
   assert.equal(prevIgnored.next, "new_b")
   assert.throws(
     () => channelOptions({ text: `### general\n- **ID:** C0MARK00009\n---\nPagination: cursor="cur_a" next_cursor=abc` }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  for (const badPagination of [
+    `cursor="cur_a'`,
+    `cursor="cur_a`,
+    `cursor="cur_a'b"`,
+    `next_cursor="cur_a"trailing`,
+    `next_cursor=cur_a:b`,
+    `next_cursor: **cur_a`,
+  ]) {
+    assert.throws(
+      () => channelOptions({ text: `### general\n- **ID:** C0MARK00010\n---\nPagination: ${badPagination}` }),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    )
+  }
+  const preservedNoChannels = channelOptions({
+    output: { response_metadata: { next_cursor: "cur_struct" } },
+    text: `### general\n- **ID:** C0MARK00011\n`,
+  })
+  assert.equal(preservedNoChannels.options[0]?.id, "C0MARK00011")
+  assert.equal(preservedNoChannels.next, "cur_struct")
+  assert.throws(
+    () =>
+      channelOptions({
+        output: { response_metadata: { next_cursor: "cur_struct" } },
+        text: `### general\n- **ID:** C0MARK00012\n---\nPagination: next_cursor: cur_md`,
+      }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
   assert.throws(
@@ -1146,12 +1175,20 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
   assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: "\0" } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
     () => channelPage({ output: { messages: [], response_metadata: { next_cursor: "cur\0next" } }, text: "" }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
   for (const badText of ["null", "[]", "42"]) {
     assert.throws(
       () => channelPage({ text: badText }),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    )
+    assert.throws(
+      () => channelOptions({ text: badText }),
       (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
     )
   }
@@ -1168,9 +1205,66 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
   assert.throws(
+    () => channelOptions({ output: null, text: JSON.stringify({ channels: [{ id: "C0BAD000002", name: "bad" }] }) }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelOptions({ output: { channels: [], response_metadata: [] }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
     () => channelPage({ output: { messages: [], response_metadata: [] }, text: "" }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
+})
+
+test("webCallWithToken and search fail closed on non-record response_metadata and dropped cursors", async () => {
+  const fakeSecret = ["ghp", "W".repeat(36)].join("_")
+  const token = ["xoxp", "standin", "meta"].join("-")
+  for (const body of [
+    { ok: true, messages: [], response_metadata: [] },
+    { ok: true, messages: [], next_cursor: `cur ${fakeSecret}` },
+    { ok: true, messages: [], pagination_info: `next_cursor: "cur ${fakeSecret}"` },
+  ]) {
+    await withFetch(
+      async () => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
+      async () => {
+        await assert.rejects(
+          () => webCallWithToken("corp", "conversations.history", { channel: "C0META00001" }, token),
+          (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+        )
+      },
+    )
+  }
+
+  for (const searchBody of [
+    { ok: true, results: { messages: [] }, response_metadata: [] },
+    { ok: true, results: { messages: [] }, response_metadata: { next_cursor: "cur_a" }, pagination_info: "next_cursor: cur_b" },
+  ]) {
+    const broker = {
+      isBroker: () => true,
+      resolve: async () => token,
+      current: () => token,
+    }
+    const provider = createSlackProvider(
+      {
+        mcp: { list: async () => ({ data: [] }) },
+        integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+        tool: { list: async () => [], execute: async () => "" },
+      } as never,
+      undefined,
+      broker,
+    )
+    await withFetch(
+      async () => new Response(JSON.stringify(searchBody), { status: 200, headers: { "content-type": "application/json" } }),
+      async () => {
+        await assert.rejects(
+          () => provider.search("corp", { query: "hello" }),
+          (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+        )
+      },
+    )
+  }
 })
 
 test("MCP listConversations fails closed on non-record JSON in answer.text and broker fails closed on non-string cursors", async () => {
@@ -1286,7 +1380,7 @@ test("legacy events_list and thread_read screen full message text before 4096-ch
   })
 })
 
-test("events_list and thread_read refuse NUL-split secrets past 4096 chars in both compact and legacy modes", async () => {
+test("events_list, thread_read, and direct_thread_read refuse NUL-split secrets past 4096 chars in both compact and legacy modes", async () => {
   const nulSecret = `${"a".repeat(4200)} ${["gh\0p", "M".repeat(36)].join("_")}`
   const state: StandinState = {
     teamId: "T0STANDIN01",
@@ -1302,6 +1396,16 @@ test("events_list and thread_read refuse NUL-split secrets past 4096 chars in bo
         messages: [
           { ts: "1797725001.000100", user: "U0PEER0001", text: nulSecret },
           { ts: "1797725002.000100", user: "U0PEER0001", text: "clean after nul" },
+        ],
+      },
+      {
+        id: "D0NULSEC001",
+        name: "dm-nul-secret",
+        is_im: true,
+        messages: [
+          { ts: "1797725001.000100", user: "U0PEER0001", text: "clean dm parent" },
+          { ts: "1797725001.000200", user: "U0SELF0001", text: "clean dm reply", thread_ts: "1797725001.000100" },
+          { ts: "1797725002.000100", user: "U0PEER0001", text: nulSecret, thread_ts: "1797725001.000100" },
         ],
       },
     ],
@@ -1326,6 +1430,38 @@ test("events_list and thread_read refuse NUL-split secrets past 4096 chars in bo
       () => legacyHandlers["thread_read"]!.run({ fields: { thread: "slack-thread:C0NULSEC001:1797725001.000100" } }, makeCall("corp") as never),
       (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /secret/i.test(error.message),
     )
+    const dmPage = (await compactHandlers["direct_list"]!.run({ source: "direct", since: SINCE }, makeCall("corp") as never)) as {
+      readonly events: readonly { readonly external_id: string; readonly thread: string | null }[]
+    }
+    const dmEvent = dmPage.events.find((e) => e.external_id === "D0NULSEC001:1797725001.000200")
+    assert.ok(dmEvent !== undefined && dmEvent.thread !== null)
+    // First confirm direct_list omitted the secret reply, so direct_thread_read refuses it as unauthorized.
+    await assert.rejects(
+      () => compactHandlers["direct_thread_read"]!.run({ fields: { thread: dmEvent.thread } }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /not an authorised direct event/i.test(error.message),
+    )
+    // Now swap the authorised DM reply's text in the stand-in to a >4096-char NUL-split secret so
+    // direct_thread_read hits its own secret-screening guard after passing membership verification.
+    const dmState: StandinState = {
+      ...state,
+      channels: state.channels.map((ch) =>
+        ch.id === "D0NULSEC001"
+          ? {
+              ...ch,
+              messages: [
+                { ts: "1797725001.000100", user: "U0PEER0001", text: "clean dm parent" },
+                { ts: "1797725001.000200", user: "U0SELF0001", text: nulSecret, thread_ts: "1797725001.000100" },
+              ],
+            }
+          : ch,
+      ),
+    }
+    await withFetch(createSlackStandin(dmState), async () => {
+      await assert.rejects(
+        () => compactHandlers["direct_thread_read"]!.run({ fields: { thread: dmEvent.thread } }, makeCall("corp") as never),
+        (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /secret/i.test(error.message),
+      )
+    })
   })
 })
 

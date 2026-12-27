@@ -29732,22 +29732,34 @@ function validateCursor(value, where) {
   return trimmed;
 }
 var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
-var QUOTED_CURSOR = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*(["'`])([^"'`]+)\1/gi;
-var NEXT_CURSOR_ALL = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]+)/gi;
+var CURSOR_KEY = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=][ \t]*/gi;
+var UNQUOTED_CURSOR = /^[A-Za-z0-9+/=_-]+$/;
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
   const found = [];
-  const ranges = [];
-  for (const match of raw.matchAll(QUOTED_CURSOR)) {
-    const start = match.index ?? 0;
-    ranges.push([start, start + match[0].length]);
-    const validated = validateCursor(match[2], where);
-    if (validated !== void 0 && !CURSOR_SENTINEL.test(validated)) found.push(validated);
-  }
-  for (const match of raw.matchAll(NEXT_CURSOR_ALL)) {
-    const start = match.index ?? 0;
-    if (ranges.some(([from, to]) => start >= from && start < to)) continue;
-    const validated = validateCursor(match[1], where);
+  const bad = () => failure4("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.");
+  for (const match of raw.matchAll(CURSOR_KEY)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const first = raw[start];
+    if (first === void 0 || /[\s,;)\]]/.test(first)) continue;
+    if (first === `"` || first === `'` || first === "`") {
+      const close = raw.indexOf(first, start + 1);
+      if (close < 0) throw bad();
+      const inner = raw.slice(start + 1, close);
+      const afterClose = raw[close + 1];
+      if (/["'`]/.test(inner) || afterClose !== void 0 && !/[\s,;)\].]/.test(afterClose)) throw bad();
+      const validated2 = validateCursor(inner, where);
+      if (validated2 !== void 0 && !CURSOR_SENTINEL.test(validated2)) found.push(validated2);
+      continue;
+    }
+    const token = /^[^\s,;)\]]+/.exec(raw.slice(start))?.[0] ?? "";
+    const strippedPeriod = token.endsWith(".") ? token.slice(0, -1) : token;
+    const leadingStars = /^\*+/.exec(strippedPeriod)?.[0].length ?? 0;
+    const trailingStars = /\*+$/.exec(strippedPeriod)?.[0].length ?? 0;
+    if (leadingStars !== trailingStars) throw bad();
+    const clean2 = leadingStars > 0 ? strippedPeriod.slice(leadingStars, strippedPeriod.length - trailingStars) : strippedPeriod;
+    if (clean2 === "" || !UNQUOTED_CURSOR.test(clean2)) throw bad();
+    const validated = validateCursor(clean2, where);
     if (validated !== void 0 && !CURSOR_SENTINEL.test(validated)) found.push(validated);
   }
   if (found.some((value) => value !== found[0])) {
@@ -29953,10 +29965,16 @@ function channelOptions(answer) {
       const name = label(entry["name"]);
       return id === void 0 ? [] : [{ id, ...name === void 0 ? {} : { label: name } }];
     });
-    const next = cursors[0];
-    return next === void 0 ? { options } : { options, next };
+    const next2 = cursors[0];
+    return next2 === void 0 ? { options } : { options, next: next2 };
   }
-  return channelLayout(answer.text);
+  const markdown = channelLayout(answer.text);
+  const structuredNext = cursors[0];
+  if (structuredNext !== void 0 && markdown.next !== void 0 && structuredNext !== markdown.next) {
+    throw failure4("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.");
+  }
+  const next = structuredNext ?? markdown.next;
+  return next === void 0 ? { options: markdown.options } : { options: markdown.options, next };
 }
 
 // src/handlers/principal.ts
