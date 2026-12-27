@@ -225,15 +225,19 @@ export function validateCursor(value: unknown, where: string): string | undefine
   return trimmed
 }
 
+const CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i
 const QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/i
 
 /** Screen a full pagination text line/field for secrets/length before extracting and validating any cursor token. */
 function extractCursorFromText(raw: string, where: string): string | undefined {
   validateCursor(raw, where)
   const quoted = QUOTED_CURSOR.exec(raw)?.[1]
-  if (quoted !== undefined) return validateCursor(quoted, where)
+  if (quoted !== undefined) {
+    const validated = validateCursor(quoted, where)
+    return validated !== undefined && CURSOR_SENTINEL.test(validated) ? undefined : validated
+  }
   const matched = NEXT_CURSOR.exec(raw)?.[1]
-  if (matched !== undefined && /^(?:null|none|false)$/i.test(matched)) return undefined
+  if (matched !== undefined && CURSOR_SENTINEL.test(matched)) return undefined
   return validateCursor(matched, where)
 }
 
@@ -417,15 +421,7 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
   let end = lines.length - 1
   while (end >= 0 && lines[end]!.trim() === "") end--
   const last = end < 0 ? "" : lines[end]!.trimEnd()
-  const next =
-    /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---"
-      ? (() => {
-          validateCursor(last, "channel list")
-          const trailingQuoted = /"([^"]+)"\s*$/.exec(last)?.[1]
-          if (trailingQuoted !== undefined) return validateCursor(trailingQuoted, "channel list")
-          return extractCursorFromText(last, "channel list")
-        })()
-      : undefined
+  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") : undefined
   return next === undefined ? { options } : { options, next }
 }
 
@@ -440,10 +436,10 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   const meta = record(data["response_metadata"])
   const label = (value: unknown) => {
     if (typeof value !== "string") return undefined
-    const normalized = value.trim().replace(/\s+/g, " ")
-    if (normalized === "") return undefined
-    const cleaned = cleanMeta(normalized)
-    return cleaned === undefined ? undefined : cleaned.slice(0, 120)
+    const cleaned = cleanMeta(value)
+    if (cleaned === undefined) return undefined
+    const normalized = cleaned.trim().replace(/\s+/g, " ")
+    return normalized === "" ? undefined : normalized.slice(0, 120)
   }
   const cursorOf = (value: unknown): string | undefined => validateCursor(value, "channel list")
   if (Array.isArray(data["channels"])) {

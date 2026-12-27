@@ -1105,10 +1105,17 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
   assert.equal(mdListed.options.length, 1)
   assert.equal(mdListed.options[0]?.id, "C0MARK00002")
   assert.equal(mdListed.options[0]?.label, undefined)
+
+  const multiAttr = channelOptions({ text: `### general\n- **ID:** C0MARK00003\n---\nPagination: cursor="cur_abc" limit="200"` })
+  assert.equal(multiAttr.next, "cur_abc")
+  const quotedNull = channelOptions({ text: `### general\n- **ID:** C0MARK00004\n---\nPagination: next_cursor: "null"` })
+  assert.equal(quotedNull.next, undefined)
+  const quotedNone = channelPage({ text: `next_cursor: "none"` })
+  assert.equal(quotedNone.next, undefined)
 })
 
 test("MCP listConversations fails closed on non-record JSON in answer.text and broker fails closed on non-string cursors", async () => {
-  for (const badText of ["[]", "42", "true", '"error"']) {
+  for (const badText of ["[]", "42", "true", '"error"', "null"]) {
     const provider = createSlackProvider(
       {
         mcp: { list: async () => ({ data: [{ name: "slack-work", status: "connected" }] }) },
@@ -1129,6 +1136,26 @@ test("MCP listConversations fails closed on non-record JSON in answer.text and b
       (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
     )
   }
+
+  const badOutputProvider = createSlackProvider(
+    {
+      mcp: { list: async () => ({ data: [{ name: "slack-work", status: "connected" }] }) },
+      integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+      tool: {
+        list: async () => [
+          {
+            id: "slack-work_slack_list_user_channels",
+            execute: async () => ({ output: [], content: [{ type: "text", text: JSON.stringify({ channels: [{ id: "C0GOOD00001", name: "good" }] }) }] }),
+          },
+        ],
+      },
+    } as never,
+    () => policyOf(undefined, DEFAULT_SCOPES),
+  )
+  await assert.rejects(
+    () => badOutputProvider.listChannels("work", makeCall("work")),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
 
   const tokenRef = { value: ["xoxp", "standin", "nonstring"].join("-") }
   const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
@@ -1198,4 +1225,93 @@ test("legacy events_list and thread_read screen full message text before 4096-ch
       (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /secret/i.test(error.message),
     )
   })
+})
+
+test("events_list refuses NUL-split secrets after makeEvent normalization in both compact and legacy modes", async () => {
+  const nulSecret = `${"a".repeat(200)} ${["gh\0p", "M".repeat(36)].join("_")}`
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      {
+        id: "C0NULSEC001",
+        name: "nul-secret",
+        messages: [
+          { ts: "1797725001.000100", user: "U0PEER0001", text: nulSecret },
+          { ts: "1797725002.000100", user: "U0PEER0001", text: "clean after nul" },
+        ],
+      },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "nulsec"].join("-") }
+  const compactHandlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  const legacyHandlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } }, events: { channels: ["C0NULSEC001"] } }, tokenRef))
+  await withFetch(createSlackStandin(state), async () => {
+    for (const handlers of [compactHandlers, legacyHandlers]) {
+      const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+        readonly events: readonly { readonly text: string }[]
+        readonly refused?: readonly { readonly external_id: string }[]
+      }
+      assert.deepEqual(
+        page.events.map((e) => e.text),
+        ["clean after nul"],
+      )
+      assert.equal(page.refused?.length, 1)
+    }
+  })
+})
+
+test("compact events_list resets drain start time d when resuming from an idle cursor", async () => {
+  const realNow = Date.now
+  const t0 = Date.parse("2026-12-27T10:00:00.000Z")
+  const t1 = Date.parse("2026-12-27T12:00:00.000Z")
+  const msgTs = `${Math.floor((t1 - 10_000) / 1000)}.000100`
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [{ id: "C0IDLE00001", name: "idle", messages: [] }],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "idled"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  try {
+    Date.now = () => t0
+    const first = (await withFetch(createSlackStandin(state), () =>
+      handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
+    )) as { readonly cursor: string }
+    const withMsg: StandinState = {
+      ...state,
+      calls: [],
+      channels: [{ id: "C0IDLE00001", name: "idle", messages: [{ ts: msgTs, user: "U0PEER0001", text: "new post" }] }],
+    }
+    Date.now = () => t1
+    const second = (await withFetch(createSlackStandin(withMsg), () =>
+      handlers["events_list"]!.run({ source: "workspace", cursor: first.cursor }, makeCall("corp") as never),
+    )) as { readonly cursor: string; readonly events: readonly { readonly text: string }[] }
+    assert.deepEqual(second.events.map((e) => e.text), ["new post"])
+    // Verify via a third poll that an old message from t0 + 10s is NOT re-read, and oldest >= t1 - 60s
+    const oldTs = `${Math.floor((t0 + 10_000) / 1000)}.000100`
+    const thirdState: StandinState = {
+      ...state,
+      calls: [],
+      channels: [{ id: "C0IDLE00001", name: "idle", messages: [{ ts: oldTs, user: "U0PEER0001", text: "stale" }, { ts: msgTs, user: "U0PEER0001", text: "new post" }] }],
+    }
+    const third = (await withFetch(createSlackStandin(thirdState), () =>
+      handlers["events_list"]!.run({ source: "workspace", cursor: second.cursor }, makeCall("corp") as never),
+    )) as { readonly events: readonly { readonly text: string }[] }
+    assert.deepEqual(third.events.map((e) => e.text), ["new post"])
+    const historyCall = thirdState.calls.find((c) => c.method === "conversations.history")
+    assert.ok(Number(historyCall?.params["oldest"] ?? "0") >= Math.floor((t1 - 60_000) / 1000))
+  } finally {
+    Date.now = realNow
+  }
 })

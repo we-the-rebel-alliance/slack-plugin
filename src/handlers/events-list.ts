@@ -271,7 +271,12 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const read: Read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call as ToolCall)
 
       if (useCompact) {
-        const state: CompactCursorState = compactIncoming ?? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now }
+        const state: CompactCursorState =
+          compactIncoming === undefined
+            ? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now }
+            : compactIncoming.i === 0 && compactIncoming.ch === undefined
+              ? { ...compactIncoming, d: now }
+              : compactIncoming
         const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
         const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state)
         const events: SourceEvent[] = []
@@ -328,8 +333,12 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           if (page.more && items.length === 0) {
             throw failure("UNAVAILABLE", `Slack returned an empty incomplete page for ${channel}`, "Try again; if it keeps failing, read the plugin's status.")
           }
-          const screened = screenEvents(items.map((item) => ({ ...item.event, text: item.rawText })))
-          const refusedById = new Map<string, RefusedEvent>(screened.refused.map((entry) => [entry.external_id, entry]))
+          const screenedRaw = screenEvents(items.map((item) => ({ ...item.event, text: item.rawText })))
+          const screenedClean = screenEvents(items.map((item) => item.event))
+          const refusedById = new Map<string, RefusedEvent>([
+            ...screenedRaw.refused.map((entry) => [entry.external_id, entry] as const),
+            ...screenedClean.refused.map((entry) => [entry.external_id, entry] as const),
+          ])
           let eventsBytes = events.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events), "utf8")
           let refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
           const PAGE_OVERHEAD_BYTES =
@@ -436,8 +445,12 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       }
       // Oldest first across channels; each channel keeps its own order, so what is listed is a prefix of each.
       listed.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order))
-      const screened = screenEvents(listed.map((item) => ({ ...item.event, text: item.rawText })))
-      const refusedById = new Map<string, RefusedEvent>(screened.refused.map((entry) => [entry.external_id, entry]))
+      const screenedRaw = screenEvents(listed.map((item) => ({ ...item.event, text: item.rawText })))
+      const screenedClean = screenEvents(listed.map((item) => item.event))
+      const refusedById = new Map<string, RefusedEvent>([
+        ...screenedRaw.refused.map((entry) => [entry.external_id, entry] as const),
+        ...screenedClean.refused.map((entry) => [entry.external_id, entry] as const),
+      ])
       const PAGE_OVERHEAD_BYTES =
         Buffer.byteLength(
           JSON.stringify({

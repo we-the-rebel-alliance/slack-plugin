@@ -316,14 +316,19 @@ export function createSlackProvider(
           }
         }
         const fromOutput = typeof answer.output === "string" ? parseJson(answer.output) : answer.output
-        const rawCandidate = isRecord(fromOutput) ? fromOutput : parseJson(answer.text)
+        if (fromOutput !== undefined && !isRecord(fromOutput)) {
+          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        const fromText = isRecord(fromOutput) ? undefined : parseJson(answer.text)
+        if (fromText !== undefined && !isRecord(fromText)) {
+          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        const rawCandidate = isRecord(fromOutput) ? fromOutput : fromText
         if (isRecord(rawCandidate)) {
           if (!Array.isArray(rawCandidate["channels"])) {
             throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
           }
           answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" }
-        } else if ((fromOutput !== undefined && fromOutput !== null && !isRecord(fromOutput)) || (rawCandidate !== undefined && rawCandidate !== null)) {
-          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
         }
       }
       const listed = channelOptions(answer)

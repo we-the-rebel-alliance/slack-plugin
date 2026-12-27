@@ -29732,13 +29732,17 @@ function validateCursor(value, where) {
   }
   return trimmed;
 }
+var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
 var QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/i;
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
   const quoted = QUOTED_CURSOR.exec(raw)?.[1];
-  if (quoted !== void 0) return validateCursor(quoted, where);
+  if (quoted !== void 0) {
+    const validated = validateCursor(quoted, where);
+    return validated !== void 0 && CURSOR_SENTINEL.test(validated) ? void 0 : validated;
+  }
   const matched = NEXT_CURSOR.exec(raw)?.[1];
-  if (matched !== void 0 && /^(?:null|none|false)$/i.test(matched)) return void 0;
+  if (matched !== void 0 && CURSOR_SENTINEL.test(matched)) return void 0;
   return validateCursor(matched, where);
 }
 function jsonRecordOf(answer) {
@@ -29890,12 +29894,7 @@ function channelLayout(content) {
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "") end--;
   const last = end < 0 ? "" : lines[end].trimEnd();
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? (() => {
-    validateCursor(last, "channel list");
-    const trailingQuoted = /"([^"]+)"\s*$/.exec(last)?.[1];
-    if (trailingQuoted !== void 0) return validateCursor(trailingQuoted, "channel list");
-    return extractCursorFromText(last, "channel list");
-  })() : void 0;
+  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") : void 0;
   return next === void 0 ? { options } : { options, next };
 }
 function channelOptions(answer) {
@@ -29904,10 +29903,10 @@ function channelOptions(answer) {
   const meta3 = record3(data["response_metadata"]);
   const label = (value) => {
     if (typeof value !== "string") return void 0;
-    const normalized = value.trim().replace(/\s+/g, " ");
-    if (normalized === "") return void 0;
-    const cleaned = cleanMeta(normalized);
-    return cleaned === void 0 ? void 0 : cleaned.slice(0, 120);
+    const cleaned = cleanMeta(value);
+    if (cleaned === void 0) return void 0;
+    const normalized = cleaned.trim().replace(/\s+/g, " ");
+    return normalized === "" ? void 0 : normalized.slice(0, 120);
   };
   const cursorOf = (value) => validateCursor(value, "channel list");
   if (Array.isArray(data["channels"])) {
@@ -31072,7 +31071,7 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       }
       const read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call);
       if (useCompact) {
-        const state = compactIncoming ?? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now };
+        const state = compactIncoming === void 0 ? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now } : compactIncoming.i === 0 && compactIncoming.ch === void 0 ? { ...compactIncoming, d: now } : compactIncoming;
         const identity2 = await context.provider.identity(call.account, call.signal, call.sessionID);
         const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state);
         const events3 = [];
@@ -31129,8 +31128,12 @@ function eventsListHandler(context, conversations = createConversationCache()) {
           if (page.more && items.length === 0) {
             throw failure4("UNAVAILABLE", `Slack returned an empty incomplete page for ${channel}`, "Try again; if it keeps failing, read the plugin's status.");
           }
-          const screened2 = screenEvents(items.map((item2) => ({ ...item2.event, text: item2.rawText })));
-          const refusedById2 = new Map(screened2.refused.map((entry) => [entry.external_id, entry]));
+          const screenedRaw2 = screenEvents(items.map((item2) => ({ ...item2.event, text: item2.rawText })));
+          const screenedClean2 = screenEvents(items.map((item2) => item2.event));
+          const refusedById2 = new Map([
+            ...screenedRaw2.refused.map((entry) => [entry.external_id, entry]),
+            ...screenedClean2.refused.map((entry) => [entry.external_id, entry])
+          ]);
           let eventsBytes2 = events3.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events3), "utf8");
           let refusedBytes2 = refused2.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused2), "utf8") + 16;
           const PAGE_OVERHEAD_BYTES2 = Buffer.byteLength(
@@ -31227,8 +31230,12 @@ function eventsListHandler(context, conversations = createConversationCache()) {
         for (const message2 of page.messages) listed.push({ channel, order, at: micros(message2.ts), rawText: message2.text, event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message2, identity.host) });
       }
       listed.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order);
-      const screened = screenEvents(listed.map((item2) => ({ ...item2.event, text: item2.rawText })));
-      const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]));
+      const screenedRaw = screenEvents(listed.map((item2) => ({ ...item2.event, text: item2.rawText })));
+      const screenedClean = screenEvents(listed.map((item2) => item2.event));
+      const refusedById = new Map([
+        ...screenedRaw.refused.map((entry) => [entry.external_id, entry]),
+        ...screenedClean.refused.map((entry) => [entry.external_id, entry])
+      ]);
       const PAGE_OVERHEAD_BYTES = Buffer.byteLength(
         JSON.stringify({
           plugin: PLUGIN_PACKAGE,
@@ -34509,14 +34516,19 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
           }
         };
         const fromOutput = typeof answer.output === "string" ? parseJson3(answer.output) : answer.output;
-        const rawCandidate = isRecord13(fromOutput) ? fromOutput : parseJson3(answer.text);
+        if (fromOutput !== void 0 && !isRecord13(fromOutput)) {
+          throw failure4("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
+        }
+        const fromText = isRecord13(fromOutput) ? void 0 : parseJson3(answer.text);
+        if (fromText !== void 0 && !isRecord13(fromText)) {
+          throw failure4("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
+        }
+        const rawCandidate = isRecord13(fromOutput) ? fromOutput : fromText;
         if (isRecord13(rawCandidate)) {
           if (!Array.isArray(rawCandidate["channels"])) {
             throw failure4("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
           }
           answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" };
-        } else if (fromOutput !== void 0 && fromOutput !== null && !isRecord13(fromOutput) || rawCandidate !== void 0 && rawCandidate !== null) {
-          throw failure4("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
         }
       }
       const listed = channelOptions(answer);
