@@ -16,7 +16,8 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { SlackIdentity } from "../provider/types.ts"
 import { serverName } from "../accounts.ts"
-import { effectiveOAuth } from "../options.ts"
+import { RefusalError } from "../errors.ts"
+import { effectiveAuthMode, effectiveOAuth } from "../options.ts"
 import { policyOf, shortfallsFor } from "../scopes.ts"
 import type { HandlerContext } from "./index.ts"
 
@@ -47,8 +48,9 @@ export interface StatusOptions {
 export async function statusOf(context: HandlerContext, unguardedAgents: UnguardedAgentsResult, options: StatusOptions = {}): Promise<StatusAnswer> {
   const signals: Record<string, AccountSignal> = {}
   const pendingAliases = new Set<string>()
+  const notConfiguredAliases = new Set<string>()
   const serverProblems: string[] = []
-  const isBroker = (alias: string): boolean => context.options.aliasAuth[alias]?.mode === "broker"
+  const isBroker = (alias: string): boolean => effectiveAuthMode(context.options, alias) === "broker"
   for (const profile of context.profiles) {
     const server = serverName(profile.alias)
     // A broker alias has no sign-in of its own in OpenCode, so its server's state says nothing about the account.
@@ -84,13 +86,21 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
         ...(shortfalls.length === 0 ? {} : { shortfalls }),
       }
     } catch (error) {
-      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` }
-      else signals[profile.alias] = { state: "error", reason: redactReason(error instanceof Error ? error.message : String(error)) }
+      const isSlackRefusal = error instanceof RefusalError && error.providerCode !== undefined
+      const isPolicyDenial = error instanceof Error && /\b(principal_disabled|scope_not_allowed)\b/i.test(error.message)
+      if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") {
+        signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` }
+      } else if (error instanceof SourceError && error.code === "PERMISSION_DENIED" && isBroker(profile.alias) && !isSlackRefusal && !isPolicyDenial) {
+        notConfiguredAliases.add(profile.alias)
+        signals[profile.alias] = { state: "needs_sign_in", reason: "Slack is not set up for this organisation." }
+      } else {
+        signals[profile.alias] = { state: "error", reason: redactReason(error instanceof Error ? error.message : String(error)) }
+      }
     }
   }
   const accounts = accountStatuses(context.profiles, signals)
   if (accounts.some((account) => account.state === "ready") || !accounts.some((account) => account.state === "error")) {
-    context.onStatuses?.(accounts)
+    await context.onStatuses?.(accounts)
   }
   const recordable = accounts.filter((account) => !pendingAliases.has(account.alias))
   if (recordable.length > 0) context.accountEvents.record(recordable, options.trace)
@@ -111,7 +121,13 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     if (serverProblems.length > 0) return answer
     const needingSignIn = accounts.find((account) => account.state === "needs_sign_in")
     if (needingSignIn !== undefined && isBroker(needingSignIn.alias)) {
-      return { ...answer, nextStep: `Authorise Slack for the account "${needingSignIn.alias}" in your workspace connector settings, then read status again.` }
+      const notConfigured = notConfiguredAliases.has(needingSignIn.alias)
+      return {
+        ...answer,
+        nextStep: notConfigured
+          ? "Ask your organisation's administrator to set up Slack, then read status again."
+          : `Authorise Slack for the account "${needingSignIn.alias}" in your workspace connector settings, then read status again.`,
+      }
     }
     if (needingSignIn !== undefined) {
       const server = serverName(needingSignIn.alias)

@@ -7,6 +7,7 @@
  * setup with `OPTIONS_INVALID` and a next step.
  */
 import { DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, MAX_DISCOVERED_CHANNELS, CHANNEL_ID } from "./defaults.ts"
+import { hasHostConnectorToken } from "./provider/broker.ts"
 
 /** The Slack app an alias signs in with. */
 export interface OAuthOptions {
@@ -45,6 +46,8 @@ export type AccountAuthMode = "oauth" | "broker"
 /** Parsed per-alias auth settings from `accounts.<alias>`. */
 export interface AliasAuthSettings {
   readonly mode: AccountAuthMode
+  /** True when `accounts.<alias>.mode` was explicitly configured by the user. */
+  readonly modeExplicit?: boolean
   readonly oauth?: OAuthOverride
   readonly brokerEndpoint?: string
   readonly brokerOrgId?: string
@@ -59,7 +62,39 @@ export interface SlackOptions {
   /** Channel ids to exclude when auto-discovering all joined channels. */
   readonly excludeChannels: readonly string[]
   readonly connectorTokenEndpoint?: string
+  /** True when a host connector-token bridge is available and may be used automatically for unconfigured aliases. */
+  readonly autoBroker?: boolean
   readonly aliasAuth: Readonly<Record<string, AliasAuthSettings>>
+}
+
+/** Effective auth mode for an alias: explicit mode wins, then any configured OAuth client or metadata URL, then auto-detected host broker. */
+export function effectiveAuthMode(options: SlackOptions, alias: string): AccountAuthMode {
+  const auth = options.aliasAuth[alias]
+  if (auth?.modeExplicit === true) return auth.mode
+  if (
+    auth?.oauth?.clientId !== undefined ||
+    auth?.oauth?.authServerMetadataUrl !== undefined ||
+    options.oauth.clientId !== undefined ||
+    options.oauth.authServerMetadataUrl !== undefined
+  ) {
+    return "oauth"
+  }
+  if (auth?.mode === "broker") return "broker"
+  if (options.autoBroker === true) return "broker"
+  return "oauth"
+}
+
+/** True when an alias uses host connector-token broker mode automatically without explicit mode or OAuth configuration. */
+export function isAutoBrokerAlias(options: SlackOptions, alias: string): boolean {
+  const auth = options.aliasAuth[alias]
+  return (
+    auth?.modeExplicit !== true &&
+    auth?.oauth?.clientId === undefined &&
+    auth?.oauth?.authServerMetadataUrl === undefined &&
+    options.oauth.clientId === undefined &&
+    options.oauth.authServerMetadataUrl === undefined &&
+    effectiveAuthMode(options, alias) === "broker"
+  )
 }
 
 const NO_SPACES = /^\S+$/
@@ -270,11 +305,13 @@ function parseAliasAuth(profile: unknown, alias: string, globalOAuth: OAuthOptio
   if (!isRecord(profile)) return { mode: "oauth" }
   const modeRaw = profile["mode"]
   let mode: AccountAuthMode = "oauth"
+  let modeExplicit = false
   if (modeRaw !== undefined) {
     if (modeRaw !== "oauth" && modeRaw !== "broker") {
       throw invalid(`accounts.${alias}.mode`, 'must be "oauth" or "broker"', 'Set mode to "oauth" or "broker".')
     }
     mode = modeRaw
+    modeExplicit = true
   }
   let oauth: OAuthOverride | undefined
   if (profile["oauth"] !== undefined) {
@@ -321,6 +358,7 @@ function parseAliasAuth(profile: unknown, alias: string, globalOAuth: OAuthOptio
   }
   return {
     mode,
+    ...(modeExplicit ? { modeExplicit: true } : {}),
     ...(oauth === undefined ? {} : { oauth }),
     ...(brokerEndpoint === undefined ? {} : { brokerEndpoint }),
     ...(brokerOrgId === undefined ? {} : { brokerOrgId }),
@@ -388,11 +426,14 @@ export function readOptions(raw: unknown, env: Readonly<Record<string, string | 
   if (new Set(excludeChannels).size !== excludeChannels.length) throw invalid("events.excludeChannels", "lists an id twice", "Remove the duplicate id.")
   if (excludeChannels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.excludeChannels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`)
 
+  const autoBroker = connectorTokenEndpoint !== undefined || hasHostConnectorToken(env)
+
   return {
     oauth: globalOAuth,
     channels: [...(channels as readonly string[])],
     excludeChannels: [...(excludeChannels as readonly string[])],
     ...(connectorTokenEndpoint === undefined ? {} : { connectorTokenEndpoint }),
+    ...(autoBroker ? { autoBroker: true } : {}),
     aliasAuth,
   }
 }

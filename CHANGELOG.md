@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.8 (2026-12-27)
+
+- Updates `@we-the-rebel-alliance/plugin-contract` to `0.0.0-beta.5`.
+- Automatically uses the host connector-token bridge when available and neither an OAuth client nor an explicit account mode is configured; stays quiet with no tools or skills and a plain `status` message until Slack is configured and connected.
+
 ## 0.0.0-beta.7 (2026-12-27)
 
 - **Card action bindings:** adds `promptField: "emoji"` to `slack.react` and `slack.unreact` on `message` events so cards can collect the emoji name from the person.

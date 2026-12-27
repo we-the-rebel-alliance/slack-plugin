@@ -71,7 +71,7 @@ export interface HandlerContext {
   /** Shared session-scoped cache of conversation kinds from `conversations.info`, read by `classifyMcpCall`. */
   readonly conversations?: ConversationCache | undefined
   /** Optional listener invoked with computed account statuses so quiet skills activate/deactivate dynamically. */
-  readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void) | undefined
+  readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
 
 /** Every handler, by the method name the manifest declares. */

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.7. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.8. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VVU2WZ4S.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DFYMWDTB.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7426,7 +7426,7 @@ function stripTraceHeaders(headers) {
   return result;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YXJ5LHIM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BVCL2PI2.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7548,14 +7548,14 @@ function secretKinds(text5) {
   return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TQJJTWP3.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IZKZASUD.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-NSEP3N44.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AJP5IFD3.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16180,7 +16180,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VJGF2H4N.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7VTTQ5UE.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16936,7 +16936,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-D6JUMAGF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YSHLZHMF.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17548,7 +17548,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TONJ2WZD.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-VN2GTSED.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18972,7 +18972,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GDKL7YLL.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5OYT5IZB.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18993,7 +18993,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-K7YLYWAI.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TLI6LSYJ.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19040,7 +19040,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JKL7W3AY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4I2DIFY7.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19087,7 +19087,7 @@ function decodeBoundCursor(binding, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YLYWFJEX.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KW6MTGPI.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -19993,7 +19993,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-P5LNAT5C.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ENQJDCAG.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20187,7 +20187,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CKZQ7I6F.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KDSCXSZF.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -20239,7 +20239,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JCDYFWGY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-IY5Z5NIB.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -21180,7 +21180,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-R66UZ7MP.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OSPN7BJT.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -21996,7 +21996,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MMAMJ6CG.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KS4AETGX.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -22505,7 +22505,7 @@ function createDynamicAccountsManager(context, request) {
     }
     for (const field of Object.keys(raw)) {
       if (!ADD_KEYS.has(field)) {
-        return { ok: false, code: "ACCOUNT_INVALID", what: `unknown field "${field}" in accounts.add input`, next: "Pass only alias, profile, label and ownerId." };
+        return { ok: false, code: "ACCOUNT_INVALID", what: `unknown field "${field}" in accounts_add input`, next: "Pass only alias, profile, label and ownerId." };
       }
     }
     const staticAliases = new Set(staticAccounts.map((account) => account.alias));
@@ -22653,7 +22653,7 @@ function createDynamicAccountsManager(context, request) {
     }
     for (const field of Object.keys(input)) {
       if (!REMOVE_KEYS.has(field)) {
-        return { ok: false, code: "ACCOUNT_INVALID", what: `unknown field "${field}" in accounts.remove input`, next: "Pass only alias." };
+        return { ok: false, code: "ACCOUNT_INVALID", what: `unknown field "${field}" in accounts_remove input`, next: "Pass only alias." };
       }
     }
     if (!Object.hasOwn(input, "alias")) {
@@ -23288,7 +23288,7 @@ async function createQuietSurface(options) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UJSFHF5V.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-747MDYGM.js
 function evaluate(rules, action2, resource = "*") {
   return rules.findLast((rule) => wildcard(rule.action, action2) && wildcard(rule.resource, resource))?.effect ?? "ask";
 }
@@ -23364,14 +23364,14 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6K6SAL2H.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HAX3YB7T.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-T5YSUEKI.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EYCYVCME.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YKCWHMAO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KEC3T2QB.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -23392,7 +23392,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JNRBDXZN.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SLDBQ4WQ.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -23554,7 +23554,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-N7ZC43DH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AS3TAH7Y.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -23695,7 +23695,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7PWPESDA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PITCKJUR.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -24126,7 +24126,7 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BQB2HXSX.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XKTWQVCJ.js
 import { createHash as createHash6, randomBytes as randomBytes3, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
@@ -26072,7 +26072,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FV4ULSRU.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-XO2Y56Z2.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -26150,9 +26150,11 @@ function checkBusData(name, event, value) {
 }
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/register.js
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { existsSync as existsSync3 } from "node:fs";
 import { randomUUID as randomUUID22 } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { randomUUID as randomUUID5 } from "node:crypto";
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
 import { randomUUID as randomUUID32 } from "node:crypto";
 async function rejectPendingAsk(context, call) {
@@ -27967,7 +27969,7 @@ function requestIdFrom(carriers, fallbackId) {
     const normalized = fallbackId.replace(/[^A-Za-z0-9_-]/g, "_");
     if (REQUEST_ID_RE.test(normalized) && secretKinds(normalized).length === 0) return normalized;
   }
-  return `req_${randomUUID4().replaceAll("-", "")}`;
+  return `req_${randomUUID5().replaceAll("-", "")}`;
 }
 function resolveCallTrace(defaults, _wiring, carriers, fallbackCallId) {
   const { traceparent, tracestate } = extractTraceFields(carriers);
@@ -29180,6 +29182,9 @@ function annotateForcedMetadata(event, spending) {
   }
 }
 async function installMcpGuard(context, manifest2, accounts, options) {
+  const initialAliases = new Set(
+    manifest2.accounts === void 0 || accounts.length === 0 ? ["default"] : accounts.map((account) => account.alias)
+  );
   const knownAliases = /* @__PURE__ */ new Map();
   for (const account of accounts) knownAliases.set(account.alias, account);
   if (options.getAccounts !== void 0) {
@@ -29259,6 +29264,8 @@ async function installMcpGuard(context, manifest2, accounts, options) {
     if (decision.forced || forcedScopes.has(scope2)) {
       event.effect = "ask";
       annotateForcedMetadata(event, matched.spending);
+    } else if (!options.localMachine && !matched.undeclared && !initialAliases.has(row.alias) && row.item.effect === "ask" && decision.effectiveClass === "write" && event.effect === "allow") {
+      event.effect = "ask";
     }
   };
   const hook = await context.permission.hook("evaluate", (event) => evaluate2(event));
@@ -29419,6 +29426,58 @@ function assertNoSpoofedPrincipal(name, wiring) {
 async function register(context, manifest2, handlers, wiring = {}) {
   return registerWithCapability(context, manifest2, handlers, wiring, void 0);
 }
+function createLazyExecutionJournal(open2, meta3) {
+  let inner;
+  let closed = false;
+  const ensure = () => {
+    if (closed) {
+      throw new Error("UNAVAILABLE: execution journal is closed after plugin dispose.");
+    }
+    if (inner === void 0) inner = open2();
+    return inner;
+  };
+  return {
+    get path() {
+      return inner?.path ?? meta3.path;
+    },
+    get workerId() {
+      return inner?.workerId ?? meta3.workerId;
+    },
+    get now() {
+      return inner?.now ?? meta3.now;
+    },
+    grantStore: {
+      consume(claims) {
+        return ensure().grantStore.consume(claims);
+      }
+    },
+    recordPlan: (record6) => ensure().recordPlan(record6),
+    joinPlan: (record6, options) => ensure().joinPlan(record6, options),
+    planOwner: (planId) => ensure().planOwner(planId),
+    reserve: (planId, context) => ensure().reserve(planId, context),
+    accountOf: (planId) => ensure().accountOf(planId),
+    planHasSecret: (planId) => ensure().planHasSecret(planId),
+    check: (planId, context) => ensure().check(planId, context),
+    release: (reservation) => ensure().release(reservation),
+    claim: (reservation, options) => ensure().claim(reservation, options),
+    measurementRequest: (claim2, phase) => ensure().measurementRequest(claim2, phase),
+    beginDispatch: (claim2, options) => ensure().beginDispatch(claim2, options),
+    complete: (claim2, result, options) => ensure().complete(claim2, result, options),
+    fail: (claim2, error2, options) => ensure().fail(claim2, error2, options),
+    beginDirect: (record6) => ensure().beginDirect(record6),
+    consumeGrant: (claims) => ensure().consumeGrant(claims),
+    recover: (options) => ensure().recover(options),
+    status: (planId, context) => ensure().status(planId, context),
+    prune: (options) => ensure().prune(options),
+    close() {
+      closed = true;
+      if (inner !== void 0) {
+        inner.close();
+        inner = void 0;
+      }
+    }
+  };
+}
 async function registerWithCapability(context, manifest2, handlers, wiring, hostCapability) {
   manifest2 = MANIFEST_SCHEMA.parse(manifest2);
   const name = manifest2.plugin.name;
@@ -29431,6 +29490,20 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
   if (access.problems.length > 0) {
     await access.dispose();
     throw new Error(access.problems.join("\n"));
+  }
+  const classifyMcpCall = classifyMcpCallOf(wiring);
+  let mcpGuard;
+  try {
+    mcpGuard = await installMcpGuard(context, manifest2, accounts, {
+      wiring: wiring.mcpGuard ?? wiring.mcpAllowance,
+      accessLevel: access.level,
+      localMachine,
+      ...classifyMcpCall === void 0 ? {} : { classifyMcpCall },
+      ...wiring.getAccounts === void 0 ? {} : { getAccounts: wiring.getAccounts }
+    });
+  } catch (error2) {
+    await access.dispose().catch(() => void 0);
+    throw error2;
   }
   let journal;
   let ownsJournal = false;
@@ -29451,34 +29524,49 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
       journal = wiring.execution.journal;
     } else {
       const executionPath = wiring.execution?.path ?? defaultExecutionPath(name);
-      try {
-        journal = openExecutionJournal({
-          path: executionPath,
-          ...wiring.execution?.path === void 0 ? { hardenDir: true } : {},
-          ...wiring.execution?.now === void 0 ? {} : { now: wiring.execution.now },
-          ...wiring.execution?.planTtlMs === void 0 ? {} : { planTtlMs: wiring.execution.planTtlMs },
-          ...wiring.execution?.resultMaxBytes === void 0 ? {} : { resultMaxBytes: wiring.execution.resultMaxBytes },
-          ...wiring.execution?.tombstoneMs === void 0 ? {} : { tombstoneMs: wiring.execution.tombstoneMs },
-          ...wiring.execution?.workerId === void 0 ? {} : { workerId: wiring.execution.workerId }
-        });
-        journal.prune();
-        if (wiring.execution?.recover !== false) journal.recover();
+      const workerId = wiring.execution?.workerId ?? randomUUID4();
+      const openDefaultJournal = () => {
+        let opened;
+        try {
+          opened = openExecutionJournal({
+            path: executionPath,
+            ...wiring.execution?.path === void 0 ? { hardenDir: true } : {},
+            ...wiring.execution?.now === void 0 ? {} : { now: wiring.execution.now },
+            ...wiring.execution?.planTtlMs === void 0 ? {} : { planTtlMs: wiring.execution.planTtlMs },
+            ...wiring.execution?.resultMaxBytes === void 0 ? {} : { resultMaxBytes: wiring.execution.resultMaxBytes },
+            ...wiring.execution?.tombstoneMs === void 0 ? {} : { tombstoneMs: wiring.execution.tombstoneMs },
+            workerId
+          });
+          opened.prune();
+          if (wiring.execution?.recover !== false) opened.recover();
+          return opened;
+        } catch (openError) {
+          opened?.close();
+          const message2 = openError instanceof Error ? openError.message : String(openError);
+          const locked = /database is locked|SQLITE_BUSY/i.test(message2);
+          return openUnavailableExecutionJournal(
+            executionPath,
+            locked ? "another OpenCode window is using it, try again" : message2.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 160),
+            locked ? "Close or wait for the other OpenCode window and try again." : "Fix or remove the damaged journal path and restart OpenCode."
+          );
+        }
+      };
+      if (wiring.execution?.recover === true || existsSync3(executionPath)) {
+        journal = openDefaultJournal();
         ownsJournal = true;
-      } catch (openError) {
-        journal?.close();
-        journal = void 0;
-        const message2 = openError instanceof Error ? openError.message : String(openError);
-        const locked = /database is locked|SQLITE_BUSY/i.test(message2);
-        journal = openUnavailableExecutionJournal(
-          executionPath,
-          locked ? "another OpenCode window is using it, try again" : message2.replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 160),
-          locked ? "Close or wait for the other OpenCode window and try again." : "Fix or remove the damaged journal path and restart OpenCode."
-        );
+      } else {
+        journal = createLazyExecutionJournal(openDefaultJournal, {
+          path: executionPath,
+          workerId,
+          ...wiring.execution?.now === void 0 ? {} : { now: wiring.execution.now }
+        });
+        ownsJournal = true;
       }
     }
     if (wiring.execution?.recover === true && !ownsJournal) journal.recover();
   } catch (error2) {
     closeJournal();
+    await mcpGuard.dispose().catch(() => void 0);
     await access.dispose().catch(() => void 0);
     throw error2;
   }
@@ -29486,11 +29574,11 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
   const executionJournal = journal;
   const executionPackage = wiring.execution?.package ?? wiring.grant?.audience ?? name;
   const planSecrets = /* @__PURE__ */ new Map();
-  return withCleanup([() => {
+  return withCleanup([() => access.dispose(), () => mcpGuard.dispose(), () => {
     clearPlanSecrets(planSecrets);
     closeJournal();
     return Promise.resolve();
-  }, () => access.dispose()], async () => {
+  }], async () => {
     const telemetry = createRegisterTelemetry(manifest2, wiring.telemetry);
     const toolList = context.tool.list;
     const hostTools = toolList === void 0 ? void 0 : () => toolList.call(context.tool);
@@ -29519,28 +29607,34 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
     const rpc = await installRpc(context, environment, access.level, wiring.grant, writer);
     bus = createBus(name, rpc);
     return withCleanup([() => rpc.dispose()], async () => {
-      const tools = await installTools(context, environment, writer);
-      return withCleanup([() => tools.dispose()], async () => {
-        const classifyMcpCall = classifyMcpCallOf(wiring);
-        const mcpGuard = await installMcpGuard(context, manifest2, accounts, {
-          wiring: wiring.mcpGuard ?? wiring.mcpAllowance,
-          accessLevel: access.level,
-          localMachine,
-          ...classifyMcpCall === void 0 ? {} : { classifyMcpCall },
-          ...wiring.getAccounts === void 0 ? {} : { getAccounts: wiring.getAccounts }
-        });
-        return {
+      const toolSurface = await createQuietSurface({
+        connected: wiring.connected !== false,
+        register: async () => {
+          const tools = await installTools(context, environment, writer);
+          return () => tools.dispose();
+        }
+      });
+      return withCleanup([() => toolSurface.dispose()], async () => {
+        const registration = {
           name,
           bus,
+          setConnected(connected) {
+            return toolSurface.setConnected(connected);
+          },
           async dispose() {
-            await mcpGuard.dispose().catch(() => void 0);
+            await toolSurface.dispose().catch(() => void 0);
             await rpc.dispose().catch(() => void 0);
-            await tools.dispose().catch(() => void 0);
+            await mcpGuard.dispose().catch(() => void 0);
             await access.dispose().catch(() => void 0);
             clearPlanSecrets(planSecrets);
             closeJournal();
           }
         };
+        Object.defineProperty(registration, "setConnected", {
+          value: (connected) => toolSurface.setConnected(connected),
+          enumerable: false
+        });
+        return registration;
       });
     });
   });
@@ -29603,7 +29697,221 @@ var MAX_CHANNELS = 16;
 var MAX_DISCOVERED_CHANNELS = 1e3;
 var CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/;
 
+// src/errors.ts
+var RefusalError = class extends SourceError {
+  account;
+  shortfall;
+  needed;
+  providerCode;
+  constructor(code, what, next, details = {}) {
+    super({ code, what, next, ...details.retryAfterSec === void 0 ? {} : { retryAfterSec: details.retryAfterSec } });
+    if (details.account !== void 0) this.account = details.account;
+    if (details.shortfall !== void 0) this.shortfall = details.shortfall;
+    if (details.needed !== void 0) this.needed = details.needed;
+    if (details.providerCode !== void 0) this.providerCode = details.providerCode;
+  }
+};
+function failure4(code, what, next, extra = {}) {
+  return new RefusalError(code, what, next, extra);
+}
+function signInNext2(server) {
+  return `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
+}
+function needsSignIn(alias, server, action2) {
+  return failure4("NEEDS_SIGN_IN", `${action2} has no usable Slack sign-in for the account "${alias}" (${server})`, signInNext2(server));
+}
+function rateLimited(action2, retryAfterSec) {
+  return failure4(
+    "RATE_LIMITED",
+    `Slack asked ${action2} to slow down`,
+    "Wait the time the failure names; retry a read only, and reconcile a write with Slack before any new plan.",
+    retryAfterSec === void 0 ? {} : { retryAfterSec }
+  );
+}
+function scopeNext(alias, scope2, shortfall) {
+  switch (shortfall.fix) {
+    case "sign_in":
+      return `Sign in again${shortfall.signIn?.["access"] === "write" ? " with Read and write" : ""} and allow ${scope2}.`;
+    case "settings":
+      return `The plugin's options for the account "${alias}" do not ask for ${scope2}: add it to accounts.${alias}.scopes and oauth.scopes, then sign in again.`;
+    case "provider_admin":
+      return `The Slack app's administrator adds ${scope2} from docs/slack-app-manifest.json, then sign in again.`;
+    case "none":
+      return `Nothing allows ${scope2} for the account "${alias}".`;
+  }
+}
+function scopeMissing(alias, scope2, shortfall) {
+  return new RefusalError("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope2}`, scopeNext(alias, scope2, shortfall), {
+    account: alias,
+    shortfall,
+    needed: scope2,
+    providerCode: "missing_scope"
+  });
+}
+
+// src/provider/broker.ts
+var CONNECTOR_TOKEN_SYMBOL = DEFAULT_CONNECTOR_TOKEN_SYMBOL;
+function hasHostConnectorToken(env = process.env) {
+  const envUrl = env[CONNECTOR_TOKEN_URL_ENV];
+  if (typeof envUrl === "string" && envUrl.trim() !== "") return true;
+  try {
+    const found = globalThis[Symbol.for(CONNECTOR_TOKEN_SYMBOL)];
+    if (typeof found === "function") return true;
+    if (typeof found === "object" && found !== null && !Array.isArray(found)) {
+      const bridge = found;
+      return typeof bridge["connectorToken"] === "function" || typeof bridge["token"] === "function";
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+var REFRESH_MARGIN_MS = 3e4;
+function normalizeExpiryMs(expiresAt, expiresIn, nowMs) {
+  if (expiresAt !== void 0 && Number.isFinite(expiresAt)) {
+    return expiresAt > 1e12 ? expiresAt : expiresAt * 1e3;
+  }
+  if (expiresIn !== void 0 && Number.isFinite(expiresIn)) {
+    return nowMs + Math.max(0, Math.floor(expiresIn)) * 1e3;
+  }
+  return void 0;
+}
+async function resolveBrokerToken(alias, method, options = {}, signal) {
+  const now = options.now ?? Date.now;
+  const kind = options.kind ?? "slack";
+  const scope2 = options.scopes !== void 0 && options.scopes.length > 0 ? options.scopes.join(" ") : void 0;
+  const result = await connectorToken(kind, {
+    account: alias,
+    ...options.orgId === void 0 ? {} : { orgId: options.orgId },
+    ...options.sessionID === void 0 || options.sessionID === "" ? {} : { sessionID: options.sessionID },
+    ...scope2 === void 0 ? {} : { scope: scope2 },
+    ...options.scopes === void 0 ? {} : { scopes: options.scopes },
+    ...options.endpoint === void 0 ? {} : { endpoint: options.endpoint },
+    ...options.env === void 0 ? {} : { env: options.env },
+    ...options.fetch === void 0 ? {} : { fetch: options.fetch },
+    ...options.forceRefresh === true ? { forceRefresh: true } : {},
+    ...signal === void 0 ? {} : { signal }
+  });
+  if (!result.ok) {
+    if (result.code === "NEEDS_SIGN_IN") {
+      const what = result.what.trim() !== "" ? result.what : `${method} has no usable Slack sign-in for the account "${alias}"`;
+      const next = result.next.trim() !== "" ? result.next : `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`;
+      throw failure4(result.code, what, next);
+    }
+    throw failure4(result.code, result.what, result.next);
+  }
+  const expiresAtMs = normalizeExpiryMs(result.value.expiresAt, result.value.expiresIn, now());
+  return expiresAtMs === void 0 ? { token: result.value.accessToken } : { token: result.value.accessToken, expiresAtMs };
+}
+function brokerCacheKey(alias, sessionID) {
+  return `${alias}\0${sessionID ?? ""}`;
+}
+function createBrokerTokenCache(options = {}) {
+  const cache2 = /* @__PURE__ */ new Map();
+  const last = /* @__PURE__ */ new Map();
+  const invalidated = /* @__PURE__ */ new Set();
+  const invalidatedAliases = /* @__PURE__ */ new Set();
+  const generations = /* @__PURE__ */ new Map();
+  const aliasGenerations = /* @__PURE__ */ new Map();
+  const now = options.now ?? Date.now;
+  const generationOf = (key) => generations.get(key) ?? 0;
+  const aliasGenerationOf = (alias) => aliasGenerations.get(alias) ?? 0;
+  const bumpGeneration = (key) => generations.set(key, generationOf(key) + 1);
+  return {
+    current(alias, sessionID) {
+      const key = brokerCacheKey(alias, sessionID);
+      const cached2 = cache2.get(key);
+      if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) return cached2.token;
+      return last.get(key);
+    },
+    async resolve(alias, method, signal, callOptions) {
+      const sessionID = callOptions?.sessionID !== void 0 && callOptions.sessionID !== "" ? callOptions.sessionID : void 0;
+      const key = brokerCacheKey(alias, sessionID);
+      const generation = generationOf(key);
+      const aliasGeneration = aliasGenerationOf(alias);
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias);
+      if (forceRefresh) {
+        cache2.delete(key);
+        invalidated.delete(key);
+        invalidatedAliases.delete(alias);
+      } else {
+        const cached2 = cache2.get(key);
+        if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
+          return cached2.token;
+        }
+      }
+      const endpoint = options.endpointFor?.(alias);
+      const orgId = options.orgIdFor?.(alias);
+      const kind = options.kindFor?.(alias);
+      const scopes = options.scopesFor?.(alias);
+      const fresh = await resolveBrokerToken(
+        alias,
+        method,
+        {
+          ...kind === void 0 ? {} : { kind },
+          ...orgId === void 0 ? {} : { orgId },
+          ...sessionID === void 0 ? {} : { sessionID },
+          ...endpoint === void 0 ? {} : { endpoint },
+          ...options.env === void 0 ? {} : { env: options.env },
+          ...options.fetch === void 0 ? {} : { fetch: options.fetch },
+          ...forceRefresh ? { forceRefresh: true } : {},
+          now,
+          ...scopes === void 0 ? {} : { scopes }
+        },
+        signal
+      );
+      if (generationOf(key) !== generation || aliasGenerationOf(alias) !== aliasGeneration) return fresh.token;
+      if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
+        cache2.set(key, fresh);
+      } else {
+        cache2.delete(key);
+      }
+      last.set(key, fresh.token);
+      return fresh.token;
+    },
+    invalidate(alias, sessionID) {
+      if (sessionID !== void 0 && sessionID !== "") {
+        const key = brokerCacheKey(alias, sessionID);
+        cache2.delete(key);
+        last.delete(key);
+        bumpGeneration(key);
+        invalidated.add(key);
+        return;
+      }
+      const prefix = `${alias}\0`;
+      aliasGenerations.set(alias, aliasGenerationOf(alias) + 1);
+      for (const existing of [...cache2.keys()]) {
+        if (existing.startsWith(prefix)) {
+          cache2.delete(existing);
+          last.delete(existing);
+        }
+      }
+      for (const existing of [...last.keys()]) {
+        if (existing.startsWith(prefix)) last.delete(existing);
+      }
+      for (const existing of [...invalidated]) {
+        if (existing.startsWith(prefix)) invalidated.delete(existing);
+      }
+      invalidatedAliases.add(alias);
+    }
+  };
+}
+
 // src/options.ts
+function effectiveAuthMode(options, alias) {
+  const auth = options.aliasAuth[alias];
+  if (auth?.modeExplicit === true) return auth.mode;
+  if (auth?.oauth?.clientId !== void 0 || auth?.oauth?.authServerMetadataUrl !== void 0 || options.oauth.clientId !== void 0 || options.oauth.authServerMetadataUrl !== void 0) {
+    return "oauth";
+  }
+  if (auth?.mode === "broker") return "broker";
+  if (options.autoBroker === true) return "broker";
+  return "oauth";
+}
+function isAutoBrokerAlias(options, alias) {
+  const auth = options.aliasAuth[alias];
+  return auth?.modeExplicit !== true && auth?.oauth?.clientId === void 0 && auth?.oauth?.authServerMetadataUrl === void 0 && options.oauth.clientId === void 0 && options.oauth.authServerMetadataUrl === void 0 && effectiveAuthMode(options, alias) === "broker";
+}
 var NO_SPACES = /^\S+$/;
 var SCOPE = /^[a-z][a-z0-9:._-]{0,63}$/;
 var CONNECTOR_KIND2 = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -29774,11 +30082,13 @@ function parseAliasAuth(profile, alias, globalOAuth) {
   if (!isRecord4(profile)) return { mode: "oauth" };
   const modeRaw = profile["mode"];
   let mode = "oauth";
+  let modeExplicit = false;
   if (modeRaw !== void 0) {
     if (modeRaw !== "oauth" && modeRaw !== "broker") {
       throw invalid(`accounts.${alias}.mode`, 'must be "oauth" or "broker"', 'Set mode to "oauth" or "broker".');
     }
     mode = modeRaw;
+    modeExplicit = true;
   }
   let oauth;
   if (profile["oauth"] !== void 0) {
@@ -29825,6 +30135,7 @@ function parseAliasAuth(profile, alias, globalOAuth) {
   }
   return {
     mode,
+    ...modeExplicit ? { modeExplicit: true } : {},
     ...oauth === void 0 ? {} : { oauth },
     ...brokerEndpoint === void 0 ? {} : { brokerEndpoint },
     ...brokerOrgId === void 0 ? {} : { brokerOrgId },
@@ -29883,11 +30194,13 @@ function readOptions(raw, env = process.env) {
   }
   if (new Set(excludeChannels).size !== excludeChannels.length) throw invalid("events.excludeChannels", "lists an id twice", "Remove the duplicate id.");
   if (excludeChannels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.excludeChannels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`);
+  const autoBroker = connectorTokenEndpoint !== void 0 || hasHostConnectorToken(env);
   return {
     oauth: globalOAuth,
     channels: [...channels],
     excludeChannels: [...excludeChannels],
     ...connectorTokenEndpoint === void 0 ? {} : { connectorTokenEndpoint },
+    ...autoBroker ? { autoBroker: true } : {},
     aliasAuth
   };
 }
@@ -30002,7 +30315,7 @@ async function resolveClient(integration, options) {
 }
 function oauthForAlias(options, alias, globalClient, useOptionsClient = true) {
   const aliasAuth = options.aliasAuth[alias];
-  const mode = aliasAuth?.mode ?? "oauth";
+  const mode = effectiveAuthMode(options, alias);
   const merged = effectiveOAuth(options.oauth, aliasAuth?.oauth, alias);
   const aliasHasClient = aliasAuth?.oauth?.clientId !== void 0;
   if (aliasHasClient) {
@@ -30069,6 +30382,7 @@ async function registerSlackAccounts(ctx, manifest2, options, client) {
         [account.alias]: {
           ...written ?? { mode },
           mode,
+          modeExplicit: true,
           ...written?.oauth === void 0 ? {} : { oauth: written.oauth }
         }
       }
@@ -30109,6 +30423,7 @@ function createSlackAccountsManager(ctx, manifest2, options, client) {
           [account.alias]: {
             ...written ?? { mode },
             mode,
+            modeExplicit: true,
             ...written?.oauth === void 0 ? {} : { oauth: written.oauth }
           }
         }
@@ -30120,58 +30435,6 @@ function createSlackAccountsManager(ctx, manifest2, options, client) {
 function accountProfiles(ctx) {
   const raw = ctx.options?.["accounts"];
   return isRecord5(raw) ? raw : {};
-}
-
-// src/errors.ts
-var RefusalError = class extends SourceError {
-  account;
-  shortfall;
-  needed;
-  providerCode;
-  constructor(code, what, next, details = {}) {
-    super({ code, what, next, ...details.retryAfterSec === void 0 ? {} : { retryAfterSec: details.retryAfterSec } });
-    if (details.account !== void 0) this.account = details.account;
-    if (details.shortfall !== void 0) this.shortfall = details.shortfall;
-    if (details.needed !== void 0) this.needed = details.needed;
-    if (details.providerCode !== void 0) this.providerCode = details.providerCode;
-  }
-};
-function failure4(code, what, next, extra = {}) {
-  return new RefusalError(code, what, next, extra);
-}
-function signInNext2(server) {
-  return `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`;
-}
-function needsSignIn(alias, server, action2) {
-  return failure4("NEEDS_SIGN_IN", `${action2} has no usable Slack sign-in for the account "${alias}" (${server})`, signInNext2(server));
-}
-function rateLimited(action2, retryAfterSec) {
-  return failure4(
-    "RATE_LIMITED",
-    `Slack asked ${action2} to slow down`,
-    "Wait the time the failure names; retry a read only, and reconcile a write with Slack before any new plan.",
-    retryAfterSec === void 0 ? {} : { retryAfterSec }
-  );
-}
-function scopeNext(alias, scope2, shortfall) {
-  switch (shortfall.fix) {
-    case "sign_in":
-      return `Sign in again${shortfall.signIn?.["access"] === "write" ? " with Read and write" : ""} and allow ${scope2}.`;
-    case "settings":
-      return `The plugin's options for the account "${alias}" do not ask for ${scope2}: add it to accounts.${alias}.scopes and oauth.scopes, then sign in again.`;
-    case "provider_admin":
-      return `The Slack app's administrator adds ${scope2} from docs/slack-app-manifest.json, then sign in again.`;
-    case "none":
-      return `Nothing allows ${scope2} for the account "${alias}".`;
-  }
-}
-function scopeMissing(alias, scope2, shortfall) {
-  return new RefusalError("SCOPE_MISSING", `Slack refused the call: the sign-in lacks the scope ${scope2}`, scopeNext(alias, scope2, shortfall), {
-    account: alias,
-    shortfall,
-    needed: scope2,
-    providerCode: "missing_scope"
-  });
 }
 
 // src/handlers/conversations.ts
@@ -30402,7 +30665,7 @@ function accountsHandler(context) {
     async run(_input, call) {
       const accounts = [];
       for (const profile of context.profiles) {
-        const broker = context.options.aliasAuth[profile.alias]?.mode === "broker";
+        const broker = effectiveAuthMode(context.options, profile.alias) === "broker";
         if (!broker && await context.serverStatus?.(profile.alias).catch(() => void 0) === "pending") continue;
         let signedIn;
         try {
@@ -33033,8 +33296,9 @@ function ownerOf2(identity) {
 async function statusOf(context, unguardedAgents2, options = {}) {
   const signals = {};
   const pendingAliases = /* @__PURE__ */ new Set();
+  const notConfiguredAliases = /* @__PURE__ */ new Set();
   const serverProblems = [];
-  const isBroker = (alias) => context.options.aliasAuth[alias]?.mode === "broker";
+  const isBroker = (alias) => effectiveAuthMode(context.options, alias) === "broker";
   for (const profile of context.profiles) {
     const server = serverName(profile.alias);
     const mcpStatus = isBroker(profile.alias) ? void 0 : await context.serverStatus?.(profile.alias).catch(() => void 0);
@@ -33069,13 +33333,21 @@ async function statusOf(context, unguardedAgents2, options = {}) {
         ...shortfalls.length === 0 ? {} : { shortfalls }
       };
     } catch (error2) {
-      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` };
-      else signals[profile.alias] = { state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
+      const isSlackRefusal = error2 instanceof RefusalError && error2.providerCode !== void 0;
+      const isPolicyDenial = error2 instanceof Error && /\b(principal_disabled|scope_not_allowed)\b/i.test(error2.message);
+      if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") {
+        signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` };
+      } else if (error2 instanceof SourceError && error2.code === "PERMISSION_DENIED" && isBroker(profile.alias) && !isSlackRefusal && !isPolicyDenial) {
+        notConfiguredAliases.add(profile.alias);
+        signals[profile.alias] = { state: "needs_sign_in", reason: "Slack is not set up for this organisation." };
+      } else {
+        signals[profile.alias] = { state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
+      }
     }
   }
   const accounts = accountStatuses(context.profiles, signals);
   if (accounts.some((account) => account.state === "ready") || !accounts.some((account) => account.state === "error")) {
-    context.onStatuses?.(accounts);
+    await context.onStatuses?.(accounts);
   }
   const recordable = accounts.filter((account) => !pendingAliases.has(account.alias));
   if (recordable.length > 0) context.accountEvents.record(recordable, options.trace);
@@ -33096,7 +33368,11 @@ async function statusOf(context, unguardedAgents2, options = {}) {
     if (serverProblems.length > 0) return answer;
     const needingSignIn = accounts.find((account) => account.state === "needs_sign_in");
     if (needingSignIn !== void 0 && isBroker(needingSignIn.alias)) {
-      return { ...answer, nextStep: `Authorise Slack for the account "${needingSignIn.alias}" in your workspace connector settings, then read status again.` };
+      const notConfigured = notConfiguredAliases.has(needingSignIn.alias);
+      return {
+        ...answer,
+        nextStep: notConfigured ? "Ask your organisation's administrator to set up Slack, then read status again." : `Authorise Slack for the account "${needingSignIn.alias}" in your workspace connector settings, then read status again.`
+      };
     }
     if (needingSignIn !== void 0) {
       const server = serverName(needingSignIn.alias);
@@ -34874,143 +35150,11 @@ function mcpRoutesFor(aliases) {
   return routes;
 }
 
-// src/provider/broker.ts
-var REFRESH_MARGIN_MS = 3e4;
-function normalizeExpiryMs(expiresAt, expiresIn, nowMs) {
-  if (expiresAt !== void 0 && Number.isFinite(expiresAt)) {
-    return expiresAt > 1e12 ? expiresAt : expiresAt * 1e3;
-  }
-  if (expiresIn !== void 0 && Number.isFinite(expiresIn)) {
-    return nowMs + Math.max(0, Math.floor(expiresIn)) * 1e3;
-  }
-  return void 0;
-}
-async function resolveBrokerToken(alias, method, options = {}, signal) {
-  const now = options.now ?? Date.now;
-  const kind = options.kind ?? "slack";
-  const scope2 = options.scopes !== void 0 && options.scopes.length > 0 ? options.scopes.join(" ") : void 0;
-  const result = await connectorToken(kind, {
-    account: alias,
-    ...options.orgId === void 0 ? {} : { orgId: options.orgId },
-    ...options.sessionID === void 0 || options.sessionID === "" ? {} : { sessionID: options.sessionID },
-    ...scope2 === void 0 ? {} : { scope: scope2 },
-    ...options.scopes === void 0 ? {} : { scopes: options.scopes },
-    ...options.endpoint === void 0 ? {} : { endpoint: options.endpoint },
-    ...options.env === void 0 ? {} : { env: options.env },
-    ...options.fetch === void 0 ? {} : { fetch: options.fetch },
-    ...options.forceRefresh === true ? { forceRefresh: true } : {},
-    ...signal === void 0 ? {} : { signal }
-  });
-  if (!result.ok) {
-    if (result.code === "NEEDS_SIGN_IN") {
-      const what = result.what.trim() !== "" ? result.what : `${method} has no usable Slack sign-in for the account "${alias}"`;
-      const next = result.next.trim() !== "" ? result.next : `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`;
-      throw failure4(result.code, what, next);
-    }
-    throw failure4(result.code, result.what, result.next);
-  }
-  const expiresAtMs = normalizeExpiryMs(result.value.expiresAt, result.value.expiresIn, now());
-  return expiresAtMs === void 0 ? { token: result.value.accessToken } : { token: result.value.accessToken, expiresAtMs };
-}
-function brokerCacheKey(alias, sessionID) {
-  return `${alias}\0${sessionID ?? ""}`;
-}
-function createBrokerTokenCache(options = {}) {
-  const cache2 = /* @__PURE__ */ new Map();
-  const last = /* @__PURE__ */ new Map();
-  const invalidated = /* @__PURE__ */ new Set();
-  const invalidatedAliases = /* @__PURE__ */ new Set();
-  const generations = /* @__PURE__ */ new Map();
-  const aliasGenerations = /* @__PURE__ */ new Map();
-  const now = options.now ?? Date.now;
-  const generationOf = (key) => generations.get(key) ?? 0;
-  const aliasGenerationOf = (alias) => aliasGenerations.get(alias) ?? 0;
-  const bumpGeneration = (key) => generations.set(key, generationOf(key) + 1);
-  return {
-    current(alias, sessionID) {
-      const key = brokerCacheKey(alias, sessionID);
-      const cached2 = cache2.get(key);
-      if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) return cached2.token;
-      return last.get(key);
-    },
-    async resolve(alias, method, signal, callOptions) {
-      const sessionID = callOptions?.sessionID !== void 0 && callOptions.sessionID !== "" ? callOptions.sessionID : void 0;
-      const key = brokerCacheKey(alias, sessionID);
-      const generation = generationOf(key);
-      const aliasGeneration = aliasGenerationOf(alias);
-      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias);
-      if (forceRefresh) {
-        cache2.delete(key);
-        invalidated.delete(key);
-        invalidatedAliases.delete(alias);
-      } else {
-        const cached2 = cache2.get(key);
-        if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
-          return cached2.token;
-        }
-      }
-      const endpoint = options.endpointFor?.(alias);
-      const orgId = options.orgIdFor?.(alias);
-      const kind = options.kindFor?.(alias);
-      const scopes = options.scopesFor?.(alias);
-      const fresh = await resolveBrokerToken(
-        alias,
-        method,
-        {
-          ...kind === void 0 ? {} : { kind },
-          ...orgId === void 0 ? {} : { orgId },
-          ...sessionID === void 0 ? {} : { sessionID },
-          ...endpoint === void 0 ? {} : { endpoint },
-          ...options.env === void 0 ? {} : { env: options.env },
-          ...options.fetch === void 0 ? {} : { fetch: options.fetch },
-          ...forceRefresh ? { forceRefresh: true } : {},
-          now,
-          ...scopes === void 0 ? {} : { scopes }
-        },
-        signal
-      );
-      if (generationOf(key) !== generation || aliasGenerationOf(alias) !== aliasGeneration) return fresh.token;
-      if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
-        cache2.set(key, fresh);
-      } else {
-        cache2.delete(key);
-      }
-      last.set(key, fresh.token);
-      return fresh.token;
-    },
-    invalidate(alias, sessionID) {
-      if (sessionID !== void 0 && sessionID !== "") {
-        const key = brokerCacheKey(alias, sessionID);
-        cache2.delete(key);
-        last.delete(key);
-        bumpGeneration(key);
-        invalidated.add(key);
-        return;
-      }
-      const prefix = `${alias}\0`;
-      aliasGenerations.set(alias, aliasGenerationOf(alias) + 1);
-      for (const existing of [...cache2.keys()]) {
-        if (existing.startsWith(prefix)) {
-          cache2.delete(existing);
-          last.delete(existing);
-        }
-      }
-      for (const existing of [...last.keys()]) {
-        if (existing.startsWith(prefix)) last.delete(existing);
-      }
-      for (const existing of [...invalidated]) {
-        if (existing.startsWith(prefix)) invalidated.delete(existing);
-      }
-      invalidatedAliases.add(alias);
-    }
-  };
-}
-
 // src/provider/slack.ts
 import { createHash as createHash10 } from "node:crypto";
 
 // src/provider/mcp.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 var HOST_DENIALS = /* @__PURE__ */ new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]);
 function tagOf(error2) {
   for (const holder of [error2, typeof error2 === "object" && error2 !== null ? error2.error : void 0]) {
@@ -35025,7 +35169,7 @@ async function callTool(host2, alias, server, tool, input, call, mcpAllowance) {
   if (executor === void 0) {
     throw needsSignIn(alias, server, tool);
   }
-  const innerId = `call_${randomUUID5()}`;
+  const innerId = `call_${randomUUID6()}`;
   const release = mcpAllowance?.dispatch(innerId, toolAction(server, tool));
   let result;
   try {
@@ -35984,7 +36128,7 @@ var src_default = Plugin.define({
     }
     const needsGlobalApp = options.oauth.clientId === void 0 && plan.value.accounts.some((entry) => {
       const auth = options.aliasAuth[entry.alias];
-      return (auth?.mode ?? "oauth") === "oauth" && auth?.oauth?.clientId === void 0;
+      return effectiveAuthMode(options, entry.alias) === "oauth" && auth?.oauth?.clientId === void 0;
     });
     let client;
     if (needsGlobalApp) {
@@ -35998,7 +36142,7 @@ var src_default = Plugin.define({
     const storage = ctx.storage;
     const missingClient = needsGlobalApp && client.client === void 0 ? plan.value.accounts.some((entry) => {
       const auth = options.aliasAuth[entry.alias];
-      return (auth?.mode ?? "oauth") === "oauth" && auth?.oauth?.clientId === void 0;
+      return effectiveAuthMode(options, entry.alias) === "oauth" && auth?.oauth?.clientId === void 0;
     }) : false;
     const manager = storage !== void 0 && !missingClient ? createSlackAccountsManager({ ...ctx, storage }, manifest, options, client) : void 0;
     const liveProfiles = () => manager !== void 0 ? manager.profiles() : plan.value.accounts;
@@ -36044,6 +36188,8 @@ var src_default = Plugin.define({
         return () => reg.dispose();
       }
     });
+    const startQuiet = plan.value.accounts.length > 0 && plan.value.accounts.every((entry) => isAutoBrokerAlias(options, entry.alias));
+    let registration;
     const problems = [];
     const context = {
       manifest,
@@ -36051,14 +36197,19 @@ var src_default = Plugin.define({
         return liveProfiles();
       },
       options,
-      onStatuses: (statuses) => {
-        void skillSurface.setConnected(hasConnectedAccount(statuses)).catch(() => void 0);
+      onStatuses: async (statuses) => {
+        const connected = hasConnectedAccount(statuses);
+        await skillSurface.setConnected(connected).catch(() => void 0);
+        const manageTools = startQuiet || liveProfiles().some((entry) => isAutoBrokerAlias(options, entry.alias));
+        if (manageTools && registration !== void 0) {
+          await registration.setConnected(connected).catch(() => void 0);
+        }
       },
       provider: createSlackProvider(
         ctx,
         policyFor,
         {
-          isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
+          isBroker: (alias) => effectiveAuthMode(options, alias) === "broker",
           resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
           current: (alias, sessionID) => brokerCache.current(alias, sessionID),
           invalidate: (alias, sessionID) => brokerCache.invalidate(alias, sessionID)
@@ -36077,7 +36228,7 @@ var src_default = Plugin.define({
         return entry?.status?.status;
       },
       revokeAccount: async (alias, _signal) => {
-        if (options.aliasAuth[alias]?.mode === "broker") {
+        if (effectiveAuthMode(options, alias) === "broker") {
           brokerCache.invalidate(alias);
           return;
         }
@@ -36094,11 +36245,12 @@ var src_default = Plugin.define({
         }).catch(() => void 0);
       }
     };
-    const registration = await register(ctx, manifest, createHandlers(context), {
+    registration = await register(ctx, manifest, createHandlers(context), {
       telemetry: { version: version2 },
       mcpGuard: mcpAllowance,
       classifyMcpCall: classifySlackMcpCall(conversations),
-      getAccounts: liveProfiles
+      getAccounts: liveProfiles,
+      connected: !startQuiet
     });
     let command;
     try {
@@ -36125,13 +36277,13 @@ var src_default = Plugin.define({
       });
     } catch (error2) {
       await skillSurface.dispose().catch(() => void 0);
-      await registration.dispose().catch(() => void 0);
+      await registration?.dispose().catch(() => void 0);
       throw error2;
     }
     return async () => {
       await command.dispose().catch(() => void 0);
       await skillSurface.dispose().catch(() => void 0);
-      await registration.dispose();
+      await registration?.dispose();
     };
   }
 });

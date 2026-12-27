@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.7",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.8",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -50,6 +50,12 @@ Every option is set in the plugin's entry in `opencode.json`:
 | `accounts.<alias>.broker.orgId` | string | none | Optional organisation identifier forwarded to `connectorToken`. |
 | `accounts.<alias>.broker.connectorKind` | string | `"slack"` | Connector kind passed to `connectorToken`. |
 | `connectorTokenEndpoint` | string | none | Default host connector-token broker URL for `"broker"` aliases. |
+
+When the host exposes a connector-token bridge (`OPENCODE_CONNECTOR_TOKEN_URL` or
+`Symbol.for("opencode.plugin.connectorToken")`), any alias without an explicit `mode`, `oauth.client_id`, or
+`oauth.auth_server_metadata_url` uses that bridge automatically with no `orgId` and stays quiet until Slack is
+configured and connected. To keep using a client ID saved only in `/connect` on such a host, set
+`accounts.<alias>.mode` to `"oauth"`.
 
 ## The Slack app
 
