@@ -127,7 +127,8 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
           typeof at !== "string" ||
           !isTs(at) ||
           (id !== undefined && typeof id !== "string") ||
-          (owner !== undefined && (typeof owner !== "string" || owner !== ownerHash))
+          typeof owner !== "string" ||
+          owner !== ownerHash
         ) {
           throw failure("CURSOR_INVALID", "the cursor was not issued by mentions_list for this Slack account", "Read again without a cursor, with since, to start again.")
         }

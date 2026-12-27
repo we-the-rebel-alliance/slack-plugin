@@ -1892,7 +1892,7 @@ test("two accounts with the same subject and messages stay isolated, reject swap
     a111111111111: ["xoxp", "standin", "acct1"].join("-"),
     a222222222222: ["xoxp", "standin", "acct2"].join("-"),
   }
-  const makeState = (teamId: string, teamName: string, host: string, userId: string, userName: string): StandinState => ({
+  const makeState = (teamId: string, teamName: string, host: string, userId: string, userName: string, channelId: string, ts: string, text: string): StandinState => ({
     teamId,
     teamName,
     host,
@@ -1901,15 +1901,15 @@ test("two accounts with the same subject and messages stay isolated, reject swap
     scopes: [...DEFAULT_SCOPES],
     channels: [
       {
-        id: "C0SAME00001",
+        id: channelId,
         name: "general",
-        messages: [{ ts: "1797725005.000100", user: "U0PEER0001", text: "Shared subject message" }],
+        messages: [{ ts, user: "U0PEER0001", text }],
       },
     ],
     calls: [],
   })
-  let stateA = makeState("T0ALPHA0001", "Alpha", "alpha.slack.com", "U0SAME00001", "Ana")
-  const stateB = makeState("T0BETA00002", "Beta", "beta.slack.com", "U0SAME00001", "Ana")
+  let stateA = makeState("T0ALPHA0001", "Alpha", "alpha.slack.com", "U0SAME00001", "Ana", "C0ALPHA0001", "1797725005.000100", "Alpha workspace message")
+    let stateB = makeState("T0BETA00002", "Beta", "beta.slack.com", "U0SAME00001", "Ana", "C0BETA00002", "1797725006.000100", "Beta workspace message")
   const revoked = new Set<string>()
   const options = readOptions({ accounts: { a111111111111: { mode: "broker" }, a222222222222: { mode: "broker" } } })
   const provider = createSlackProvider(
@@ -1943,12 +1943,12 @@ test("two accounts with the same subject and messages stay isolated, reject swap
   }
   const handlers = createHandlers(ctx)
   const standinA = () => createSlackStandin(stateA)
-  const standinB = createSlackStandin(stateB)
+  const standinB = () => createSlackStandin(stateB)
   const routedFetch: typeof globalThis.fetch = async (input, init) => {
     const headers = init?.headers as Record<string, string> | Headers | undefined
     const auth = headers instanceof Headers ? headers.get("authorization") : headers?.["authorization"] ?? headers?.["Authorization"]
     if (auth === `Bearer ${tokenByAlias["a111111111111"]}`) return standinA()(input, init)
-    if (auth === `Bearer ${tokenByAlias["a222222222222"]}`) return standinB(input, init)
+    if (auth === `Bearer ${tokenByAlias["a222222222222"]}`) return standinB()(input, init)
     throw new Error(`unexpected auth header: ${String(auth)}`)
   }
 
@@ -1956,13 +1956,17 @@ test("two accounts with the same subject and messages stay isolated, reject swap
     const pageA = (await handlers["events_list"]!.run(
       { source: "workspace", since: SINCE, limit: 10 },
       makeCall("a111111111111") as never,
-    )) as { readonly cursor: string; readonly events: readonly { readonly account: string; readonly text: string }[]; readonly owner: { readonly id: string } }
+    )) as { readonly cursor: string; readonly events: readonly { readonly account: string; readonly text: string; readonly url?: string }[]; readonly owner: { readonly id: string } }
     const pageB = (await handlers["events_list"]!.run(
       { source: "workspace", since: SINCE, limit: 10 },
       makeCall("a222222222222") as never,
-    )) as { readonly cursor: string; readonly events: readonly { readonly account: string; readonly text: string }[]; readonly owner: { readonly id: string } }
+    )) as { readonly cursor: string; readonly events: readonly { readonly account: string; readonly text: string; readonly url?: string }[]; readonly owner: { readonly id: string } }
     assert.equal(pageA.events[0]?.account, "a111111111111")
     assert.equal(pageB.events[0]?.account, "a222222222222")
+    assert.equal(pageA.events[0]?.text, "Alpha workspace message")
+    assert.equal(pageB.events[0]?.text, "Beta workspace message")
+    assert.match(pageA.events[0]?.url ?? "", /alpha\.slack\.com/)
+    assert.match(pageB.events[0]?.url ?? "", /beta\.slack\.com/)
     assert.equal(pageA.owner.id, "slack:U0SAME00001")
 
     // Cross-account cursor refusal.
@@ -1971,23 +1975,50 @@ test("two accounts with the same subject and messages stay isolated, reject swap
       (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
     )
 
-    // 3rd account signed in under alias a111111111111 refuses prior cursor with CURSOR_INVALID.
-    stateA = makeState("T0GAMMA0003", "Gamma", "gamma.slack.com", "U0THIRD0003", "Third")
+    // Same teamId, different userId refuses prior cursor before discovering channels.
+    stateA = makeState("T0ALPHA0001", "Alpha", "alpha.slack.com", "U0OTHER0002", "Other", "C0ALPHA0001", "1797725005.000100", "Alpha workspace message")
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", cursor: pageA.cursor, limit: 10 }, makeCall("a111111111111") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+    assert.equal(stateA.calls.filter((entry) => entry.method === "users.conversations").length, 0)
+
+    // Different teamId, same userId refuses prior cursor as well.
+    stateA = makeState("T0GAMMA0003", "Gamma", "gamma.slack.com", "U0SAME00001", "Ana", "C0GAMMA0003", "1797725005.000100", "Gamma workspace message")
     await assert.rejects(
       () => handlers["events_list"]!.run({ source: "workspace", cursor: pageA.cursor, limit: 10 }, makeCall("a111111111111") as never),
       (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
     )
 
-    // Disconnecting a111111111111 leaves a222222222222 live and readable.
+    // Ownerless cursor (stripped `o`) is refused with CURSOR_INVALID.
+    stateA = makeState("T0ALPHA0001", "Alpha", "alpha.slack.com", "U0SAME00001", "Ana", "C0ALPHA0001", "1797725005.000100", "Alpha workspace message")
+    const decodedObj = JSON.parse(Buffer.from(pageA.cursor, "base64url").toString("utf8")) as Record<string, unknown>
+    delete decodedObj["o"]
+    const ownerlessCursor = Buffer.from(JSON.stringify(decodedObj)).toString("base64url")
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", cursor: ownerlessCursor, limit: 10 }, makeCall("a111111111111") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+
+    // Disconnecting a111111111111 leaves a222222222222 live and returning its own new message.
     revoked.add("a111111111111")
     await assert.rejects(
       () => handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 10 }, makeCall("a111111111111") as never),
       (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN",
     )
+    stateB = {
+      ...stateB,
+      channels: [
+        {
+          ...stateB.channels[0]!,
+          messages: [...stateB.channels[0]!.messages, { ts: "1797725010.000100", user: "U0PEER0001", text: "Beta after disconnect" }],
+        },
+      ],
+    }
     const afterDisconnectB = (await handlers["events_list"]!.run(
       { source: "workspace", cursor: pageB.cursor, limit: 10 },
       makeCall("a222222222222") as never,
-    )) as { readonly events: readonly unknown[] }
-    assert.equal(Array.isArray(afterDisconnectB.events), true)
+    )) as { readonly events: readonly { readonly text: string }[] }
+    assert.deepEqual(afterDisconnectB.events.map((event) => event.text), ["Beta after disconnect"])
   })
 })

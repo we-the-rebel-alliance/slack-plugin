@@ -29,8 +29,11 @@ export interface PlanPrincipal {
   readonly author: string
 }
 
-/** A short hash binding cursors to both the Slack workspace (`teamId`) and user (`userId`). */
+/** A short hash binding cursors to both the verified Slack workspace (`teamId`) and user (`userId`). */
 export function ownerDigest(identity: Pick<SlackIdentity, "teamId" | "userId">): string {
+  if (!TEAM_ID.test(identity.teamId) || !USER_ID.test(identity.userId)) {
+    throw failure("UNAVAILABLE", "Slack auth.test returned malformed teamId or userId", "Sign in again and retry.")
+  }
   return createHash("sha256").update(`${identity.teamId}:${identity.userId}`).digest("hex").slice(0, 16)
 }
 

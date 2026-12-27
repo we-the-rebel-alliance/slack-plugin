@@ -378,7 +378,8 @@ function decodeDirectCursor(binding: ReturnType<typeof bindingOf>, raw: string, 
     (hi !== undefined && (typeof hi !== "string" || !isTs(hi))) ||
     (f !== undefined && (typeof f !== "string" || !isTs(f))) ||
     (id !== undefined && f === undefined) ||
-    (o !== undefined && (typeof o !== "string" || o !== expectedOwner))
+    typeof o !== "string" ||
+    o !== expectedOwner
   ) {
     throw invalid()
   }

@@ -246,7 +246,8 @@ function boundsOf(cursor: string, binding: ReturnType<typeof bindingOf>, expecte
   const entries = typeof state["c"] === "object" && state["c"] !== null && !Array.isArray(state["c"]) ? Object.entries(state["c"] as Record<string, unknown>) : []
   if (
     !decoded.ok ||
-    (owner !== undefined && (typeof owner !== "string" || owner !== expectedOwner)) ||
+    typeof owner !== "string" ||
+    owner !== expectedOwner ||
     entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))
   ) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
@@ -331,6 +332,12 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const nowMs = Date.now()
       const start = BigInt(startTime(request, nowMs)) * 1000n - 1n
       const now = BigInt(nowMs) * 1000n
+      // Verify identity and compact cursor owner binding BEFORE any channel discovery crawl.
+      const compactIdentity = useCompact ? await context.provider.identity(call.account, call.signal, call.sessionID) : undefined
+      const compactOwnerHash = compactIdentity === undefined ? undefined : ownerDigest(compactIdentity)
+      if (compactIncoming !== undefined && compactOwnerHash !== undefined && compactIncoming.o !== compactOwnerHash) {
+        throw failure("CURSOR_INVALID", "the account is now signed in as a different Slack workspace or user than this cursor was issued for", "Read again without a cursor, with since, to start again.")
+      }
       let channels: string[]
       if (autoDiscover) {
         const excluded = new Set(context.options.excludeChannels)
@@ -365,11 +372,8 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             : compactIncoming.i === 0 && compactIncoming.ch === undefined
               ? { ...compactIncoming, d: now }
               : compactIncoming
-        const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-        const ownerHash = ownerDigest(identity)
-        if (state.o !== undefined && state.o !== ownerHash) {
-          throw failure("CURSOR_INVALID", "the account is now signed in as a different Slack workspace or user than this cursor was issued for", "Read again without a cursor, with since, to start again.")
-        }
+        const identity = compactIdentity!
+        const ownerHash = compactOwnerHash!
         const priority =
           autoDiscover && compactIncoming === undefined
             ? await discoverPriorityChannels(context, call.account, call as ToolCall, identity.userId, start / 1_000_000n, channels)

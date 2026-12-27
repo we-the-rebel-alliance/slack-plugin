@@ -223,6 +223,9 @@ export function createSlackAccountsManager(
     options: Object.keys(profilesMap).length === 0 ? {} : { accounts: profilesMap },
     server: (account: AccountProfile) => {
       const { mode, oauth: effective } = oauthForAlias(options, account.alias, client.client, false)
+      if (mode === "oauth" && effective.clientId === undefined) {
+        throw new Error(client.problem ?? `OPTIONS_INVALID: no Slack app client ID is set for account "${account.alias}". Next step: set oauth.client_id or paste it under "Slack app client ID" in /connect.`)
+      }
       const written = options.aliasAuth[account.alias]
       const perAliasOptions: SlackOptions = {
         ...options,

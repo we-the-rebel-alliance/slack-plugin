@@ -30097,6 +30097,9 @@ function createSlackAccountsManager(ctx, manifest2, options, client) {
     options: Object.keys(profilesMap).length === 0 ? {} : { accounts: profilesMap },
     server: (account) => {
       const { mode, oauth: effective } = oauthForAlias(options, account.alias, client.client, false);
+      if (mode === "oauth" && effective.clientId === void 0) {
+        throw new Error(client.problem ?? `OPTIONS_INVALID: no Slack app client ID is set for account "${account.alias}". Next step: set oauth.client_id or paste it under "Slack app client ID" in /connect.`);
+      }
       const written = options.aliasAuth[account.alias];
       const perAliasOptions = {
         ...options,
@@ -30896,6 +30899,9 @@ var PLAN_BINDING_PROPERTIES = {
   author: { type: "string", description: "The verified Slack user the plan is bound to; the commit checks the account is still signed in as that user" }
 };
 function ownerDigest(identity) {
+  if (!TEAM_ID.test(identity.teamId) || !USER_ID2.test(identity.userId)) {
+    throw failure4("UNAVAILABLE", "Slack auth.test returned malformed teamId or userId", "Sign in again and retry.");
+  }
   return createHash7("sha256").update(`${identity.teamId}:${identity.userId}`).digest("hex").slice(0, 16);
 }
 function principalOf(identity, account) {
@@ -32006,7 +32012,7 @@ function boundsOf(cursor, binding, expectedOwner) {
   const state = decoded.ok ? decoded.state : {};
   const owner = state["o"];
   const entries = typeof state["c"] === "object" && state["c"] !== null && !Array.isArray(state["c"]) ? Object.entries(state["c"]) : [];
-  if (!decoded.ok || owner !== void 0 && (typeof owner !== "string" || owner !== expectedOwner) || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))) {
+  if (!decoded.ok || typeof owner !== "string" || owner !== expectedOwner || entries.some(([channel, ts]) => !CHANNEL_ID.test(channel) || typeof ts !== "string" || !isTs(ts))) {
     throw failure4("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.");
   }
   return new Map(entries.map(([channel, ts]) => [channel, micros(ts)]));
@@ -32073,6 +32079,11 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       const nowMs = Date.now();
       const start = BigInt(startTime(request, nowMs)) * 1000n - 1n;
       const now = BigInt(nowMs) * 1000n;
+      const compactIdentity = useCompact ? await context.provider.identity(call.account, call.signal, call.sessionID) : void 0;
+      const compactOwnerHash = compactIdentity === void 0 ? void 0 : ownerDigest(compactIdentity);
+      if (compactIncoming !== void 0 && compactOwnerHash !== void 0 && compactIncoming.o !== compactOwnerHash) {
+        throw failure4("CURSOR_INVALID", "the account is now signed in as a different Slack workspace or user than this cursor was issued for", "Read again without a cursor, with since, to start again.");
+      }
       let channels;
       if (autoDiscover) {
         const excluded = new Set(context.options.excludeChannels);
@@ -32095,11 +32106,8 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       const read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call);
       if (useCompact) {
         const state = compactIncoming === void 0 ? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now } : compactIncoming.i === 0 && compactIncoming.ch === void 0 ? { ...compactIncoming, d: now } : compactIncoming;
-        const identity2 = await context.provider.identity(call.account, call.signal, call.sessionID);
-        const ownerHash2 = ownerDigest(identity2);
-        if (state.o !== void 0 && state.o !== ownerHash2) {
-          throw failure4("CURSOR_INVALID", "the account is now signed in as a different Slack workspace or user than this cursor was issued for", "Read again without a cursor, with since, to start again.");
-        }
+        const identity2 = compactIdentity;
+        const ownerHash2 = compactOwnerHash;
         const priority = autoDiscover && compactIncoming === void 0 ? await discoverPriorityChannels(context, call.account, call, identity2.userId, start / 1000000n, channels) : state.pr;
         const { ordered: orderedChannels, priorityFound } = orderWithPriority(channels, priority);
         channels = orderedChannels;
@@ -32413,7 +32421,7 @@ function mentionsListHandler(context) {
         const at = decoded.ok ? decoded.state["t"] : void 0;
         const id = decoded.ok ? decoded.state["id"] : void 0;
         const owner = decoded.ok ? decoded.state["o"] : void 0;
-        if (typeof at !== "string" || !isTs(at) || id !== void 0 && typeof id !== "string" || owner !== void 0 && (typeof owner !== "string" || owner !== ownerHash)) {
+        if (typeof at !== "string" || !isTs(at) || id !== void 0 && typeof id !== "string" || typeof owner !== "string" || owner !== ownerHash) {
           throw failure4("CURSOR_INVALID", "the cursor was not issued by mentions_list for this Slack account", "Read again without a cursor, with since, to start again.");
         }
         bound = { at: micros(at), ...id === void 0 ? {} : { id } };
@@ -32688,7 +32696,7 @@ function decodeDirectCursor(binding, raw, expectedOwner) {
   const f = decoded.ok ? decoded.state["f"] : void 0;
   const o = decoded.ok ? decoded.state["o"] : void 0;
   const invalid3 = () => failure4("CURSOR_INVALID", "the cursor was not issued by direct_list for this Slack account", "Read again without a cursor, with since, to start again.");
-  if (!decoded.ok || typeof t !== "string" || !isTs(t) || id !== void 0 && (typeof id !== "string" || id === "") || hi !== void 0 && (typeof hi !== "string" || !isTs(hi)) || f !== void 0 && (typeof f !== "string" || !isTs(f)) || id !== void 0 && f === void 0 || o !== void 0 && (typeof o !== "string" || o !== expectedOwner)) {
+  if (!decoded.ok || typeof t !== "string" || !isTs(t) || id !== void 0 && (typeof id !== "string" || id === "") || hi !== void 0 && (typeof hi !== "string" || !isTs(hi)) || f !== void 0 && (typeof f !== "string" || !isTs(f)) || id !== void 0 && f === void 0 || typeof o !== "string" || o !== expectedOwner) {
     throw invalid3();
   }
   const at = micros(t);
@@ -33066,7 +33074,9 @@ async function statusOf(context, unguardedAgents2, options = {}) {
     }
   }
   const accounts = accountStatuses(context.profiles, signals);
-  context.onStatuses?.(accounts);
+  if (accounts.some((account) => account.state === "ready") || !accounts.some((account) => account.state === "error")) {
+    context.onStatuses?.(accounts);
+  }
   const recordable = accounts.filter((account) => !pendingAliases.has(account.alias));
   if (recordable.length > 0) context.accountEvents.record(recordable, options.trace);
   const connecting = pendingAliases.size > 0;
@@ -35992,9 +36002,26 @@ var src_default = Plugin.define({
     }) : false;
     const manager = storage !== void 0 && !missingClient ? createSlackAccountsManager({ ...ctx, storage }, manifest, options, client) : void 0;
     const liveProfiles = () => manager !== void 0 ? manager.profiles() : plan.value.accounts;
-    const aliases = liveProfiles().map((account) => account.alias);
     const conversations = createConversationCache();
-    const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: mcpRoutesFor(aliases) });
+    let currentAllowanceKey = "";
+    let currentAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: liveProfiles().map((account) => account.alias), manifest, routes: mcpRoutesFor(liveProfiles().map((account) => account.alias)) });
+    const getAllowance = () => {
+      const aliases = liveProfiles().map((account) => account.alias);
+      const key = aliases.join(",");
+      if (key !== currentAllowanceKey) {
+        currentAllowanceKey = key;
+        currentAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: mcpRoutesFor(aliases) });
+      }
+      return currentAllowance;
+    };
+    const mcpAllowance = {
+      dispatch: (callId, action2) => getAllowance().dispatch(callId, action2),
+      allows: (callId, action2) => getAllowance().allows(callId, action2),
+      routeFor: (actionOrTool) => getAllowance().routeFor(actionOrTool),
+      get actions() {
+        return getAllowance().actions;
+      }
+    };
     const policyFor = (alias) => {
       const account = liveProfiles().find((entry) => entry.alias === alias);
       if (account === void 0) return void 0;
@@ -36025,7 +36052,7 @@ var src_default = Plugin.define({
       },
       options,
       onStatuses: (statuses) => {
-        void skillSurface.setConnected(hasConnectedAccount(statuses));
+        void skillSurface.setConnected(hasConnectedAccount(statuses)).catch(() => void 0);
       },
       provider: createSlackProvider(
         ctx,
@@ -36073,27 +36100,34 @@ var src_default = Plugin.define({
       classifyMcpCall: classifySlackMcpCall(conversations),
       getAccounts: liveProfiles
     });
-    const accounts = manager !== void 0 ? await manager.sync() : await registerSlackAccounts(ctx, manifest, options, client);
-    problems.push(...accounts.problems);
-    if (liveProfiles().length > 0) {
-      const initial = await statusOf(context, { ok: true, agents: [] }).catch(() => void 0);
-      if (initial !== void 0) await skillSurface.setConnected(hasConnectedAccount(initial.accounts));
-    }
-    const command = await ctx.command.transform((editor) => {
-      editor.add({
-        name: "slack",
-        description: "Show the Slack plugin's status, accounts and next step",
-        async execute({ sessionID, delivery }) {
-          let unguarded;
-          try {
-            unguarded = { ok: true, agents: unguardedAgents((await ctx.agent.list()).data, rulesFor(manifest, level.value, liveProfiles().map((account) => account.alias))) };
-          } catch (error2) {
-            unguarded = { ok: false, error: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
+    let command;
+    try {
+      const accounts = manager !== void 0 ? await manager.sync() : await registerSlackAccounts(ctx, manifest, options, client);
+      problems.push(...accounts.problems);
+      getAllowance();
+      if (liveProfiles().length > 0) {
+        await statusOf(context, { ok: true, agents: [] }).catch(() => void 0);
+      }
+      command = await ctx.command.transform((editor) => {
+        editor.add({
+          name: "slack",
+          description: "Show the Slack plugin's status, accounts and next step",
+          async execute({ sessionID, delivery }) {
+            let unguarded;
+            try {
+              unguarded = { ok: true, agents: unguardedAgents((await ctx.agent.list()).data, rulesFor(manifest, level.value, liveProfiles().map((account) => account.alias))) };
+            } catch (error2) {
+              unguarded = { ok: false, error: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
+            }
+            await ctx.session.synthetic({ sessionID, delivery, text: statusText(await statusOf(context, unguarded)), description: "Slack status", resume: false });
           }
-          await ctx.session.synthetic({ sessionID, delivery, text: statusText(await statusOf(context, unguarded)), description: "Slack status", resume: false });
-        }
+        });
       });
-    });
+    } catch (error2) {
+      await skillSurface.dispose().catch(() => void 0);
+      await registration.dispose().catch(() => void 0);
+      throw error2;
+    }
     return async () => {
       await command.dispose().catch(() => void 0);
       await skillSurface.dispose().catch(() => void 0);

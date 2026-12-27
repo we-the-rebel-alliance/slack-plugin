@@ -1,11 +1,10 @@
 /**
  * The plugin's one `register` call (contract §9), its `/slack` status command, and the skills it ships.
  *
- * `setup` gates the host first, registers the skills, reads the plugin's own options, registers the global Slack-app
- * sign-in and one MCP server per alias, then hands the handler table to `register`, which wires the agent tool, Code
- * Mode and the RPC from that one table and builds the bus. The account recorder is built here once, so status reads
- * from the method and the command write the same events. Nothing here registers a tool, an RPC or a permission rule
- * by hand.
+ * `setup` gates the host first, reads the plugin's options, prepares the Slack-app client and account manager, calls
+ * `register` to wire the handler table, access rules, and MCP guard, then syncs/registers MCP servers per alias and
+ * activates skills quietly once at least one account is ready. Nothing here registers a tool, an RPC or a permission
+ * rule by hand.
  */
 import { Plugin } from "@opencode/plugin"
 import { accessLevel, rulesFor, unguardedAgents, type UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
@@ -62,9 +61,26 @@ export default Plugin.define({
     const manager: DynamicAccountsManager | undefined =
       storage !== undefined && !missingClient ? createSlackAccountsManager({ ...ctx, storage }, manifest, options, client) : undefined
     const liveProfiles = (): readonly AccountProfile[] => (manager !== undefined ? manager.profiles() : plan.value.accounts)
-    const aliases = liveProfiles().map((account) => account.alias)
     const conversations = createConversationCache()
-    const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: mcpRoutesFor(aliases) })
+    let currentAllowanceKey = ""
+    let currentAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases: liveProfiles().map((account) => account.alias), manifest, routes: mcpRoutesFor(liveProfiles().map((account) => account.alias)) })
+    const getAllowance = () => {
+      const aliases = liveProfiles().map((account) => account.alias)
+      const key = aliases.join(",")
+      if (key !== currentAllowanceKey) {
+        currentAllowanceKey = key
+        currentAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: mcpRoutesFor(aliases) })
+      }
+      return currentAllowance
+    }
+    const mcpAllowance = {
+      dispatch: (callId: string, action: string) => getAllowance().dispatch(callId, action),
+      allows: (callId: string, action: string) => getAllowance().allows(callId, action),
+      routeFor: (actionOrTool: string) => getAllowance().routeFor(actionOrTool),
+      get actions() {
+        return getAllowance().actions
+      },
+    }
     const policyFor = (alias: string): ScopePolicy | undefined => {
       const account = liveProfiles().find((entry) => entry.alias === alias)
       if (account === undefined) return undefined
@@ -95,7 +111,7 @@ export default Plugin.define({
       },
       options,
       onStatuses: (statuses) => {
-        void skillSurface.setConnected(hasConnectedAccount(statuses))
+        void skillSurface.setConnected(hasConnectedAccount(statuses)).catch(() => undefined)
       },
       provider: createSlackProvider(
         ctx,
@@ -145,31 +161,38 @@ export default Plugin.define({
       classifyMcpCall: classifySlackMcpCall(conversations),
       getAccounts: liveProfiles,
     })
-    // Register/sync MCP servers only after `register(...)` has installed access rules and `mcpGuard`.
-    const accounts = manager !== undefined ? await manager.sync() : await registerSlackAccounts(ctx, manifest, options, client)
-    problems.push(...accounts.problems)
-    // Activate skills right away only when an account is already ready on startup.
-    if (liveProfiles().length > 0) {
-      const initial = await statusOf(context, { ok: true, agents: [] }).catch(() => undefined)
-      if (initial !== undefined) await skillSurface.setConnected(hasConnectedAccount(initial.accounts))
-    }
-    // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
-    // generated rules, so the command and the method cannot disagree.
-    const command = await ctx.command.transform((editor) => {
-      editor.add({
-        name: "slack",
-        description: "Show the Slack plugin's status, accounts and next step",
-        async execute({ sessionID, delivery }) {
-          let unguarded: UnguardedAgentsResult
-          try {
-            unguarded = { ok: true, agents: unguardedAgents((await ctx.agent.list()).data, rulesFor(manifest, level.value, liveProfiles().map((account) => account.alias))) }
-          } catch (error) {
-            unguarded = { ok: false, error: redactReason(error instanceof Error ? error.message : String(error)) }
-          }
-          await ctx.session.synthetic({ sessionID, delivery, text: statusText(await statusOf(context, unguarded)), description: "Slack status", resume: false })
-        },
+    let command: Awaited<ReturnType<typeof ctx.command.transform>>
+    try {
+      // Register/sync MCP servers only after `register(...)` has installed access rules and `mcpGuard`.
+      const accounts = manager !== undefined ? await manager.sync() : await registerSlackAccounts(ctx, manifest, options, client)
+      problems.push(...accounts.problems)
+      getAllowance()
+      // Activate skills right away only when an account is already ready on startup (statusOf triggers onStatuses).
+      if (liveProfiles().length > 0) {
+        await statusOf(context, { ok: true, agents: [] }).catch(() => undefined)
+      }
+      // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
+      // generated rules, so the command and the method cannot disagree.
+      command = await ctx.command.transform((editor) => {
+        editor.add({
+          name: "slack",
+          description: "Show the Slack plugin's status, accounts and next step",
+          async execute({ sessionID, delivery }) {
+            let unguarded: UnguardedAgentsResult
+            try {
+              unguarded = { ok: true, agents: unguardedAgents((await ctx.agent.list()).data, rulesFor(manifest, level.value, liveProfiles().map((account) => account.alias))) }
+            } catch (error) {
+              unguarded = { ok: false, error: redactReason(error instanceof Error ? error.message : String(error)) }
+            }
+            await ctx.session.synthetic({ sessionID, delivery, text: statusText(await statusOf(context, unguarded)), description: "Slack status", resume: false })
+          },
+        })
       })
-    })
+    } catch (error) {
+      await skillSurface.dispose().catch(() => undefined)
+      await registration.dispose().catch(() => undefined)
+      throw error
+    }
     return async () => {
       await command.dispose().catch(() => undefined)
       await skillSurface.dispose().catch(() => undefined)
