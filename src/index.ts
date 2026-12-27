@@ -9,9 +9,9 @@
  */
 import { Plugin } from "@opencode/plugin"
 import { accessLevel, rulesFor, unguardedAgents, type UnguardedAgentsResult } from "@we-the-rebel-alliance/plugin-contract/access"
-import { accountsOf, createAccountTelemetry, redactReason } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { accountsOf, createAccountTelemetry, createQuietSurface, hasConnectedAccount, redactReason, type AccountProfile, type AccountStorage, type DynamicAccountsManager } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
-import { registerAppIntegration, registerSlackAccounts, resolveClient, serverName, type ClientState } from "./accounts.ts"
+import { createSlackAccountsManager, registerAppIntegration, registerSlackAccounts, resolveClient, serverName, type ClientState } from "./accounts.ts"
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
 import { classifySlackMcpCall, createConversationCache } from "./handlers/conversations.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
@@ -28,7 +28,6 @@ export default Plugin.define({
   async setup(ctx) {
     assertHost(ctx, manifest)
     const options = readOptions(ctx.options)
-    const skills = await registerSkills(ctx)
     const plan = accountsOf(manifest, ctx.options ?? {})
     if (!plan.ok) {
       throw new Error(`OPTIONS_INVALID: ${plan.problems.join("; ")}. Next step: fix the plugin's accounts option.`)
@@ -52,12 +51,22 @@ export default Plugin.define({
     } else {
       client = {}
     }
-    const accounts = await registerSlackAccounts(ctx, manifest, options, client)
-    const aliases = plan.value.accounts.map((account) => account.alias)
+    const storage = (ctx as { readonly storage?: AccountStorage }).storage
+    const missingClient =
+      needsGlobalApp && client.client === undefined
+        ? plan.value.accounts.some((entry) => {
+            const auth = options.aliasAuth[entry.alias]
+            return (auth?.mode ?? "oauth") === "oauth" && auth?.oauth?.clientId === undefined
+          })
+        : false
+    const manager: DynamicAccountsManager | undefined =
+      storage !== undefined && !missingClient ? createSlackAccountsManager({ ...ctx, storage }, manifest, options, client) : undefined
+    const liveProfiles = (): readonly AccountProfile[] => (manager !== undefined ? manager.profiles() : plan.value.accounts)
+    const aliases = liveProfiles().map((account) => account.alias)
     const conversations = createConversationCache()
     const mcpAllowance = createMcpActionAllowance({ plugin: manifest.plugin.name, aliases, manifest, routes: mcpRoutesFor(aliases) })
     const policyFor = (alias: string): ScopePolicy | undefined => {
-      const account = plan.value.accounts.find((entry) => entry.alias === alias)
+      const account = liveProfiles().find((entry) => entry.alias === alias)
       if (account === undefined) return undefined
       const offered = effectiveOAuth(options.oauth, options.aliasAuth[alias]?.oauth, alias).scopes
       return policyOf(account.profile, offered)
@@ -71,10 +80,23 @@ export default Plugin.define({
         return policy === undefined ? undefined : requestedScopes(policy)
       },
     })
+    const skillSurface = await createQuietSurface({
+      connected: false,
+      register: async () => {
+        const reg = await registerSkills(ctx)
+        return () => reg.dispose()
+      },
+    })
+    const problems: string[] = []
     const context: HandlerContext = {
       manifest,
-      profiles: plan.value.accounts,
+      get profiles() {
+        return liveProfiles()
+      },
       options,
+      onStatuses: (statuses) => {
+        void skillSurface.setConnected(hasConnectedAccount(statuses))
+      },
       provider: createSlackProvider(
         ctx,
         policyFor,
@@ -90,7 +112,7 @@ export default Plugin.define({
       conversations,
       version,
       hostVersion: ctx.app.version,
-      problems: [...accounts.problems],
+      problems,
       accountEvents: createAccountTelemetry(manifest, { version }),
       serverStatus: async (alias) => {
         const listed = await ctx.mcp.list().catch(() => undefined)
@@ -121,7 +143,16 @@ export default Plugin.define({
       telemetry: { version },
       mcpGuard: mcpAllowance,
       classifyMcpCall: classifySlackMcpCall(conversations),
+      getAccounts: liveProfiles,
     })
+    // Register/sync MCP servers only after `register(...)` has installed access rules and `mcpGuard`.
+    const accounts = manager !== undefined ? await manager.sync() : await registerSlackAccounts(ctx, manifest, options, client)
+    problems.push(...accounts.problems)
+    // Activate skills right away only when an account is already ready on startup.
+    if (liveProfiles().length > 0) {
+      const initial = await statusOf(context, { ok: true, agents: [] }).catch(() => undefined)
+      if (initial !== undefined) await skillSurface.setConnected(hasConnectedAccount(initial.accounts))
+    }
     // The contract's status command: `/slack` renders the same answer as the `status` method, computed from the same
     // generated rules, so the command and the method cannot disagree.
     const command = await ctx.command.transform((editor) => {
@@ -131,7 +162,7 @@ export default Plugin.define({
         async execute({ sessionID, delivery }) {
           let unguarded: UnguardedAgentsResult
           try {
-            unguarded = { ok: true, agents: unguardedAgents((await ctx.agent.list()).data, rulesFor(manifest, level.value, aliases)) }
+            unguarded = { ok: true, agents: unguardedAgents((await ctx.agent.list()).data, rulesFor(manifest, level.value, liveProfiles().map((account) => account.alias))) }
           } catch (error) {
             unguarded = { ok: false, error: redactReason(error instanceof Error ? error.message : String(error)) }
           }
@@ -141,7 +172,7 @@ export default Plugin.define({
     })
     return async () => {
       await command.dispose().catch(() => undefined)
-      await skills.dispose().catch(() => undefined)
+      await skillSurface.dispose().catch(() => undefined)
       await registration.dispose()
     }
   },

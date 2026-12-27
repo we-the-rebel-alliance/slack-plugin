@@ -1886,3 +1886,108 @@ test("auto-discovered events_list reads priority channels first across pages, dr
     },
   )
 })
+
+test("two accounts with the same subject and messages stay isolated, reject swapped owners, and disconnect independently", async () => {
+  const tokenByAlias: Record<string, string> = {
+    a111111111111: ["xoxp", "standin", "acct1"].join("-"),
+    a222222222222: ["xoxp", "standin", "acct2"].join("-"),
+  }
+  const makeState = (teamId: string, teamName: string, host: string, userId: string, userName: string): StandinState => ({
+    teamId,
+    teamName,
+    host,
+    userId,
+    userName,
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      {
+        id: "C0SAME00001",
+        name: "general",
+        messages: [{ ts: "1797725005.000100", user: "U0PEER0001", text: "Shared subject message" }],
+      },
+    ],
+    calls: [],
+  })
+  let stateA = makeState("T0ALPHA0001", "Alpha", "alpha.slack.com", "U0SAME00001", "Ana")
+  const stateB = makeState("T0BETA00002", "Beta", "beta.slack.com", "U0SAME00001", "Ana")
+  const revoked = new Set<string>()
+  const options = readOptions({ accounts: { a111111111111: { mode: "broker" }, a222222222222: { mode: "broker" } } })
+  const provider = createSlackProvider(
+    {
+      mcp: { list: async () => ({ data: [] }) },
+      integration: { connection: { active: async () => undefined, resolve: async () => undefined } },
+      tool: { list: async () => [] },
+    } as never,
+    () => policyOf(undefined, DEFAULT_SCOPES),
+    {
+      isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
+      resolve: async (alias) => {
+        if (revoked.has(alias)) throw failure("NEEDS_SIGN_IN", `revoked ${alias}`, "Sign in again.")
+        return tokenByAlias[alias]!
+      },
+      current: (alias) => (revoked.has(alias) ? undefined : tokenByAlias[alias]),
+    },
+  )
+  const ctx: HandlerContext = {
+    manifest,
+    profiles: [
+      { alias: "a111111111111", profile: {} },
+      { alias: "a222222222222", profile: {} },
+    ],
+    options,
+    provider,
+    version: manifest.plugin.host.opencode,
+    hostVersion: "2.6.7",
+    problems: [],
+    accountEvents: { record: () => undefined } as never,
+  }
+  const handlers = createHandlers(ctx)
+  const standinA = () => createSlackStandin(stateA)
+  const standinB = createSlackStandin(stateB)
+  const routedFetch: typeof globalThis.fetch = async (input, init) => {
+    const headers = init?.headers as Record<string, string> | Headers | undefined
+    const auth = headers instanceof Headers ? headers.get("authorization") : headers?.["authorization"] ?? headers?.["Authorization"]
+    if (auth === `Bearer ${tokenByAlias["a111111111111"]}`) return standinA()(input, init)
+    if (auth === `Bearer ${tokenByAlias["a222222222222"]}`) return standinB(input, init)
+    throw new Error(`unexpected auth header: ${String(auth)}`)
+  }
+
+  await withFetch(routedFetch, async () => {
+    const pageA = (await handlers["events_list"]!.run(
+      { source: "workspace", since: SINCE, limit: 10 },
+      makeCall("a111111111111") as never,
+    )) as { readonly cursor: string; readonly events: readonly { readonly account: string; readonly text: string }[]; readonly owner: { readonly id: string } }
+    const pageB = (await handlers["events_list"]!.run(
+      { source: "workspace", since: SINCE, limit: 10 },
+      makeCall("a222222222222") as never,
+    )) as { readonly cursor: string; readonly events: readonly { readonly account: string; readonly text: string }[]; readonly owner: { readonly id: string } }
+    assert.equal(pageA.events[0]?.account, "a111111111111")
+    assert.equal(pageB.events[0]?.account, "a222222222222")
+    assert.equal(pageA.owner.id, "slack:U0SAME00001")
+
+    // Cross-account cursor refusal.
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", cursor: pageA.cursor, limit: 10 }, makeCall("a222222222222") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+
+    // 3rd account signed in under alias a111111111111 refuses prior cursor with CURSOR_INVALID.
+    stateA = makeState("T0GAMMA0003", "Gamma", "gamma.slack.com", "U0THIRD0003", "Third")
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", cursor: pageA.cursor, limit: 10 }, makeCall("a111111111111") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
+    )
+
+    // Disconnecting a111111111111 leaves a222222222222 live and readable.
+    revoked.add("a111111111111")
+    await assert.rejects(
+      () => handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 10 }, makeCall("a111111111111") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN",
+    )
+    const afterDisconnectB = (await handlers["events_list"]!.run(
+      { source: "workspace", cursor: pageB.cursor, limit: 10 },
+      makeCall("a222222222222") as never,
+    )) as { readonly events: readonly unknown[] }
+    assert.equal(Array.isArray(afterDisconnectB.events), true)
+  })
+})

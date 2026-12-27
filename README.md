@@ -76,7 +76,7 @@ every time on direct calls.
   icons and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The beta line is `0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.3`, pinned by tag in `package.json`; OpenCode,
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.4`, pinned in `package.json`; OpenCode,
   with `@opencode/plugin` and `@opencode/sdk` supplied for the beta target build; and Slack's hosted MCP server at
   `https://mcp.slack.com/mcp` and its Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it: a managed host or a person's own OpenCode.

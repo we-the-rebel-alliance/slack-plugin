@@ -140,7 +140,7 @@
                 "hash": "sha256:6228b090fa8fde2770c46498b97d0cef5a8456665f30e62aa23411a3ba250aeb"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoid29ya3NwYWNlIiwiYiI6ImFjZjk5YWM1NGI1Y2MzODciLCJjIjp7IkMwQUFXT1JLMDEiOiIxNzk1MDc1MjAwLjAwMDMwMCJ9fQ",
+            "cursor": "eyJ2IjoyLCJzIjoid29ya3NwYWNlIiwiYiI6ImFjZjk5YWM1NGI1Y2MzODciLCJvIjoiNmZmZjVjOWZjNzgyMzFiMCIsImMiOnsiQzBBQVdPUkswMSI6IjE3OTUwNzUyMDAuMDAwMzAwIn19",
             "more": false,
             "trust": "untrusted",
             "scope": {
@@ -162,7 +162,7 @@
                 "C0AAWORK01"
               ]
             },
-            "cursor": "eyJ2IjoyLCJzIjoid29ya3NwYWNlIiwiYiI6ImFjZjk5YWM1NGI1Y2MzODciLCJjIjp7IkMwQUFXT1JLMDEiOiIxNzk1MDc1MjAwLjAwMDMwMCJ9fQ"
+            "cursor": "eyJ2IjoyLCJzIjoid29ya3NwYWNlIiwiYiI6ImFjZjk5YWM1NGI1Y2MzODciLCJvIjoiNmZmZjVjOWZjNzgyMzFiMCIsImMiOnsiQzBBQVdPUkswMSI6IjE3OTUwNzUyMDAuMDAwMzAwIn19"
           },
           "expect": "empty",
           "answer": {
@@ -173,7 +173,7 @@
               "label": "<redacted:personal>"
             },
             "events": [],
-            "cursor": "eyJ2IjoyLCJzIjoid29ya3NwYWNlIiwiYiI6ImFjZjk5YWM1NGI1Y2MzODciLCJjIjp7IkMwQUFXT1JLMDEiOiIxNzk1MDc1MjAwLjAwMDMwMCJ9fQ",
+            "cursor": "eyJ2IjoyLCJzIjoid29ya3NwYWNlIiwiYiI6ImFjZjk5YWM1NGI1Y2MzODciLCJvIjoiNmZmZjVjOWZjNzgyMzFiMCIsImMiOnsiQzBBQVdPUkswMSI6IjE3OTUwNzUyMDAuMDAwMzAwIn19",
             "more": false,
             "trust": "untrusted",
             "scope": {
@@ -435,7 +435,7 @@
                 "hash": "sha256:c499500d175d0fb5eb403b2927c2f4f5fd9027a4dc8d0cae0cfb62b69a206d0d"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiYzdhMWUxYzc2ZDhlMDRlOSIsInQiOiIxNzk1MDgxMjAwLjAwMDUwMCIsImlkIjoiQzBBQVdPUkswMToxNzk1MDgxMjAwLjAwMDUwMCJ9",
+            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiYzdhMWUxYzc2ZDhlMDRlOSIsIm8iOiI2ZmZmNWM5ZmM3ODIzMWIwIiwidCI6IjE3OTUwODEyMDAuMDAwNTAwIiwiaWQiOiJDMEFBV09SSzAxOjE3OTUwODEyMDAuMDAwNTAwIn0",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/slack-plugin",
@@ -486,7 +486,7 @@
                 "hash": "sha256:0346b58e9441805688604f37685d195af8765295e08a4337110a8126c6b447a0"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiZmVjOWVmOTU3ODcyYTZjYiIsInQiOiIxNzk0OTQyMzAwLjAwMDEwMCIsImlkIjoiRDBCQlJPV0FOMToxNzk0OTQyMzAwLjAwMDEwMCJ9",
+            "cursor": "eyJ2IjoyLCJzIjoibWVudGlvbnMiLCJiIjoiZmVjOWVmOTU3ODcyYTZjYiIsIm8iOiI2YjgxMjY2YmQ1OTE3MmMwIiwidCI6IjE3OTQ5NDIzMDAuMDAwMTAwIiwiaWQiOiJEMEJCUk9XQU4xOjE3OTQ5NDIzMDAuMDAwMTAwIn0",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/slack-plugin",
@@ -704,7 +704,7 @@
                 "hash": "sha256:cc03f2cb4b6ed5d6b2e050f81a6a2e8c144582a1a15176ce05943c6b1e987df3"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJ0IjoiMTc5NTA4MTI1NS4wMDA2MDAiLCJoaSI6IjE3OTUwODEzMDAuMDAwNjAwIn0",
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJvIjoiNmZmZjVjOWZjNzgyMzFiMCIsInQiOiIxNzk1MDgxMjU1LjAwMDYwMCIsImhpIjoiMTc5NTA4MTMwMC4wMDA2MDAifQ",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/slack-plugin",
@@ -716,7 +716,7 @@
           "input": {
             "source": "direct",
             "since": "2026-11-17T00:00:00Z",
-            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJ0IjoiMTc5NTA4MTI1NS4wMDA2MDAiLCJoaSI6IjE3OTUwODEzMDAuMDAwNjAwIn0"
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJvIjoiNmZmZjVjOWZjNzgyMzFiMCIsInQiOiIxNzk1MDgxMjU1LjAwMDYwMCIsImhpIjoiMTc5NTA4MTMwMC4wMDA2MDAifQ"
           },
           "expect": "page",
           "answer": {
@@ -787,7 +787,7 @@
                 "hash": "sha256:cc03f2cb4b6ed5d6b2e050f81a6a2e8c144582a1a15176ce05943c6b1e987df3"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJ0IjoiMTc5NTA4MTI1NS4wMDA2MDAiLCJoaSI6IjE3OTUwODEzMDAuMDAwNjAwIn0",
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjYxYmRkYjUxYTA4ZGMwMTYiLCJvIjoiNmZmZjVjOWZjNzgyMzFiMCIsInQiOiIxNzk1MDgxMjU1LjAwMDYwMCIsImhpIjoiMTc5NTA4MTMwMC4wMDA2MDAifQ",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/slack-plugin",
@@ -870,7 +870,7 @@
                 "hash": "sha256:75c22e9bb16d0c314aa9fe51d197094767cdc56dc5e5c35295ea9b1255ffe9e8"
               }
             ],
-            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjEzMGRlOTA5NGI2NmJiNWEiLCJ0IjoiMTc5NDk0MjU1NS4wMDAyMDAiLCJoaSI6IjE3OTQ5NDI2MDAuMDAwMjAwIn0",
+            "cursor": "eyJ2IjoyLCJzIjoiZGlyZWN0IiwiYiI6IjEzMGRlOTA5NGI2NmJiNWEiLCJvIjoiNmI4MTI2NmJkNTkxNzJjMCIsInQiOiIxNzk0OTQyNTU1LjAwMDIwMCIsImhpIjoiMTc5NDk0MjYwMC4wMDAyMDAifQ",
             "more": false,
             "trust": "untrusted",
             "plugin": "@we-the-rebel-alliance/slack-plugin",

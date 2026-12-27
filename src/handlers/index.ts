@@ -4,7 +4,7 @@
  * Every method is the plugin's own read or write. Slack's MCP tools stay the vendor's: the manifest declares them as
  * `mcp:<tool>` and this table has no entry for one, because their server owns them.
  */
-import type { AccountProfile, AccountTelemetry } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import type { AccountProfile, AccountStatus, AccountTelemetry } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { SlackOptions } from "../options.ts"
@@ -70,6 +70,8 @@ export interface HandlerContext {
   readonly directNow?: (() => number) | undefined
   /** Shared session-scoped cache of conversation kinds from `conversations.info`, read by `classifyMcpCall`. */
   readonly conversations?: ConversationCache | undefined
+  /** Optional listener invoked with computed account statuses so quiet skills activate/deactivate dynamically. */
+  readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void) | undefined
 }
 
 /** Every handler, by the method name the manifest declares. */

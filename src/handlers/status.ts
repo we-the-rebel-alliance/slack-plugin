@@ -89,6 +89,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     }
   }
   const accounts = accountStatuses(context.profiles, signals)
+  context.onStatuses?.(accounts)
   const recordable = accounts.filter((account) => !pendingAliases.has(account.alias))
   if (recordable.length > 0) context.accountEvents.record(recordable, options.trace)
   const connecting = pendingAliases.size > 0

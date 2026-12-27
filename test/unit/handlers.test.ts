@@ -684,7 +684,12 @@ test("Decision 0091: Slack message events carry kind message and channel_id/ts i
           assert.ok(all.every((event) => event.ids !== undefined && Object.hasOwn(event.ids, key)), `${action.id}: every message event carries ids.${key}`)
         }
       }
-      if (binding.promptField !== undefined) assert.equal(Object.hasOwn(binding.input, binding.promptField), false)
+      if (binding.promptField !== undefined) {
+        assert.equal(Object.hasOwn(binding.input, binding.promptField), false)
+        const properties = action.input?.properties as Readonly<Record<string, { readonly type?: string }>> | undefined
+        const promptSchema = properties?.[binding.promptField]
+        assert.equal(promptSchema?.type, "string", `${action.id} promptField ${binding.promptField} must be a string property`)
+      }
     }
   }
   assert.ok(mapped >= 6, "Slack maps its message actions")
@@ -699,7 +704,7 @@ test("Decision 0091: Slack message events carry kind message and channel_id/ts i
     ])
   }
   const edit = manifest.actions.find((action) => action.id === "slack.edit")
-  assert.deepEqual(edit?.appliesTo?.sources, ["slack.workspace", "slack.direct", "slack.mentions"])
+  assert.deepEqual(edit?.appliesTo?.sources, ["slack.workspace", "slack.direct"])
   assert.deepEqual(manifest.actions.find((action) => action.id === "slack.send")?.appliesTo?.sources, ["slack.workspace", "slack.direct"])
   assert.deepEqual(manifest.actions.find((action) => action.id === "slack.channel-invite")?.appliesTo?.sources, ["slack.workspace"])
   assert.equal(manifest.actions.find((action) => action.id === "slack.revoke")?.appliesTo, undefined)

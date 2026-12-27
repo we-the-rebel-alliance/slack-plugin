@@ -16,6 +16,7 @@ import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 import { bindingOf, MAX_BYTES, PLUGIN_PACKAGE } from "./events-list.ts"
 import { CONVERSATION_ID, cut, isTs, kindOfChannel, micros, tsOf } from "./messages.ts"
+import { ownerDigest } from "./principal.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
 const MENTIONS_SOURCE = "mentions"
@@ -112,6 +113,7 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
         throw failure("SOURCE_UNKNOWN", `mentions_list lists only the source "${MENTIONS_SOURCE}"`, `Leave source out, or pass "${MENTIONS_SOURCE}".`)
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      const ownerHash = ownerDigest(identity)
       const binding = bindingOf(MENTIONS_SOURCE, call.account, undefined)
       // The position is a total order: the ts, and at one ts the external id. Two mentions can share a ts, and a bare
       // ts would let the later one be treated as already read and never listed.
@@ -120,7 +122,13 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
         const decoded = decodeBoundCursor(binding, request.cursor)
         const at = decoded.ok ? decoded.state["t"] : undefined
         const id = decoded.ok ? decoded.state["id"] : undefined
-        if (typeof at !== "string" || !isTs(at) || (id !== undefined && typeof id !== "string")) {
+        const owner = decoded.ok ? decoded.state["o"] : undefined
+        if (
+          typeof at !== "string" ||
+          !isTs(at) ||
+          (id !== undefined && typeof id !== "string") ||
+          (owner !== undefined && (typeof owner !== "string" || owner !== ownerHash))
+        ) {
           throw failure("CURSOR_INVALID", "the cursor was not issued by mentions_list for this Slack account", "Read again without a cursor, with since, to start again.")
         }
         bound = { at: micros(at), ...(id === undefined ? {} : { id }) }
@@ -179,7 +187,7 @@ export function mentionsListHandler(context: HandlerContext): MethodHandler {
         last = { at: item.at, id: item.event.external_id }
         consumed++
       }
-      const cursor = encodeBoundCursor(binding, { t: tsOf(last.at), ...(last.id === undefined ? {} : { id: last.id }) })
+      const cursor = encodeBoundCursor(binding, { o: ownerHash, t: tsOf(last.at), ...(last.id === undefined ? {} : { id: last.id }) })
       const extras: PageExtras = { plugin: PLUGIN_PACKAGE, asOf: context.provider.asOf(), ...(refused.length === 0 ? {} : { refused }) }
       return eventsListResult({ source: MENTIONS_SOURCE, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, events, cursor, consumed < listed.length, extras)
     },
