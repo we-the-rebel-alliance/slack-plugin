@@ -1909,7 +1909,7 @@ test("two accounts with the same subject and messages stay isolated, reject swap
     calls: [],
   })
   let stateA = makeState("T0ALPHA0001", "Alpha", "alpha.slack.com", "U0SAME00001", "Ana", "C0ALPHA0001", "1797725005.000100", "Alpha workspace message")
-    let stateB = makeState("T0BETA00002", "Beta", "beta.slack.com", "U0SAME00001", "Ana", "C0BETA00002", "1797725006.000100", "Beta workspace message")
+  let stateB = makeState("T0BETA00002", "Beta", "beta.slack.com", "U0SAME00001", "Ana", "C0BETA00002", "1797725006.000100", "Beta workspace message")
   const revoked = new Set<string>()
   const options = readOptions({ accounts: { a111111111111: { mode: "broker" }, a222222222222: { mode: "broker" } } })
   const provider = createSlackProvider(
