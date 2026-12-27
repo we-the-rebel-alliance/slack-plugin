@@ -71,12 +71,12 @@ every time on direct calls.
   with one Slack workspace per account alias.
 - **Not for:** Slack itself, its API, its MCP server or its web app, which Slack runs; or the plugin contract and the
   OpenCode host, which `we-the-rebel-alliance/plugin-contract` and OpenCode hold.
-- **Publishes:** a GitHub Release at `v<version>` with `we-the-rebel-alliance-slack-plugin-0.0.N-beta.tgz` (the package
+- **Publishes:** a GitHub Release at `v<version>` with `we-the-rebel-alliance-slack-plugin-<version>.tgz` (the package
   `@we-the-rebel-alliance/slack-plugin`, with its contract manifest at schema version 2, connection presentation,
   icons and the OpenCode plugin entry),
-  `conformance.json` and `SHA256SUMS`; no npm package. The beta line is `0.0.N-beta`, and the version `package.json`
+  `conformance.json` and `SHA256SUMS`; no npm package. The beta line is `0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.1`, pinned by tag in `package.json`; OpenCode,
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.2`, pinned by tag in `package.json`; OpenCode,
   with `@opencode/plugin` and `@opencode/sdk` supplied for the beta target build; and Slack's hosted MCP server at
   `https://mcp.slack.com/mcp` and its Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it: a managed host or a person's own OpenCode.
@@ -134,7 +134,7 @@ every time on direct calls.
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.1
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL

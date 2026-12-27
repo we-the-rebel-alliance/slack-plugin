@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FNQBAVJJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4VZBSUNF.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7426,14 +7426,14 @@ function stripTraceHeaders(headers) {
   return result;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TYAMFMND.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JVI4A6SX.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-P7A5IKOO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YUHYMZKW.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16058,7 +16058,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OM63PN5R.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KC2I77QS.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16814,7 +16814,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5RTOD32Q.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Z445PD3O.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17426,7 +17426,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PHDEYVKM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UZUEG4OI.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -17548,7 +17548,7 @@ function secretKinds(text5) {
   return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Y7PNVUWT.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2ZQIGAGC.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18978,7 +18978,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MX5ICS2U.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MPLSCPJA.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18999,7 +18999,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LZWHDFBY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TO7OBW3B.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -19051,7 +19051,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SMQB65C4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-C6J7LBZ3.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19098,7 +19098,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FQVOPKL7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OINHUKXY.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19145,7 +19145,7 @@ function decodeBoundCursor(binding, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-O4IZCV2A.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FKXAHK5J.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -20051,7 +20051,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GQAGAMHA.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4U4OATFR.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20245,7 +20245,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RUDZEFQM.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-K2EKB2UF.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -21186,7 +21186,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-SQ47OYQ3.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-S3WR6SAF.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -21979,7 +21979,7 @@ function resolveCredential(profile, env = process.env) {
   return { ok: false, problems: [`options.accounts.${profile.alias}.credential.kind: must be "env" or "pasted"`] };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WX6AOJA4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4HUJT3W6.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -22417,7 +22417,7 @@ function createAccountTelemetry(manifest2, wiring) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OGOIHS7L.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-GTNI2NZN.js
 var ACCESS_LEVELS = ["all", "ask-changes", "read-only"];
 var DEFAULT_ACCESS = "all";
 function accessLevel(options = {}) {
@@ -22600,14 +22600,14 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YQMWBMRH.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-4D7S2K5R.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UN4X4ZN6.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ELJ4ZUPH.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-AQ6ODI5Y.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-5LFDT4MC.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -22628,7 +22628,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-K3OCZ4OF.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-76CZTD2L.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -22790,7 +22790,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2M55E3LV.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-67KCGCJO.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -22931,7 +22931,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DYPB7UFQ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PP7MV46M.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -23362,11 +23362,12 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-HYQPT2ZO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KZWBU5EH.js
 import { createHash as createHash6, randomBytes as randomBytes2, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { createHmac } from "node:crypto";
 var plain7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var MAX_MEASUREMENT_CALLS = 4096;
 var MAX_CALL_ID = 256;
@@ -23503,6 +23504,37 @@ async function measureHostExecution(capability, request) {
   } catch {
     return { ok: false };
   }
+}
+var WRITE_ONLY_MARKER_PREFIX = "[writeOnly:hmac:";
+function isRecord2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function canonicalForHmac(value) {
+  if (value === null || value === void 0) return "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") return Number.isFinite(value) ? JSON.stringify(value) : "null";
+  if (typeof value === "string") return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((item2) => canonicalForHmac(item2)).join(",")}]`;
+  if (typeof value === "object") {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalForHmac(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(String(value));
+}
+function hmacMarker(value, key) {
+  const tag = createHmac("sha256", key).update(canonicalForHmac(value), "utf8").digest("hex");
+  return `${WRITE_ONLY_MARKER_PREFIX}${tag}]`;
+}
+function marksWriteOnly(node2, seen) {
+  if (typeof node2 !== "object" || node2 === null || seen.has(node2)) return false;
+  seen.add(node2);
+  if (Array.isArray(node2)) return node2.some((item2) => marksWriteOnly(item2, seen));
+  const record6 = node2;
+  return record6["writeOnly"] === true || Object.values(record6).some((held) => marksWriteOnly(held, seen));
+}
+function redactWriteOnly(value, schema, key) {
+  if (value === void 0 || !isRecord2(schema) || !marksWriteOnly(schema, /* @__PURE__ */ new Set())) return value;
+  return hmacMarker(value, key);
 }
 var PLAN_TTL_MS = 15 * 6e4;
 var PLAN_ID_BYTES = 16;
@@ -23737,6 +23769,7 @@ CREATE TABLE IF NOT EXISTS executions (
   preview_digest TEXT NOT NULL,
   plan_json TEXT,
   plan_bytes INTEGER NOT NULL DEFAULT 0,
+  has_secret INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL CHECK (state IN ('planned','reserved','executing','succeeded','failed','uncertain')),
   claimant TEXT,
   claim_epoch INTEGER NOT NULL DEFAULT 0,
@@ -24055,6 +24088,7 @@ function openUnavailableExecutionJournal(path, reason, next = "Fix or remove the
     planOwner: () => void 0,
     reserve: unavailable,
     accountOf: () => void 0,
+    planHasSecret: () => false,
     check: unavailable,
     release: () => {
     },
@@ -24100,6 +24134,7 @@ function openExecutionJournal(options) {
       db.exec("PRAGMA busy_timeout = 5000");
       db.exec("PRAGMA journal_mode = WAL");
       db.exec("PRAGMA synchronous = FULL");
+      db.exec("PRAGMA secure_delete = ON");
       db.exec(SCHEMA);
       break;
     } catch (error2) {
@@ -24116,20 +24151,79 @@ function openExecutionJournal(options) {
     }
   }
   hardenJournalPermissions(path, hardenDir);
-  const columns = new Set(db.prepare("PRAGMA table_info(executions)").all().map((column) => column.name));
-  for (const column of ["actor_expires_at", "credential_expires_at", "authority_expires_at", "max_cost_usd_micros", "cost_bound_micros"]) {
-    if (!columns.has(column)) db.exec(`ALTER TABLE executions ADD COLUMN ${column} INTEGER`);
+  const requiredColumns = [
+    "actor_expires_at",
+    "credential_expires_at",
+    "authority_expires_at",
+    "max_cost_usd_micros",
+    "cost_bound_micros",
+    "owner",
+    "owner_pid",
+    "owner_start",
+    "owner_instance",
+    "authority_source",
+    "operation_id",
+    "has_secret"
+  ];
+  const columnsOf2 = () => new Set(db.prepare("PRAGMA table_info(executions)").all().map((column) => column.name));
+  const initialColumns = columnsOf2();
+  if (requiredColumns.some((column) => !initialColumns.has(column))) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const columns = columnsOf2();
+      for (const column of ["actor_expires_at", "credential_expires_at", "authority_expires_at", "max_cost_usd_micros", "cost_bound_micros"]) {
+        if (!columns.has(column)) db.exec(`ALTER TABLE executions ADD COLUMN ${column} INTEGER`);
+      }
+      if (!columns.has("owner")) db.exec("ALTER TABLE executions ADD COLUMN owner TEXT NOT NULL DEFAULT 'door'");
+      for (const column of ["owner_pid", "owner_start", "owner_instance"]) {
+        if (!columns.has(column)) db.exec(`ALTER TABLE executions ADD COLUMN ${column} ${column === "owner_pid" ? "INTEGER" : "TEXT"}`);
+      }
+      if (!columns.has("authority_source")) db.exec("ALTER TABLE executions ADD COLUMN authority_source TEXT");
+      if (!columns.has("operation_id")) db.exec("ALTER TABLE executions ADD COLUMN operation_id TEXT");
+      if (!columns.has("has_secret")) db.exec("ALTER TABLE executions ADD COLUMN has_secret INTEGER NOT NULL DEFAULT 0");
+      db.exec("COMMIT");
+    } catch (error2) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+      }
+      db.close();
+      throw error2;
+    }
   }
-  if (!columns.has("owner")) db.exec("ALTER TABLE executions ADD COLUMN owner TEXT NOT NULL DEFAULT 'door'");
-  for (const column of ["owner_pid", "owner_start", "owner_instance"]) {
-    if (!columns.has(column)) db.exec(`ALTER TABLE executions ADD COLUMN ${column} ${column === "owner_pid" ? "INTEGER" : "TEXT"}`);
-  }
-  if (!columns.has("authority_source")) db.exec("ALTER TABLE executions ADD COLUMN authority_source TEXT");
-  if (!columns.has("operation_id")) db.exec("ALTER TABLE executions ADD COLUMN operation_id TEXT");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS executions_operation_id ON executions(operation_id) WHERE operation_id IS NOT NULL");
+  const checkpointTruncate = () => {
+    try {
+      db.exec("PRAGMA busy_timeout = 0");
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } catch {
+    } finally {
+      try {
+        db.exec("PRAGMA busy_timeout = 5000");
+      } catch {
+      }
+    }
+  };
+  const userVersionRow = db.prepare("PRAGMA user_version").get();
+  if ((userVersionRow?.user_version ?? 0) < 1) {
+    try {
+      db.exec("PRAGMA busy_timeout = 0");
+      db.exec("UPDATE executions SET plan_json = NULL, plan_bytes = 0 WHERE state IN ('succeeded','failed','uncertain') AND (plan_json IS NOT NULL OR plan_bytes != 0)");
+      db.exec("VACUUM");
+      db.exec("PRAGMA user_version = 1");
+    } catch {
+    } finally {
+      try {
+        db.exec("PRAGMA busy_timeout = 5000");
+      } catch {
+      }
+    }
+  }
+  checkpointTruncate();
   const now = options.now ?? Date.now;
   const workerId = options.workerId ?? randomUUID3();
   const journalInstance = randomUUID3();
+  const writeOnlyKey = randomBytes2(32);
   const planTtlMs = Math.min(options.planTtlMs ?? PLAN_TTL_MS, PLAN_TTL_MS);
   const resultMaxBytes = Math.min(options.resultMaxBytes ?? RESULT_MAX_BYTES, 1048576);
   const tombstoneMs = Math.max(options.tombstoneMs ?? DEFAULT_TOMBSTONE_MS, 0);
@@ -24149,10 +24243,10 @@ function openExecutionJournal(options) {
   };
   const rowOf = (planId) => db.prepare("SELECT * FROM executions WHERE plan_id = ?").get(planId);
   const update = (sql, ...params) => Number(db.prepare(sql).run(...params).changes);
-  const insertPlanRow = (planId, owner, binding, costBoundMicros, inputDigest, previewDigest, planText, at, expiresAt) => {
+  const insertPlanRow = (planId, owner, binding, costBoundMicros, inputDigest, previewDigest, planText, hasSecret, at, expiresAt) => {
     db.prepare(
-      `INSERT INTO executions (plan_id, owner, owner_pid, owner_start, owner_instance, authority_source, package, plugin, manifest, action, capability, preview_method, commit_method, consumer, account, principal_json, tenant, credential, policy_version, authority_json, targets_json, effects_json, max_cost_usd_micros, cost_bound_micros, input_digest, preview_digest, plan_json, plan_bytes, state, claim_epoch, created_at, updated_at, expires_at, actor_expires_at, credential_expires_at, authority_expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', 0, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO executions (plan_id, owner, owner_pid, owner_start, owner_instance, authority_source, package, plugin, manifest, action, capability, preview_method, commit_method, consumer, account, principal_json, tenant, credential, policy_version, authority_json, targets_json, effects_json, max_cost_usd_micros, cost_bound_micros, input_digest, preview_digest, plan_json, plan_bytes, has_secret, state, claim_epoch, created_at, updated_at, expires_at, actor_expires_at, credential_expires_at, authority_expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', 0, ?, ?, ?, ?, ?, ?)`
     ).run(
       planId,
       owner,
@@ -24182,6 +24276,7 @@ function openExecutionJournal(options) {
       previewDigest,
       planText,
       Buffer.byteLength(planText),
+      hasSecret ? 1 : 0,
       at,
       at,
       expiresAt,
@@ -24190,14 +24285,14 @@ function openExecutionJournal(options) {
       binding.authorityExpiresAt
     );
   };
-  const insertGrant = (claims, planId, kind, at) => {
+  const insertGrant = (claims, planId, kind, at, digest2 = claims.digest) => {
     const receipt = {
       aud: claims.aud,
       consumer: claims.consumer,
       capability: claims.capability,
       account: claims.account,
       act: claims.act,
-      digest: claims.digest,
+      digest: digest2,
       manifest: claims.manifest,
       iat: claims.iat,
       exp: claims.exp,
@@ -24233,16 +24328,17 @@ function openExecutionJournal(options) {
     return void 0;
   };
   const markFailed = (row, at, error2) => {
-    db.prepare("UPDATE executions SET state = 'failed', claimant = NULL, dispatched = 0, result_json = NULL, result_bytes = NULL, failure_json = ?, claim_epoch = claim_epoch + 1, updated_at = ? WHERE plan_id = ?").run(failureJson(error2, at), at, row.plan_id);
+    db.prepare("UPDATE executions SET state = 'failed', claimant = NULL, dispatched = 0, plan_json = NULL, plan_bytes = 0, result_json = NULL, result_bytes = NULL, failure_json = ?, claim_epoch = claim_epoch + 1, updated_at = ? WHERE plan_id = ?").run(failureJson(error2, at), at, row.plan_id);
   };
   const markUncertain = (row, at, error2) => {
-    db.prepare("UPDATE executions SET state = 'uncertain', claimant = NULL, result_json = NULL, result_bytes = NULL, failure_json = ?, claim_epoch = claim_epoch + 1, updated_at = ? WHERE plan_id = ?").run(failureJson(error2, at), at, row.plan_id);
+    db.prepare("UPDATE executions SET state = 'uncertain', claimant = NULL, plan_json = NULL, plan_bytes = 0, result_json = NULL, result_bytes = NULL, failure_json = ?, claim_epoch = claim_epoch + 1, updated_at = ? WHERE plan_id = ?").run(failureJson(error2, at), at, row.plan_id);
   };
   const pruneAt = (at) => {
     const expiredPlans = update("DELETE FROM executions WHERE state IN ('planned','reserved') AND expires_at <= ? AND grant_jti IS NULL", at);
     const records = update("DELETE FROM executions WHERE state IN ('succeeded','failed') AND updated_at + ? <= ?", tombstoneMs, at);
+    const cleared = update("UPDATE executions SET plan_json = NULL, plan_bytes = 0 WHERE state IN ('succeeded','failed','uncertain') AND (plan_json IS NOT NULL OR plan_bytes != 0)");
     const grants = update("DELETE FROM grant_uses WHERE expires_at <= ? AND jti NOT IN (SELECT grant_jti FROM executions WHERE grant_jti IS NOT NULL)", at);
-    return { records: records + expiredPlans, grants };
+    return { records: records + expiredPlans, grants, cleared };
   };
   const storedResultOf = (row) => stripTopLevelUsage(parseJson(row.result_json));
   const claimOfRow = (row, consumedGrantJti) => ({
@@ -24271,7 +24367,7 @@ function openExecutionJournal(options) {
       if (binding.revoked) return revokedRefusal();
       const planId = record6.planId ?? mintPlanId();
       if (typeof planId !== "string" || planId.length === 0 || planId.length > 256) return refuse("PLAN_INVALID", "the plan id is not usable", "Use a minted plan id.");
-      const input = inputDigestOf(record6.input);
+      const input = inputDigestOf(record6.inputSchema !== void 0 ? redactWriteOnly(record6.input, record6.inputSchema, writeOnlyKey) : record6.input);
       if (!input.ok) return input;
       const planInfo = jsonText(record6.plan, "the plan answer");
       if (!planInfo.ok) return planInfo;
@@ -24281,9 +24377,11 @@ function openExecutionJournal(options) {
       const previewDigest = previewDigestOf(planObject);
       const costBound = planCostBoundMicros(binding, planObject);
       if (!costBound.ok) return costBound;
-      return transaction(() => {
+      let prunedAny = false;
+      const outcome = transaction(() => {
         const at = now();
-        pruneAt(at);
+        const pruned = pruneAt(at);
+        prunedAny = pruned.records > 0 || pruned.grants > 0 || pruned.cleared > 0;
         const ttl = Math.min(Math.max(record6.ttlMs ?? planTtlMs, 1), PLAN_TTL_MS);
         const requestedExpiry = record6.expiresAt ?? at + ttl;
         if (!Number.isFinite(requestedExpiry)) return refuse("PLAN_INVALID", "the plan expiry is not a time in milliseconds", "Pass an expiry in epoch milliseconds.");
@@ -24291,9 +24389,11 @@ function openExecutionJournal(options) {
         const expiresAt = boundExpiry === void 0 ? Math.min(requestedExpiry, at + PLAN_TTL_MS) : Math.min(requestedExpiry, boundExpiry, at + PLAN_TTL_MS);
         if (expiresAt <= at || boundExpiry !== void 0 && boundExpiry <= at) return refuse("PLAN_INVALID", "the plan expires before it can be committed", "Ask the host for fresh authority and preview again.");
         if (rowOf(planId) !== void 0) return refuse("PLAN_INVALID", `a plan with id '${planId}' already exists`, "Use a fresh planId; never reuse a live or tombstoned id.");
-        insertPlanRow(planId, "door", binding, costBound.costBoundMicros, input.digest, previewDigest, planInfo.text, at, expiresAt);
+        insertPlanRow(planId, "door", binding, costBound.costBoundMicros, input.digest, previewDigest, planInfo.text, record6.hasSecret === true, at, expiresAt);
         return { ok: true, planId, expiresAt };
       });
+      if (prunedAny) checkpointTruncate();
+      return outcome;
     },
     joinPlan(record6, joinOptions = {}) {
       const normalized = normalizeBinding(record6);
@@ -24302,7 +24402,7 @@ function openExecutionJournal(options) {
       if (binding.revoked) return revokedRefusal();
       const planId = record6.planId ?? mintPlanId();
       if (typeof planId !== "string" || planId.length === 0 || planId.length > 256) return refuse("PLAN_INVALID", "the plan id is not usable", "Use a minted plan id.");
-      const input = inputDigestOf(record6.input);
+      const input = inputDigestOf(record6.inputSchema !== void 0 ? redactWriteOnly(record6.input, record6.inputSchema, writeOnlyKey) : record6.input);
       if (!input.ok) return input;
       const planInfo = jsonText(record6.plan, "the plan answer");
       if (!planInfo.ok) return planInfo;
@@ -24329,7 +24429,7 @@ function openExecutionJournal(options) {
           }
           return { ok: true, planId, owner: existing.owner, joined: true };
         }
-        insertPlanRow(planId, owner, binding, costBound.costBoundMicros, input.digest, previewDigest, planInfo.text, at, expiresAt);
+        insertPlanRow(planId, owner, binding, costBound.costBoundMicros, input.digest, previewDigest, planInfo.text, record6.hasSecret === true, at, expiresAt);
         return { ok: true, planId, owner, joined: false };
       });
     },
@@ -24338,7 +24438,8 @@ function openExecutionJournal(options) {
       return row?.owner;
     },
     reserve(planId, context) {
-      return transaction(() => {
+      let removedContent = false;
+      const outcome = transaction(() => {
         const at = now();
         const row = rowOf(planId);
         if (row === void 0) return refuse("PLAN_INVALID", `there is no plan '${planId}'`, "Plan again and commit with the planId it answers.");
@@ -24348,16 +24449,22 @@ function openExecutionJournal(options) {
         if (!sameIdentity(row, context)) return refuse("PERMISSION_DENIED", "this caller, consumer or account does not match the plan", "Ask the same person and consumer to continue this plan.");
         if (context.revoked === true || !sameAuthority(row, context)) return refuse("PLAN_INVALID", "the plan's authority, expiry, policy, cost ceiling or target changed; a new review is required", "Preview the action again and ask the person to confirm the new plan.");
         if (bindingExpired(row, at)) {
-          if (row.state === "planned" || row.state === "reserved") markFailed(row, at, { code: "PLAN_INVALID", what: "the plan expired with its bound actor, credential or authority" });
+          if (row.state === "planned" || row.state === "reserved") {
+            markFailed(row, at, { code: "PLAN_INVALID", what: "the plan expired with its bound actor, credential or authority" });
+            removedContent = true;
+          }
           if (row.state === "planned" || row.state === "reserved" || row.state === "succeeded") {
             return refuse("PLAN_INVALID", `the plan '${planId}' expired with its bound actor, credential or authority`, "Preview the action again and ask the person to confirm the new plan.");
           }
         }
-        const storedBounds = spendBoundsOfRow(row);
-        if (!storedBounds.ok) return storedBounds;
+        if (row.state === "planned" || row.state === "reserved" || row.state === "executing") {
+          const storedBounds = spendBoundsOfRow(row);
+          if (!storedBounds.ok) return storedBounds;
+        }
         if (row.state === "planned") {
           if (row.expires_at <= at) {
             markFailed(row, at, { code: "PLAN_INVALID", what: "the plan expired before it was committed" });
+            removedContent = true;
             return refuse("PLAN_INVALID", `the plan '${planId}' expired before it was committed`, "Plan again and commit with the new planId.");
           }
           const token = randomUUID3();
@@ -24371,6 +24478,7 @@ function openExecutionJournal(options) {
         if (row.state === "reserved") {
           if (row.expires_at <= at) {
             markFailed(row, at, { code: "PLAN_INVALID", what: "the stale reservation expired before dispatch" });
+            removedContent = true;
             return refuse("PLAN_INVALID", `the plan '${planId}' expired`, "Plan again and commit with the new planId.");
           }
           return refuse("PLAN_USED", `the plan '${planId}' is already reserved by another call`, "Wait for the call, or plan again to make a new one.");
@@ -24400,9 +24508,14 @@ function openExecutionJournal(options) {
         }
         return refuse("PLAN_INVALID", `the plan '${planId}' cannot be committed`, "Plan again.");
       });
+      if (removedContent) checkpointTruncate();
+      return outcome;
     },
     accountOf(planId) {
       return rowOf(planId)?.account;
+    },
+    planHasSecret(planId) {
+      return rowOf(planId)?.has_secret === 1;
     },
     measurementRequest(claim2, phase = "result") {
       const row = rowOf(claim2.planId);
@@ -24417,8 +24530,10 @@ function openExecutionJournal(options) {
         return refuse("PLAN_INVALID", "the plan's authority, expiry, policy, cost ceiling or target changed; a new review is required", "Preview the action again and ask the person to confirm the new plan.");
       }
       if (bindingExpired(row, now())) return refuse("PLAN_INVALID", `the plan '${planId}' expired with its bound actor, credential or authority`, "Preview the action again and ask the person to confirm the new plan.");
-      const storedBounds = spendBoundsOfRow(row);
-      if (!storedBounds.ok) return storedBounds;
+      if (row.state === "planned" || row.state === "reserved" || row.state === "executing") {
+        const storedBounds = spendBoundsOfRow(row);
+        if (!storedBounds.ok) return storedBounds;
+      }
       return { ok: true };
     },
     release(reservation) {
@@ -24433,12 +24548,11 @@ function openExecutionJournal(options) {
     },
     claim(reservation, claimOptions = {}) {
       const grant = claimOptions.grant;
-      return transaction(() => {
+      let removedContent = false;
+      const outcome = transaction(() => {
         const at = now();
         const row = rowOf(reservation.planId);
         if (row === void 0) return refuse("PLAN_INVALID", `there is no plan '${reservation.planId}'`, "Plan again and commit with the planId it answers.");
-        const storedBounds = spendBoundsOfRow(row, { signedGrant: grant !== void 0 });
-        if (!storedBounds.ok) return storedBounds;
         if (reservation.replay) {
           if (row.state !== "succeeded") return refuse("PLAN_USED", `the plan '${reservation.planId}' is no longer completed`, "Use an authorised status lookup.");
           if (bindingExpired(row, at)) {
@@ -24454,11 +24568,14 @@ function openExecutionJournal(options) {
           }
           return { ok: true, kind: "replayed", planId: row.plan_id, result: storedResultOf(row) };
         }
+        const storedBounds = spendBoundsOfRow(row, { signedGrant: grant !== void 0 });
+        if (!storedBounds.ok) return storedBounds;
         if (row.state !== "reserved" || row.claimant !== reservation.claimant || row.claim_epoch !== reservation.epoch) {
           return refuse("PLAN_USED", `the reservation for '${reservation.planId}' is stale or fenced`, "Plan again; an abandoned reservation never dispatches.");
         }
         if (bindingExpired(row, at) || row.expires_at <= at) {
           markFailed(row, at, { code: "PLAN_INVALID", what: "the plan expired with its bound actor, credential or authority before execution intent" });
+          removedContent = true;
           return refuse("PLAN_INVALID", `the plan '${reservation.planId}' expired before execution intent`, "Plan again and ask the person to confirm the new plan.");
         }
         if (grant !== void 0) {
@@ -24483,9 +24600,12 @@ function openExecutionJournal(options) {
         const claimed = rowOf(row.plan_id);
         return { ok: true, kind: "executing", claim: claimOfRow(claimed, grant?.jti) };
       });
+      if (removedContent) checkpointTruncate();
+      return outcome;
     },
     beginDispatch(claim2, options2 = {}) {
-      return transaction(() => {
+      let removedContent = false;
+      const outcome = transaction(() => {
         const at = now();
         const row = rowOf(claim2.planId);
         if (row === void 0) return refuse("PLAN_INVALID", `there is no plan '${claim2.planId}'`, "Use an authorised status lookup.");
@@ -24494,37 +24614,46 @@ function openExecutionJournal(options) {
         }
         if (bindingExpired(row, at)) {
           markFailed(row, at, { code: "PLAN_INVALID", what: "the bound actor, credential or authority expired before dispatch" });
+          removedContent = true;
           return refuse("PLAN_INVALID", `the plan '${claim2.planId}' expired with its bound actor, credential or authority before dispatch; nothing ran`, "Preview again and ask the person to confirm the new plan.");
         }
         const storedBounds = spendBoundsOfRow(row);
         if (!storedBounds.ok) {
           markFailed(row, at, { code: storedBounds.code, what: storedBounds.what });
+          removedContent = true;
           return refuse(storedBounds.code, `${storedBounds.what}; nothing ran`, storedBounds.next);
         }
         if (storedBounds.spend && row.authority_source !== "plugin-local" && options2.measurementAvailable !== true) {
           markFailed(row, at, { code: "UNAVAILABLE", what: "trusted host measurement is unavailable before dispatch" });
+          removedContent = true;
           return refuse("UNAVAILABLE", `the trusted host measurement for '${claim2.planId}' is unavailable before dispatch; nothing ran`, "Configure the host measurement capability for this exact execution, then preview again.");
         }
         if (row.grant_jti !== null) {
           const grantUse = db.prepare("SELECT expires_at FROM grant_uses WHERE jti = ?").get(row.grant_jti);
           if (grantUse === void 0) {
             markFailed(row, at, { code: "GRANT_INVALID", what: "the required grant receipt is missing before dispatch" });
+            removedContent = true;
             return refuse("GRANT_INVALID", `the required grant receipt for '${claim2.planId}' is missing before dispatch; nothing ran`, "Reconcile the journal and ask the host for a fresh grant before a new plan.");
           }
           if (row.expires_at <= at || grantUse.expires_at <= at) {
             markFailed(row, at, { code: "PLAN_INVALID", what: "the plan or its grant expired before dispatch" });
+            removedContent = true;
             return refuse("PLAN_INVALID", `the plan '${claim2.planId}' or its grant expired before dispatch; nothing ran`, "Preview again and ask the person to confirm the new plan and grant.");
           }
         } else if (row.expires_at <= at) {
           markFailed(row, at, { code: "PLAN_INVALID", what: "the plan expired before dispatch" });
+          removedContent = true;
           return refuse("PLAN_INVALID", `the plan '${claim2.planId}' expired before dispatch; nothing ran`, "Preview again and ask the person to confirm the new plan.");
         }
         update("UPDATE executions SET dispatched = 1, updated_at = ? WHERE plan_id = ? AND state = 'executing' AND claimant = ? AND claim_epoch = ?", at, claim2.planId, claim2.claimant, claim2.epoch);
         return { ok: true };
       });
+      if (removedContent) checkpointTruncate();
+      return outcome;
     },
     complete(claim2, result, options2 = {}) {
-      return transaction(() => {
+      let removedContent = false;
+      const outcome = transaction(() => {
         const at = now();
         const row = rowOf(claim2.planId);
         if (row === void 0) return refuse("PLAN_INVALID", `there is no plan '${claim2.planId}'`, "Use an authorised status lookup.");
@@ -24534,6 +24663,7 @@ function openExecutionJournal(options) {
         const storedBounds = spendBoundsOfRow(row);
         if (!storedBounds.ok) {
           markUncertain(row, at, { code: storedBounds.code, what: storedBounds.what, next: storedBounds.next });
+          removedContent = true;
           return refuse(storedBounds.code, `${storedBounds.what}; outcome uncertain`, storedBounds.next);
         }
         let text5 = "";
@@ -24550,6 +24680,7 @@ function openExecutionJournal(options) {
           bytes = Buffer.byteLength(text5);
         } catch {
           markUncertain(row, at, { code: "SCHEMA_VIOLATION", what: "the execution result is not JSON" });
+          removedContent = true;
           return refuse("SCHEMA_VIOLATION", "the execution result is not JSON; outcome uncertain", "Reconcile the outcome from the provider; do not retry automatically.");
         }
         const oversized = bytes > resultMaxBytes;
@@ -24559,10 +24690,12 @@ function openExecutionJournal(options) {
             request = measurementRequestOfRow(row, claim2, "result");
           } catch {
             markUncertain(row, at, { code: "UNAVAILABLE", what: "the trusted host measurement request could not be built; outcome uncertain" });
+            removedContent = true;
             return refuse("UNAVAILABLE", "the trusted host measurement request could not be built; outcome uncertain", "Reconcile the outcome from the provider; do not retry automatically.");
           }
           if (!request.ok) {
             markUncertain(row, at, { code: request.code, what: request.what, next: request.next });
+            removedContent = true;
             return refuse(request.code, `${request.what}; outcome uncertain`, request.next);
           }
           let measured;
@@ -24570,27 +24703,35 @@ function openExecutionJournal(options) {
             measured = validateHostMeasurement(options2.measurement, request.request);
           } catch {
             markUncertain(row, at, { code: "UNAVAILABLE", what: "the trusted host measurement could not be validated; outcome uncertain" });
+            removedContent = true;
             return refuse("UNAVAILABLE", "the trusted host measurement could not be validated; outcome uncertain", "Reconcile the outcome from the provider; do not retry automatically.");
           }
           if (!measured.ok) {
             markUncertain(row, at, { code: measured.code, what: measured.what, next: measured.next });
+            removedContent = true;
             return refuse(measured.code, `${measured.what}; outcome uncertain`, measured.next);
           }
           if (measured.micros > storedBounds.bound) {
             markUncertain(row, at, { code: "BUDGET_EXCEEDED", what: "the trusted host measured usage exceeds the approved cost bound; outcome uncertain" });
+            removedContent = true;
             return refuse("BUDGET_EXCEEDED", "the trusted host measured usage exceeds the approved cost bound; outcome uncertain", "Review a new bound before any new attempt; do not retry this plan.");
           }
           if (measured.micros > storedBounds.ceiling) {
             markUncertain(row, at, { code: "BUDGET_EXCEEDED", what: "the trusted host measured usage exceeds the host cost ceiling; outcome uncertain" });
+            removedContent = true;
             return refuse("BUDGET_EXCEEDED", "the trusted host measured usage exceeds the host cost ceiling; outcome uncertain", "Review a new ceiling before any new attempt; do not retry this plan.");
           }
         }
-        update("UPDATE executions SET state = 'succeeded', result_json = ?, result_bytes = ?, failure_json = NULL, claimant = NULL, updated_at = ? WHERE plan_id = ?", oversized ? null : text5, bytes, at, claim2.planId);
+        update("UPDATE executions SET state = 'succeeded', plan_json = NULL, plan_bytes = 0, result_json = ?, result_bytes = ?, failure_json = NULL, claimant = NULL, updated_at = ? WHERE plan_id = ?", oversized ? null : text5, bytes, at, claim2.planId);
+        removedContent = true;
         return { ok: true };
       });
+      if (removedContent) checkpointTruncate();
+      return outcome;
     },
     fail(claim2, error2, options2) {
-      return transaction(() => {
+      let removedContent = false;
+      const outcome = transaction(() => {
         const at = now();
         const row = rowOf(claim2.planId);
         if (row === void 0) return refuse("PLAN_INVALID", `there is no plan '${claim2.planId}'`, "Use an authorised status lookup.");
@@ -24599,8 +24740,11 @@ function openExecutionJournal(options) {
         }
         if (row.dispatched === 1 || options2.dispatched) markUncertain(row, at, error2);
         else markFailed(row, at, error2);
+        removedContent = true;
         return { ok: true };
       });
+      if (removedContent) checkpointTruncate();
+      return outcome;
     },
     beginDirect(record6) {
       const normalized = normalizeBinding(record6);
@@ -24610,7 +24754,8 @@ function openExecutionJournal(options) {
       if (binding.effects.includes("spend")) {
         return refuse("PERMISSION_DENIED", "a spending action cannot be dispatched directly; preview and confirm the plan", "Preview the action, show its bounded cost and commit the planId the preview answers.");
       }
-      const input = inputDigestOf(record6.input);
+      const digestableInput = record6.inputSchema !== void 0 ? redactWriteOnly(record6.input, record6.inputSchema, writeOnlyKey) : record6.input;
+      const input = inputDigestOf(digestableInput);
       if (!input.ok) return input;
       const grant = record6.grant;
       const grantless = grant === void 0;
@@ -24720,6 +24865,12 @@ function openExecutionJournal(options) {
           if (existing.plan_id !== planId || !sameIdentity(existing, context)) {
             return refuse("PERMISSION_DENIED", "this operation id is already bound to another authenticated caller or request identity", "Use the original caller identity, or obtain a distinct operation id for a new operation.");
           }
+          if (digestableInput !== record6.input && existing.input_digest !== input.digest && existing.owner_instance !== journalInstance) {
+            if (existing.state === "failed") {
+              return refuse("PLAN_USED", `the direct operation '${binding.operationId}' already failed before anything was sent, and its writeOnly input cannot be compared in this process`, "Use a distinct authenticated operation id for a new approved operation.");
+            }
+            return refuse("PLAN_USED", `the direct operation '${binding.operationId}' is already ${existing.state}, and its writeOnly input cannot be compared in this process; nothing ran again`, RECONCILIATION_NEXT);
+          }
           if ((context.policyVersion ?? void 0) !== (existing.policy_version ?? void 0) || (context.maxCostUsdMicros ?? void 0) !== (existing.max_cost_usd_micros ?? void 0) || !sameJson(context.authority ?? {}, parseJson(existing.authority_json)) || !sameJson(context.targets ?? {}, parseJson(existing.targets_json)) || context.effects !== void 0 && !sameJson([...context.effects], JSON.parse(existing.effects_json)) || existing.input_digest !== input.digest) {
             return refuse("PLAN_INVALID", "this operation id is already bound to a different input, target, policy or authority", "Use the original approved input and immutable targets, or obtain a distinct operation id for a new operation.");
           }
@@ -24728,7 +24879,7 @@ function openExecutionJournal(options) {
           }
           if (existing.state === "succeeded") {
             if (existing.grant_jti === grant.jti) return refuse("GRANT_INVALID", "the grant has already been used", "Ask the host to issue a fresh single-use grant.");
-            if (!insertGrant(grant, existing.plan_id, "replay", at)) return refuse("GRANT_INVALID", "the grant has already been used", "Ask the host to issue a fresh single-use grant.");
+            if (!insertGrant(grant, existing.plan_id, "replay", at, input.digest)) return refuse("GRANT_INVALID", "the grant has already been used", "Ask the host to issue a fresh single-use grant.");
             if (existing.result_json === null) {
               return refuse("PLAN_USED", "the execution already succeeded, but its result was too large to keep for replay; nothing ran again", "Read or reconcile the result from the provider; do not repeat the change.");
             }
@@ -24746,7 +24897,7 @@ function openExecutionJournal(options) {
           }
           return refuse("PLAN_USED", `the direct operation '${binding.operationId}' is already ${existing.state}; do not retry it automatically`, RECONCILIATION_NEXT);
         }
-        if (!insertGrant(grant, planId, "direct", at)) return refuse("GRANT_INVALID", "the grant has already been used", "Ask the host to issue a fresh single-use grant.");
+        if (!insertGrant(grant, planId, "direct", at, input.digest)) return refuse("GRANT_INVALID", "the grant has already been used", "Ask the host to issue a fresh single-use grant.");
         const claimant = randomUUID3();
         const intent = canonicalJson({
           at,
@@ -24810,7 +24961,7 @@ function openExecutionJournal(options) {
     },
     recover(recoveryOptions = {}) {
       const only = recoveryOptions.planId;
-      return transaction(() => {
+      const outcome = transaction(() => {
         const at = recoveryOptions.now ?? now();
         const rows = only === void 0 ? db.prepare("SELECT * FROM executions WHERE state IN ('planned','reserved','executing')").all() : db.prepare("SELECT * FROM executions WHERE plan_id = ?").all(only);
         let expired = 0;
@@ -24839,9 +24990,12 @@ function openExecutionJournal(options) {
         }
         return { expired, reservationsFenced, nonDispatchFailed, uncertain };
       });
+      if (outcome.expired + outcome.reservationsFenced + outcome.nonDispatchFailed + outcome.uncertain > 0) checkpointTruncate();
+      return outcome;
     },
     status(planId, context) {
-      return transaction(() => {
+      let removedContent = false;
+      const outcome = transaction(() => {
         const at = now();
         const row = rowOf(planId);
         if (row === void 0) return refuse("PLAN_INVALID", `there is no execution '${planId}'`, "Check the planId; an unknown or evicted plan is never executable.");
@@ -24851,8 +25005,10 @@ function openExecutionJournal(options) {
         if (!sameIdentity(row, context)) return refuse("PERMISSION_DENIED", "this principal, consumer or account may not read this execution", "Use the principal that started the execution.");
         if (row.state === "planned" && row.expires_at <= at) {
           markFailed(row, at, { code: "PLAN_INVALID", what: "the plan expired before it was committed" });
+          removedContent = true;
         } else if (row.state === "reserved" && row.expires_at <= at) {
           markFailed(row, at, { code: "PLAN_INVALID", what: "the stale reservation expired before dispatch" });
+          removedContent = true;
         }
         const current = rowOf(planId);
         const restricted = context.revoked === true || !sameAuthority(current, context) || bindingExpired(current, at);
@@ -24880,11 +25036,16 @@ function openExecutionJournal(options) {
           }
         };
       });
+      if (removedContent) checkpointTruncate();
+      return outcome;
     },
     prune(pruneOptions = {}) {
-      return transaction(() => pruneAt(pruneOptions.now ?? now()));
+      const pruned = transaction(() => pruneAt(pruneOptions.now ?? now()));
+      if (pruned.records > 0 || pruned.grants > 0 || pruned.cleared > 0) checkpointTruncate();
+      return { records: pruned.records, grants: pruned.grants };
     },
     close() {
+      checkpointTruncate();
       try {
         db.close();
       } catch {
@@ -25009,7 +25170,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FFAWENG2.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LUXA2WGB.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -25786,7 +25947,119 @@ function guardedExecutionFail(execution, claim2, error2, dispatched) {
     return refusal("UNAVAILABLE", "the execution outcome could not be persisted; reconcile the durable execution status before any new attempt", RECONCILIATION_NEXT);
   }
 }
-function prepare(manifest2, handlers, accounts, access, agents, telemetry, telemetryWiring, options, integration, principal, hostTools, execution, executionPackage, hostExecution, authenticateInvocation, localMachine = false) {
+var PLAN_SECRET_MAX = 1e3;
+var MIN_SECRET_SEARCH_LENGTH = 8;
+function deletePlanSecret(environment, planId) {
+  const held = environment.planSecrets.get(planId);
+  if (held?.timer !== void 0) clearTimeout(held.timer);
+  environment.planSecrets.delete(planId);
+}
+function clearPlanSecrets(planSecrets) {
+  for (const held of planSecrets.values()) {
+    if (held.timer !== void 0) clearTimeout(held.timer);
+  }
+  planSecrets.clear();
+}
+function sweepExpiredPlanSecrets(environment, at) {
+  for (const [key, held] of environment.planSecrets) {
+    if (held.expiresAt <= at) deletePlanSecret(environment, key);
+  }
+}
+function storePlanSecret(environment, planId, value, expiresAt) {
+  const nowMs = Date.now();
+  sweepExpiredPlanSecrets(environment, nowMs);
+  while (environment.planSecrets.size >= PLAN_SECRET_MAX) {
+    const oldest = environment.planSecrets.keys().next().value;
+    if (oldest === void 0) break;
+    deletePlanSecret(environment, oldest);
+  }
+  const delayMs = Math.max(0, expiresAt - nowMs);
+  const timer = setTimeout(() => {
+    deletePlanSecret(environment, planId);
+  }, delayMs);
+  timer.unref?.();
+  environment.planSecrets.set(planId, { value, expiresAt, timer });
+}
+function extractPlanSecret(answer) {
+  if (answer["secret"] === void 0 || !Object.hasOwn(answer, "secret")) return { answer, hasSecret: false, secret: void 0 };
+  const secret = answer["secret"];
+  const copy = {};
+  for (const [key, held] of Object.entries(answer)) {
+    if (key === "secret") continue;
+    Object.defineProperty(copy, key, { value: held, enumerable: true, configurable: true, writable: true });
+  }
+  return { answer: copy, hasSecret: true, secret };
+}
+function collectSecretStrings(value, out) {
+  collectStrings(value, out);
+  out.sort((left, right) => right.length - left.length);
+}
+function collectStrings(value, out) {
+  if (typeof value === "string") {
+    for (const text5 of /* @__PURE__ */ new Set([value, ...value.split(/[\r\n]+/).map((line) => line.trim())])) {
+      if (text5.length >= MIN_SECRET_SEARCH_LENGTH) out.push(text5);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item2 of value) collectStrings(item2, out);
+    return;
+  }
+  if (plain32(value)) {
+    for (const held of Object.values(value)) collectStrings(held, out);
+  }
+}
+function longestFirst(secrets) {
+  return [...secrets].sort((left, right) => right.length - left.length);
+}
+function secretsContainMatch(value, secrets) {
+  if (secrets.length === 0 || value === null || value === void 0) return false;
+  if (Array.isArray(value)) return value.some((item2) => secretsContainMatch(item2, secrets));
+  if (plain32(value)) return Object.entries(value).some(([key, held]) => secretsContainMatch(key, secrets) || secretsContainMatch(held, secrets));
+  const text5 = String(value);
+  return secrets.some((secret) => secret !== "" && text5.includes(secret));
+}
+function previewFieldsWithoutContractWords(value) {
+  if (!plain32(value)) return value;
+  const copy = {};
+  for (const [key, held] of Object.entries(value)) {
+    if (key === "method" || key === "trust") continue;
+    Object.defineProperty(copy, key, { value: held, enumerable: true, configurable: true, writable: true });
+  }
+  return copy;
+}
+function replaceSecretsInValue(value, secrets, mark = "[redacted]") {
+  if (secrets.length === 0) return value;
+  if (typeof value === "string") {
+    let out = value;
+    for (const secret of longestFirst(secrets)) {
+      if (secret !== "" && out.includes(secret)) out = out.split(secret).join(mark);
+    }
+    return out;
+  }
+  if (Array.isArray(value)) {
+    let changed2 = false;
+    const next = value.map((item2) => {
+      const cleaned = replaceSecretsInValue(item2, secrets, mark);
+      if (cleaned !== item2) changed2 = true;
+      return cleaned;
+    });
+    return changed2 ? next : value;
+  }
+  if (!plain32(value)) return value;
+  let changed = false;
+  const copy = {};
+  for (const [key, held] of Object.entries(value)) {
+    const cleaned = replaceSecretsInValue(held, secrets, mark);
+    const base = replaceSecretsInValue(key, secrets, mark);
+    if (cleaned !== held || base !== key) changed = true;
+    let name = base;
+    for (let index = 2; name !== key && (Object.hasOwn(copy, name) || Object.hasOwn(value, name)); index += 1) name = `${base} ${index}`;
+    Object.defineProperty(copy, name, { value: cleaned, enumerable: true, configurable: true, writable: true });
+  }
+  return changed ? copy : value;
+}
+function prepare(manifest2, handlers, accounts, access, agents, telemetry, telemetryWiring, options, integration, principal, hostTools, execution, executionPackage, hostExecution, authenticateInvocation, localMachine = false, planSecrets = /* @__PURE__ */ new Map()) {
   return {
     name: manifest2.plugin.name,
     manifest: manifest2,
@@ -25809,7 +26082,8 @@ function prepare(manifest2, handlers, accounts, access, agents, telemetry, telem
     consecutiveInputInvalid: /* @__PURE__ */ new Map(),
     freshAsks: /* @__PURE__ */ new Set(),
     freshAskScopes: /* @__PURE__ */ new Map(),
-    grantedCalls: /* @__PURE__ */ new Set()
+    grantedCalls: /* @__PURE__ */ new Set(),
+    planSecrets
   };
 }
 function freshAskScopeKey(sessionID, action2, resources) {
@@ -26091,6 +26365,19 @@ async function prepareCall(environment, entry, raw, authorization, forceExecutio
     const binding = bindingFor(environment, entry, resolved22.alias, authorization, host2);
     const plan = environment.execution.reserve(planId, binding);
     if (!plan.ok) throw new RegisterError(refusedFromExecution(plan));
+    const hasSecret = typeof environment.execution.planHasSecret === "function" && environment.execution.planHasSecret(planId);
+    if (!plan.reservation.replay && hasSecret) {
+      sweepExpiredPlanSecrets(environment, Date.now());
+      if (!environment.planSecrets.has(planId)) {
+        try {
+          environment.execution.release(plan.reservation);
+        } catch {
+        }
+        throw new RegisterError(
+          refusal("PLAN_INVALID", `the plan '${planId}' carries an in-process secret that is no longer available`, "Preview again.")
+        );
+      }
+    }
     return {
       input,
       executionInput,
@@ -26122,6 +26409,48 @@ function normalizeOutput(entry, value) {
   }
 }
 var validationRefusals = /* @__PURE__ */ new WeakSet();
+function withoutSecrets(error2, secrets) {
+  if (secrets.length === 0) return error2;
+  const clean2 = (value) => replaceSecretsInValue(value, secrets, "redacted");
+  if (error2 instanceof RegisterError) {
+    const own2 = error2.refusal;
+    const cleaned = clean2({ what: own2.what, next: own2.next, account: own2.account, shortfall: own2.shortfall });
+    if (!secretsContainMatch({ what: own2.what, next: own2.next, account: own2.account, shortfall: own2.shortfall }, secrets)) return error2;
+    const copy = new RegisterError(
+      refusal(
+        own2.code,
+        cleaned.what,
+        cleaned.next,
+        cleaned.account === void 0 && cleaned.shortfall === void 0 ? void 0 : {
+          ...cleaned.account === void 0 ? {} : { account: cleaned.account },
+          ...cleaned.shortfall === void 0 ? {} : { shortfall: cleaned.shortfall }
+        }
+      )
+    );
+    if (validationRefusals.has(error2)) validationRefusals.add(copy);
+    return copy;
+  }
+  if (typeof error2 === "string") return clean2(error2);
+  if (typeof error2 !== "object" || error2 === null) return error2;
+  try {
+    const record6 = error2;
+    const fieldsOf = (held) => {
+      const kept = {};
+      for (const key of ["code", "what", "next", "account"]) if (typeof held[key] === "string") kept[key] = clean2(held[key]);
+      const rawShortfall = held["shortfall"];
+      if (plain32(rawShortfall) && typeof rawShortfall["what"] === "string") {
+        const shortfall = shortfallOf({ ...rawShortfall, what: clean2(rawShortfall["what"]) });
+        if (shortfall !== void 0) kept["shortfall"] = clean2(shortfall);
+      }
+      return kept;
+    };
+    const message2 = typeof record6["message"] === "string" ? record6["message"] : String(error2);
+    const data = record6["data"];
+    return Object.assign(new Error(clean2(message2)), fieldsOf(record6), plain32(data) ? { data: fieldsOf(data) } : {});
+  } catch {
+    return new Error("the handler failed with an error that cannot be read");
+  }
+}
 function schemaViolationRefusal(what) {
   const error2 = new RegisterError(refusal("SCHEMA_VIOLATION", what, "Report it to the plugin's maintainers."));
   validationRefusals.add(error2);
@@ -26212,14 +26541,6 @@ function postDispatchFailure(entry, error2, secret, completed) {
     RECONCILIATION_NEXT
   );
 }
-function containsSecretValue(value, secret) {
-  if (secret === "") return false;
-  try {
-    return JSON.stringify(value)?.includes(secret) ?? false;
-  } catch {
-    return false;
-  }
-}
 function attributionSatisfied(principal) {
   if (principal === void 0) return false;
   if (principal.onBehalfOf !== void 0 && principal.onBehalfOf !== null && principal.onBehalfOf.id.trim() !== "") return true;
@@ -26296,7 +26617,7 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
     const binding = prepared.executionBinding;
     if (binding === void 0) throw new RegisterError(refusal("PERMISSION_DENIED", `${environment.name}.${entry.name} has no host execution binding`, "Install the host execution provider before running actions."));
     if (binding.operationId === void 0) throw new RegisterError(refusal("PERMISSION_DENIED", `${environment.name}.${entry.name} has no authenticated stable operation id`, "Have the trusted host return an operation id distinct from the grant and session."));
-    const begun = environment.execution.beginDirect({ ...binding, operationId: binding.operationId, input: prepared.executionInput ?? prepared.input, grant: grantClaims });
+    const begun = environment.execution.beginDirect({ ...binding, operationId: binding.operationId, input: prepared.executionInput ?? prepared.input, inputSchema: entry.input, grant: grantClaims });
     if (!begun.ok) throw new RegisterError(refusedFromExecution(begun));
     if (begun.kind === "replayed") {
       return { value: publicResult(normalizeOutput(entry, structuredClone(begun.result))), replayed: true, statusHandle: begun.planId };
@@ -26306,13 +26627,31 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
   } else if (entry.item.commits === void 0 && entry.item.plans !== true && entry.item.class !== "read") {
     const binding = prepared.executionBinding;
     if (binding === void 0) throw new RegisterError(refusal("PERMISSION_DENIED", `${environment.name}.${entry.name} has no execution binding`, "Run the call through the plugin's registered door."));
-    const begun = environment.execution.beginDirect({ ...binding, input: prepared.executionInput ?? prepared.input });
+    const begun = environment.execution.beginDirect({ ...binding, input: prepared.executionInput ?? prepared.input, inputSchema: entry.input });
     if (!begun.ok) throw new RegisterError(refusedFromExecution(begun));
     if (begun.kind === "replayed") {
       return { value: publicResult(normalizeOutput(entry, structuredClone(begun.result))), replayed: true, statusHandle: begun.planId };
     }
     claim2 = begun.claim;
     statusHandle = begun.claim.planId;
+  }
+  let planSecretForCommit;
+  const secretStrings = [];
+  const planSecretStrings = [];
+  if (resolvedCredential !== void 0 && resolvedCredential.secret !== "") secretStrings.push(resolvedCredential.secret);
+  if (entry.item.commits !== void 0 && prepared.planId !== void 0 && claim2 !== void 0 && typeof environment.execution.planHasSecret === "function" && environment.execution.planHasSecret(prepared.planId)) {
+    sweepExpiredPlanSecrets(environment, Date.now());
+    const held = environment.planSecrets.get(prepared.planId);
+    deletePlanSecret(environment, prepared.planId);
+    if (held === void 0) {
+      const failedClaim = claim2;
+      claim2 = void 0;
+      const persistence = guardedExecutionFail(environment.execution, failedClaim, { code: "PLAN_INVALID", what: "the plan's in-process secret is no longer available", next: "Preview again." }, false);
+      throw new RegisterError(persistence ?? refusal("PLAN_INVALID", `the plan '${prepared.planId}' carries an in-process secret that is no longer available`, "Preview again."));
+    }
+    planSecretForCommit = { value: structuredClone(held.value) };
+    collectSecretStrings(held.value, planSecretStrings);
+    collectSecretStrings(held.value, secretStrings);
   }
   if (claim2 !== void 0) {
     let began;
@@ -26351,6 +26690,7 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
       ...call,
       account: prepared.account,
       ...prepared.plan === void 0 ? {} : { plan: prepared.plan },
+      ...planSecretForCommit === void 0 ? {} : { secret: planSecretForCommit.value },
       ...hostPrincipal === void 0 ? {} : { principal: hostPrincipal },
       ...resolvedCredential === void 0 ? {} : { credential: resolvedCredential },
       bus: bus(),
@@ -26387,32 +26727,64 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
         ...tokenOptions?.signal === void 0 ? {} : { signal: tokenOptions.signal }
       })
     };
-    const checkedValue = checkedOutput(
-      entry,
-      await runWithMethodAllowance(
-        {
-          plugin: environment.name,
-          method: entry.name,
-          methodClass: entry.item.class,
-          asked: options?.asked === true,
-          sessionID: call.sessionID,
-          agent: call.agent,
-          messageID: call.messageID
-        },
-        () => entry.handler.run(prepared.input, handlerCall)
-      )
+    const rawResult = await runWithMethodAllowance(
+      {
+        plugin: environment.name,
+        method: entry.name,
+        methodClass: entry.item.class,
+        asked: options?.asked === true,
+        sessionID: call.sessionID,
+        agent: call.agent,
+        messageID: call.messageID
+      },
+      () => entry.handler.run(prepared.input, handlerCall)
     );
-    const value = publicResult(checkedValue);
-    if (resolvedCredential !== void 0 && containsSecretValue(value, resolvedCredential.secret)) {
+    let previewSecret = { hasSecret: false, value: void 0 };
+    let resultToValidate = rawResult;
+    if (entry.item.plans === true && plain32(rawResult)) {
+      const extracted = extractPlanSecret(rawResult);
+      resultToValidate = extracted.answer;
+      if (extracted.hasSecret) {
+        collectSecretStrings(extracted.secret, planSecretStrings);
+        collectSecretStrings(extracted.secret, secretStrings);
+        previewSecret = { hasSecret: true, value: structuredClone(normalizeOutput(entry, extracted.secret)) };
+      }
+    }
+    const checkedValue = checkedOutput(entry, resultToValidate);
+    const rawPublic = publicResult(checkedValue);
+    if (resolvedCredential !== void 0 && secretsContainMatch(rawPublic, [resolvedCredential.secret])) {
       throw schemaViolationRefusal(`${environment.name}.${entry.name} returned an answer containing an account credential`);
     }
+    if (previewSecret.hasSecret && secretsContainMatch(entry.item.plans === true ? previewFieldsWithoutContractWords(rawPublic) : rawPublic, planSecretStrings)) {
+      throw schemaViolationRefusal(`${environment.name}.${entry.name} repeats its secret in another field of the preview`);
+    }
+    const redacted = replaceSecretsInValue(rawPublic, planSecretStrings);
+    const value = entry.item.plans === true && plain32(rawPublic) && plain32(redacted) ? { ...redacted, method: rawPublic["method"], ...rawPublic["trust"] === void 0 ? {} : { trust: rawPublic["trust"] } } : redacted;
     if (entry.item.plans === true) {
       const answer = value;
       const binding = prepared.executionBinding;
       if (binding === void 0) throw new RegisterError(refusal("PERMISSION_DENIED", `${environment.name}.${entry.name} has no host execution binding`, "Install the host execution provider before running previews."));
-      const recorded = environment.execution.recordPlan({ ...binding, input: prepared.input, plan: answer });
+      if (previewSecret.hasSecret && typeof environment.execution.planHasSecret !== "function") {
+        throw new RegisterError(
+          refusal(
+            "UNAVAILABLE",
+            `${environment.name}.${entry.name} returned a preview secret, but the installed execution journal does not support in-memory preview secrets`,
+            "Upgrade the host's plugin-contract to v0.0.0-beta.2 or remove secret from the preview answer."
+          )
+        );
+      }
+      const recorded = environment.execution.recordPlan({
+        ...binding,
+        input: prepared.executionInput ?? prepared.input,
+        inputSchema: entry.input,
+        plan: answer,
+        ...previewSecret.hasSecret ? { hasSecret: true } : {}
+      });
       if (!recorded.ok) {
         throw new RegisterError(refusedFromExecution(recorded));
+      }
+      if (previewSecret.hasSecret) {
+        storePlanSecret(environment, recorded.planId, previewSecret.value, recorded.expiresAt);
       }
       if (claim2 !== void 0) {
         const completedClaim = claim2;
@@ -26453,7 +26825,8 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
       }
     }
     return { value, replayed: false, ...statusHandle === void 0 ? {} : { statusHandle } };
-  } catch (error2) {
+  } catch (thrown) {
+    const error2 = withoutSecrets(thrown, secretStrings);
     if (claim2 !== void 0) {
       const failedClaim = claim2;
       claim2 = void 0;
@@ -26462,7 +26835,7 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
       throw new RegisterError(persistence ?? uncertain);
     }
     const safeFailure = failureOf(entry, error2, resolvedCredential?.secret);
-    if (error2 instanceof RegisterError && resolvedCredential === void 0) throw error2;
+    if (error2 instanceof RegisterError && secretStrings.length === 0) throw error2;
     throw new RegisterError(safeFailure);
   }
 }
@@ -27474,7 +27847,7 @@ async function installTools(context, environment, bus) {
 var STRICT_CLASSES = /* @__PURE__ */ new Set(["send", "share", "delete", "admin", "export"]);
 var RESOURCES = ["*"];
 var UNDECLARED_ITEM = { class: "write", accounts: "none" };
-var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var stripMcp = (operation) => operation.startsWith("mcp:") ? operation.slice("mcp:".length) : operation;
 var cleanSentence = (value) => value.trim().replace(/[.\s]+$/, "");
 function forcedScopeOf(sessionID, action2, resources = RESOURCES) {
@@ -27709,7 +28082,7 @@ function buildModel(manifest2, accounts, options) {
       if (typeof classified === "string" && METHOD_CLASSES.includes(classified)) {
         cls = classified;
         classOverridden = true;
-      } else if (isRecord2(classified)) {
+      } else if (isRecord3(classified)) {
         if (typeof classified["class"] === "string" && METHOD_CLASSES.includes(classified["class"])) {
           cls = classified["class"];
           classOverridden = true;
@@ -27761,8 +28134,8 @@ function annotateForcedMetadata(event, spending) {
     metadata["required"] = true;
     if (spending) metadata["cost"] = "price unknown";
     if (metadata["input"] === void 0) metadata["input"] = {};
-    else if (!isRecord2(metadata["input"]) || Object.keys(metadata["input"]).length !== 0) {
-      metadata["input"] = permissionInputSummary(isRecord2(metadata["input"]) ? metadata["input"] : {});
+    else if (!isRecord3(metadata["input"]) || Object.keys(metadata["input"]).length !== 0) {
+      metadata["input"] = permissionInputSummary(isRecord3(metadata["input"]) ? metadata["input"] : {});
     }
   } catch {
   }
@@ -27795,7 +28168,7 @@ async function installMcpGuard(context, manifest2, accounts, options) {
       event.message = `${model.plugin} declares the MCP tool ${row.tool} denied. No allow rule can run it.`;
       return;
     }
-    const input = isRecord2(event.metadata?.["input"]) ? event.metadata["input"] : {};
+    const input = isRecord3(event.metadata?.["input"]) ? event.metadata["input"] : {};
     const decision = wrapped2.getStore() ?? model.decision(matched, input);
     if (decision.denied) {
       event.effect = "deny";
@@ -27838,7 +28211,7 @@ async function installMcpGuard(context, manifest2, accounts, options) {
         metadata: {
           required: true,
           ...spending ? { cost: "price unknown" } : {},
-          input: permissionInputSummary(isRecord2(input) ? input : {})
+          input: permissionInputSummary(isRecord3(input) ? input : {})
         },
         ...call.messageID === void 0 || call.id === void 0 ? {} : { source: { type: "tool", messageID: call.messageID, id: call.id } }
       });
@@ -28020,8 +28393,8 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
           ...wiring.execution?.tombstoneMs === void 0 ? {} : { tombstoneMs: wiring.execution.tombstoneMs },
           ...wiring.execution?.workerId === void 0 ? {} : { workerId: wiring.execution.workerId }
         });
-        if (wiring.execution?.recover !== false) journal.recover();
         journal.prune();
+        if (wiring.execution?.recover !== false) journal.recover();
         ownsJournal = true;
       } catch (openError) {
         journal?.close();
@@ -28044,7 +28417,9 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
   if (journal === void 0) throw new Error(`OPTIONS_INVALID: ${name} could not open its execution journal. Next step: pass a durable execution path.`);
   const executionJournal = journal;
   const executionPackage = wiring.execution?.package ?? wiring.grant?.audience ?? name;
+  const planSecrets = /* @__PURE__ */ new Map();
   return withCleanup([() => {
+    clearPlanSecrets(planSecrets);
     closeJournal();
     return Promise.resolve();
   }, () => access.dispose()], async () => {
@@ -28067,7 +28442,8 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
       executionPackage,
       hostExecution,
       hostCapability?.authenticateInvocation,
-      localMachine
+      localMachine,
+      planSecrets
     );
     let bus;
     const writer = () => bus;
@@ -28091,6 +28467,7 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
             await rpc.dispose().catch(() => void 0);
             await tools.dispose().catch(() => void 0);
             await access.dispose().catch(() => void 0);
+            clearPlanSecrets(planSecrets);
             closeJournal();
           }
         };
@@ -28161,7 +28538,7 @@ var TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events", "c
 var OAUTH_KEYS = ["client_id", "redirect_uri", "callback_port", "scopes", "client_secret", "auth_server_metadata_url"];
 var BROKER_KEYS = ["endpoint", "orgId", "connectorKind"];
 var EVENTS_KEYS = ["channels"];
-var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function invalid(field, message2, next) {
   return new Error(`OPTIONS_INVALID: options.${field} ${message2}. Next step: ${next}`);
 }
@@ -28214,7 +28591,7 @@ function scopeListProblem(value) {
   return void 0;
 }
 function parseOAuthBlock(raw, prefix, checkConsistency) {
-  if (!isRecord3(raw)) throw invalid(prefix, "is not an object", `Set ${prefix} to an object such as { "client_id": "\u2026" }.`);
+  if (!isRecord4(raw)) throw invalid(prefix, "is not an object", `Set ${prefix} to an object such as { "client_id": "\u2026" }.`);
   const unknown2 = Object.keys(raw).find((key) => !OAUTH_KEYS.includes(key));
   if (unknown2 !== void 0) throw invalid(`${prefix}.${unknown2}`, "is not an oauth option", `Remove it. Supported oauth options are ${OAUTH_KEYS.join(", ")}.`);
   const clientId = raw["client_id"];
@@ -28319,7 +28696,7 @@ function effectiveOAuth(globalOAuth, aliasOAuth, alias) {
   };
 }
 function parseAliasAuth(profile, alias, globalOAuth) {
-  if (!isRecord3(profile)) return { mode: "oauth" };
+  if (!isRecord4(profile)) return { mode: "oauth" };
   const modeRaw = profile["mode"];
   let mode = "oauth";
   if (modeRaw !== void 0) {
@@ -28341,7 +28718,7 @@ function parseAliasAuth(profile, alias, globalOAuth) {
       throw invalid(`accounts.${alias}.broker`, 'applies only when mode is "broker"', 'Set mode to "broker" or remove broker.');
     }
     const rawBroker = profile["broker"];
-    if (!isRecord3(rawBroker)) {
+    if (!isRecord4(rawBroker)) {
       throw invalid(`accounts.${alias}.broker`, "is not an object", `Set accounts.${alias}.broker to { "endpoint": "https://..." }.`);
     }
     const unknown2 = Object.keys(rawBroker).find((key) => !BROKER_KEYS.includes(key));
@@ -28381,7 +28758,7 @@ function parseAliasAuth(profile, alias, globalOAuth) {
 }
 function readOptions(raw, env = process.env) {
   const options = raw ?? {};
-  if (!isRecord3(options)) throw invalid("", "is not an object", "Set the plugin's options to an object, or remove them.");
+  if (!isRecord4(options)) throw invalid("", "is not an object", "Set the plugin's options to an object, or remove them.");
   const unknown2 = Object.keys(options).find((key) => !TOP_KEYS.includes(key));
   if (unknown2 !== void 0) throw invalid(unknown2, "is not an option this plugin declares", `Remove it. The plugin's options are ${TOP_KEYS.join(", ")}.`);
   const oauthRaw = parseOAuthBlock(options["oauth"] ?? {}, "oauth", false);
@@ -28410,13 +28787,13 @@ function readOptions(raw, env = process.env) {
   const aliasAuth = {};
   const rawAccounts = options["accounts"];
   if (rawAccounts !== void 0) {
-    if (!isRecord3(rawAccounts)) throw invalid("accounts", "is not an object", "Set accounts to a map of alias to profile.");
+    if (!isRecord4(rawAccounts)) throw invalid("accounts", "is not an object", "Set accounts to a map of alias to profile.");
     for (const [alias, profile] of Object.entries(rawAccounts)) {
       aliasAuth[alias] = parseAliasAuth(profile, alias, globalOAuth);
     }
   }
   const events2 = options["events"] ?? {};
-  if (!isRecord3(events2)) throw invalid("events", "is not an object", 'Set events to an object such as { "channels": ["C\u2026"] }.');
+  if (!isRecord4(events2)) throw invalid("events", "is not an object", 'Set events to an object such as { "channels": ["C\u2026"] }.');
   const unknownEvents = Object.keys(events2).find((key) => !EVENTS_KEYS.includes(key));
   if (unknownEvents !== void 0) throw invalid(`events.${unknownEvents}`, "is not an events option", `Remove it. Supported events options are ${EVENTS_KEYS.join(", ")}.`);
   const channels = events2["channels"] ?? [];
@@ -28495,7 +28872,7 @@ function shortfallsFor(policy, granted) {
 var APP_INTEGRATION_ID = "slack-app";
 var APP_NAME = "Slack app client ID";
 var NO_SPACES2 = /^\S+$/;
-var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function serverName(alias) {
   return accountName("slack", alias);
 }
@@ -28527,7 +28904,7 @@ async function resolveClient(integration, options) {
   if (configured !== void 0) return { client: { id: configured, ...options.oauth.clientSecret === void 0 ? {} : { secret: options.oauth.clientSecret } } };
   const connection = await integration.connection.active(APP_INTEGRATION_ID).catch(() => void 0);
   const stored = connection === void 0 ? void 0 : await integration.connection.resolve(connection).catch(() => void 0);
-  if (connection === void 0 || !isRecord4(stored) || stored["type"] !== "key") {
+  if (connection === void 0 || !isRecord5(stored) || stored["type"] !== "key") {
     return { problem: 'no Slack app client ID is set: paste one in /connect under "Slack app client ID", or set options.oauth.client_id' };
   }
   const id = typeof stored["key"] === "string" ? stored["key"].trim() : "";
@@ -28535,7 +28912,7 @@ async function resolveClient(integration, options) {
     await integration.connection.status({ integrationID: APP_INTEGRATION_ID, connection, status: { status: "needs_auth", message: "This is not a Slack client ID: it is empty or has spaces." } }).catch(() => void 0);
     return { problem: "the saved Slack app client ID is not a client ID: it is empty or has spaces" };
   }
-  const metadata = isRecord4(stored["metadata"]) ? stored["metadata"] : {};
+  const metadata = isRecord5(stored["metadata"]) ? stored["metadata"] : {};
   const secret = typeof metadata["client_secret"] === "string" ? metadata["client_secret"].trim() : "";
   return { client: { id, ...secret === "" ? {} : { secret } } };
 }
@@ -28631,7 +29008,7 @@ async function registerSlackAccounts(ctx, manifest2, options, client) {
 }
 function accountProfiles(ctx) {
   const raw = ctx.options?.["accounts"];
-  return isRecord4(raw) ? raw : {};
+  return isRecord5(raw) ? raw : {};
 }
 
 // src/errors.ts
@@ -28950,8 +29327,8 @@ function tsOf(value) {
   return `${value / 1000000n}.${String(value % 1000000n).padStart(6, "0")}`;
 }
 var isTs = (value) => typeof value === "string" && TS.test(value);
-var isRecord5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var record3 = (value) => isRecord5(value) ? value : {};
+var isRecord6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var record3 = (value) => isRecord6(value) ? value : {};
 var text3 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 var plain9 = (value) => value.replace(/\*\*/g, "").replace(/^`|`$/g, "").trim();
 var kindOfChannel = (channel) => /^C/.test(channel) ? "channel" : /^G/.test(channel) ? "group" : "dm";
@@ -29985,10 +30362,10 @@ var PLAN_ANSWER4 = {
   required: ["method", "output", "reaches", "changes", "cost", "trust", "team", "author", "thread_ts"],
   additionalProperties: false
 };
-var isRecord6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function planned4(value, account) {
-  const plan = isRecord6(value) ? value : {};
-  const output = isRecord6(plan["output"]) ? plan["output"] : {};
+  const plan = isRecord7(value) ? value : {};
+  const output = isRecord7(plan["output"]) ? plan["output"] : {};
   const channel = output["channel_id"];
   const ts = output["ts"];
   const text5 = output["text"];
@@ -30323,8 +30700,8 @@ var MENTIONS_SOURCE = "mentions";
 var SEARCH_PAGE = 20;
 var SEARCH_PAGES = 5;
 var USER = /^[UW][A-Z0-9]{2,20}$/;
-var isRecord7 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var record4 = (value) => isRecord7(value) ? value : {};
+var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var record4 = (value) => isRecord8(value) ? value : {};
 var str = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 function threadOfLink(permalink) {
   try {
@@ -30472,8 +30849,8 @@ var OVERLAP_MICROS = BigInt(OVERLAP_SECONDS) * 1000000n;
 var SEARCH_PAGE2 = 20;
 var SEARCH_PAGES2 = 3;
 var USER2 = /^[UW][A-Z0-9]{2,20}$/;
-var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var record5 = (value) => isRecord8(value) ? value : {};
+var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var record5 = (value) => isRecord9(value) ? value : {};
 var str2 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 function queriesFor(userId) {
   return [
@@ -31582,7 +31959,7 @@ var PLAN_ANSWER8 = {
   required: ["method", "output", "reaches", "changes", "cost", "trust", "team", "author"],
   additionalProperties: false
 };
-var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord10 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function textOf5(value) {
   if (typeof value !== "string" || value.trim() === "") throw failure4("INPUT_INVALID", "the message's text is empty", "Pass the words to post as text.");
   const text5 = value.trim();
@@ -31609,8 +31986,8 @@ function filesOf(value) {
   }
   const seen = /* @__PURE__ */ new Set();
   return value.map((item2) => {
-    const id = isRecord9(item2) ? item2["id"] : void 0;
-    const title = isRecord9(item2) ? item2["title"] : void 0;
+    const id = isRecord10(item2) ? item2["id"] : void 0;
+    const title = isRecord10(item2) ? item2["title"] : void 0;
     if (typeof id !== "string" || !FILE_ID.test(id)) throw failure4("INPUT_INVALID", "a file's id is not a Slack file id", "Pass the id, F\u2026, that the upload answered.");
     if (seen.has(id)) throw failure4("INPUT_INVALID", `the file ${id} is listed twice`, "List each file once.");
     seen.add(id);
@@ -31621,8 +31998,8 @@ function filesOf(value) {
   });
 }
 function planned8(value, account) {
-  const plan = isRecord9(value) ? value : {};
-  const output = isRecord9(plan["output"]) ? plan["output"] : {};
+  const plan = isRecord10(value) ? value : {};
+  const output = isRecord10(plan["output"]) ? plan["output"] : {};
   const to = output["to"];
   const channel = output["channel_id"];
   const text5 = output["text"];
@@ -31969,7 +32346,7 @@ var MAX_USERS2 = 100;
 var MAX_REACH = 20;
 var MAX_CHANGE = 500;
 var CANVAS_ACTIONS = ["append", "prepend", "replace"];
-var isRecord10 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord11 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function lineOf(input, key) {
   const value = input[key];
   if (typeof value !== "string" || value.trim() === "") throw failure4("INPUT_INVALID", `the ${key} is empty`, `Pass the ${key} the preview shows.`);
@@ -31984,7 +32361,7 @@ function idOf(input, key, pattern, what, next) {
 function extraOf(input, reserved, tool) {
   const value = input["extra"];
   if (value === void 0) return void 0;
-  if (!isRecord10(value) || Object.keys(value).length === 0) {
+  if (!isRecord11(value) || Object.keys(value).length === 0) {
     throw failure4("INPUT_INVALID", "extra is not a non-empty object of vendor fields", `Pass additional fields for ${tool} as a non-empty object, or leave extra out.`);
   }
   const conflict = Object.keys(value).find((key) => reserved.includes(key));
@@ -31996,7 +32373,7 @@ function extraOf(input, reserved, tool) {
 function objectListOf(input, key) {
   const value = input[key];
   if (value === void 0) return void 0;
-  if (!Array.isArray(value) || value.length === 0 || !value.every((entry) => isRecord10(entry) && Object.keys(entry).length > 0)) {
+  if (!Array.isArray(value) || value.length === 0 || !value.every((entry) => isRecord11(entry) && Object.keys(entry).length > 0)) {
     throw failure4("INPUT_INVALID", `the ${key} are not a non-empty list of objects`, `Pass each entry in ${key} as an object, or leave ${key} out.`);
   }
   return value;
@@ -32084,13 +32461,13 @@ var planOptional = (plan, key, method) => {
 };
 var planRecord = (plan, key, method) => {
   const value = plan[key];
-  if (!isRecord10(value) || Object.keys(value).length === 0) throw failure4("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
+  if (!isRecord11(value) || Object.keys(value).length === 0) throw failure4("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
   return value;
 };
 var planOptionalRecord = (plan, key, method) => {
   const value = plan[key];
   if (value === void 0) return void 0;
-  if (!isRecord10(value) || Object.keys(value).length === 0) {
+  if (!isRecord11(value) || Object.keys(value).length === 0) {
     throw failure4("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: ${key} is not a non-empty object`, "Plan the change again, then commit the new planId.");
   }
   return value;
@@ -32098,7 +32475,7 @@ var planOptionalRecord = (plan, key, method) => {
 var planOptionalObjectList = (plan, key, method) => {
   const value = plan[key];
   if (value === void 0) return void 0;
-  if (!Array.isArray(value) || value.length === 0 || !value.every((entry) => isRecord10(entry) && Object.keys(entry).length > 0)) {
+  if (!Array.isArray(value) || value.length === 0 || !value.every((entry) => isRecord11(entry) && Object.keys(entry).length > 0)) {
     throw failure4("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered: ${key} is not a non-empty list of objects`, "Plan the change again, then commit the new planId.");
   }
   return value;
@@ -32408,7 +32785,7 @@ function optionalLine(input, key) {
 function columnsOf(input) {
   const columns = input["columns"];
   if (columns === void 0) return void 0;
-  if (!Array.isArray(columns) || columns.length === 0 || !columns.every((column) => isRecord10(column) && typeof column["name"] === "string" && column["name"].trim() !== "" && typeof column["type"] === "string" && column["type"].trim() !== "")) {
+  if (!Array.isArray(columns) || columns.length === 0 || !columns.every((column) => isRecord11(column) && typeof column["name"] === "string" && column["name"].trim() !== "" && typeof column["type"] === "string" && column["type"].trim() !== "")) {
     throw failure4("INPUT_INVALID", "the columns are not a non-empty list of a name and a type", "Pass each column's name and type, or leave columns out.");
   }
   return columns;
@@ -32584,7 +32961,7 @@ function planListRecordAddHandler(context) {
     async run(input, call) {
       const list2 = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.");
       const fields = input["fields"];
-      if (!isRecord10(fields) || Object.keys(fields).length === 0) throw failure4("INPUT_INVALID", "the record names no fields", "Pass at least one field, by column name.");
+      if (!isRecord11(fields) || Object.keys(fields).length === 0) throw failure4("INPUT_INVALID", "the record names no fields", "Pass at least one field, by column name.");
       const principal = await planBinding(context, call);
       const listLabel = await describeDocument(context.provider, call.account, list2, call.signal, call.sessionID);
       return {
@@ -32636,7 +33013,7 @@ function planListRecordUpdateHandler(context) {
       const list2 = idOf(input, "list_id", DOCUMENT_ID, "a list id", "Pass a list id such as F0123ABCD45, from a list read.");
       const record6 = idOf(input, "record_id", DOCUMENT_ID, "a record id", "Pass a record id such as Rec0123ABCD4, from a list read.");
       const fields = input["fields"];
-      if (!isRecord10(fields) || Object.keys(fields).length === 0) throw failure4("INPUT_INVALID", "the update names no fields", "Pass at least one field, by column name.");
+      if (!isRecord11(fields) || Object.keys(fields).length === 0) throw failure4("INPUT_INVALID", "the update names no fields", "Pass at least one field, by column name.");
       const principal = await planBinding(context, call);
       const listLabel = await describeDocument(context.provider, call.account, list2, call.signal, call.sessionID);
       return {
@@ -33065,7 +33442,7 @@ function inputNext(method, error2) {
       return "Check the ids and the timestamp, then try again.";
   }
 }
-var isRecord11 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function grantedScopes(header) {
   const scopes = (header ?? "").split(/[,\s]+/).map((scope2) => scope2.trim()).filter((scope2) => scope2 !== "" && SCOPE2.test(scope2));
   return scopes.length === 0 ? void 0 : scopes;
@@ -33073,7 +33450,7 @@ function grantedScopes(header) {
 function scrub(value) {
   if (typeof value === "string") return secretKinds(value).length > 0 ? void 0 : value;
   if (Array.isArray(value)) return value.map(scrub).filter((item2) => item2 !== void 0);
-  if (isRecord11(value)) {
+  if (isRecord12(value)) {
     return Object.fromEntries(
       Object.entries(value).flatMap(([key, item2]) => {
         const kept = scrub(item2);
@@ -33094,7 +33471,7 @@ async function integrationIDOf(ctx, alias) {
 }
 var REVISION_KEYS = ["revision", "credentialRevision", "credential_revision"];
 function explicitRevision(value) {
-  if (!isRecord11(value)) return void 0;
+  if (!isRecord12(value)) return void 0;
   for (const key of REVISION_KEYS) {
     const raw = value[key];
     if (typeof raw === "string" && raw.trim() !== "") return raw.trim();
@@ -33118,31 +33495,31 @@ function revisionOf(value, connection) {
   return parts.length === 0 ? void 0 : parts.join("|");
 }
 function resolved(value, connection) {
-  if (!isRecord11(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return void 0;
+  if (!isRecord12(value) || value["type"] !== "oauth" || typeof value["access"] !== "string" || value["access"] === "") return void 0;
   const revision = revisionOf(value, connection);
   return {
     token: value["access"],
-    ...isRecord11(value["metadata"]) ? { metadata: value["metadata"] } : {},
+    ...isRecord12(value["metadata"]) ? { metadata: value["metadata"] } : {},
     ...revision === void 0 ? {} : { revision }
   };
 }
 function needsAuth(connection) {
-  return isRecord11(connection) && isRecord11(connection["status"]) && connection["status"]["status"] === "needs_auth";
+  return isRecord12(connection) && isRecord12(connection["status"]) && connection["status"]["status"] === "needs_auth";
 }
 function connectionSignature(connection) {
-  if (!isRecord11(connection)) return "none";
-  const status = isRecord11(connection["status"]) && typeof connection["status"]["status"] === "string" ? connection["status"]["status"] : null;
+  if (!isRecord12(connection)) return "none";
+  const status = isRecord12(connection["status"]) && typeof connection["status"]["status"] === "string" ? connection["status"]["status"] : null;
   return JSON.stringify([connection["type"], connection["id"], connection["name"], explicitRevision(connection) ?? null, status]);
 }
 async function currentCredential(ctx, alias) {
   const integrationID = await integrationIDOf(ctx, alias);
   const active = await ctx.integration.connection.active(integrationID).catch(() => void 0);
-  if (!isRecord11(active) || active["type"] === "env" || needsAuth(active)) return void 0;
+  if (!isRecord12(active) || active["type"] === "env" || needsAuth(active)) return void 0;
   const before = connectionSignature(active);
   const value = resolved(await ctx.integration.connection.resolve(active).catch(() => void 0), active);
   const after = await ctx.integration.connection.active(integrationID).catch(() => void 0);
   if (connectionSignature(after) !== before) {
-    if (!isRecord11(after) || after["type"] === "env" || needsAuth(after)) {
+    if (!isRecord12(after) || after["type"] === "env" || needsAuth(after)) {
       throw failure4(
         "NEEDS_SIGN_IN",
         `the Slack credential for the account "${alias}" is no longer available after it was resolved`,
@@ -33171,19 +33548,19 @@ async function credentials(ctx, alias) {
   const active = await ctx.integration.connection.active(integrationID).catch(() => void 0);
   if (needsAuth(active)) throw needsSignIn(alias, accountName("slack", alias), "auth.test");
   const activeSignature = connectionSignature(active);
-  const activeID = isRecord11(active) && typeof active["id"] === "string" ? active["id"] : void 0;
+  const activeID = isRecord12(active) && typeof active["id"] === "string" ? active["id"] : void 0;
   const listed = ctx.integration.get === void 0 ? void 0 : await ctx.integration.get({ integrationID }).catch(() => void 0);
-  const connections = isRecord11(listed) && isRecord11(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : [];
+  const connections = isRecord12(listed) && isRecord12(listed["data"]) && Array.isArray(listed["data"]["connections"]) ? listed["data"]["connections"] : [];
   const found = [];
   for (const connection of connections) {
-    if (!isRecord11(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue;
+    if (!isRecord12(connection) || connection["type"] !== "credential" || typeof connection["id"] !== "string" || connection["id"] === "") continue;
     const value = resolved(await ctx.integration.connection.resolve(connection).catch(() => void 0), connection);
     if (value === void 0) continue;
     found.push({ id: connection["id"], active: connection["id"] === activeID, ...value });
   }
   let result = found;
   if (found.length === 0) {
-    if (!isRecord11(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") result = [];
+    if (!isRecord12(active) || active["type"] === "env" || typeof active["id"] !== "string" || active["id"] === "") result = [];
     else {
       const value = resolved(await ctx.integration.connection.resolve(active).catch(() => void 0), active);
       result = value === void 0 ? [] : [{ id: active["id"], active: true, ...value }];
@@ -33191,7 +33568,7 @@ async function credentials(ctx, alias) {
   }
   const activeAfter = await ctx.integration.connection.active(integrationID).catch(() => void 0);
   if (connectionSignature(activeAfter) !== activeSignature) {
-    if (isRecord11(active) && active["type"] !== "env" && (!isRecord11(activeAfter) || activeAfter["type"] === "env" || needsAuth(activeAfter))) {
+    if (isRecord12(active) && active["type"] !== "env" && (!isRecord12(activeAfter) || activeAfter["type"] === "env" || needsAuth(activeAfter))) {
       throw failure4(
         "NEEDS_SIGN_IN",
         `the Slack sign-in for the account "${alias}" is no longer available after its credentials were resolved`,
@@ -33244,7 +33621,7 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
     const wait = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : void 0;
     throw rateLimited(method, wait);
   }
-  if (!isRecord11(body) || typeof body["ok"] !== "boolean") throw failure4("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
+  if (!isRecord12(body) || typeof body["ok"] !== "boolean") throw failure4("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
   const error2 = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error";
   if (body["ok"] === true || options.accept?.includes(error2) === true) {
     const scopes = grantedScopes(scopesHeader);
@@ -33271,7 +33648,7 @@ var CHANNEL_TYPES = "public_channel,private_channel,mpim,im";
 var LIST_PAGES = 5;
 var MAX_OPTIONS = 64;
 var REPLIES_LIMIT = 10;
-var isRecord12 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var isRecord13 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
 function identityOf(body, alias, scopes) {
   const teamId = body["team_id"];
@@ -33296,14 +33673,14 @@ function identityOf(body, alias, scopes) {
 }
 var nameOf = (value) => typeof value === "string" && NAME.test(value.trim()) ? value.trim() : void 0;
 function userOf(body, id) {
-  const user = isRecord12(body["user"]) ? body["user"] : {};
+  const user = isRecord13(body["user"]) ? body["user"] : {};
   if (user["id"] !== id) throw failure4("UNAVAILABLE", `Slack's users.info did not answer for the user ${id}`, "Try again; if it keeps failing, read the plugin's status.");
-  const profile = isRecord12(user["profile"]) ? user["profile"] : {};
+  const profile = isRecord13(user["profile"]) ? user["profile"] : {};
   const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(user["real_name"]) ?? nameOf(user["name"]);
   return { id, deleted: user["deleted"] === true, ...name === void 0 ? {} : { name } };
 }
 function conversationOf(body, id) {
-  const channel = isRecord12(body["channel"]) ? body["channel"] : {};
+  const channel = isRecord13(body["channel"]) ? body["channel"] : {};
   if (channel["id"] !== id) throw failure4("UNAVAILABLE", `Slack's conversations.info did not answer for the conversation ${id}`, "Try again; if it keeps failing, read the plugin's status.");
   const isIm = channel["is_im"];
   const isMpim = channel["is_mpim"];
@@ -33323,7 +33700,7 @@ function conversationOf(body, id) {
   };
 }
 function fileOf(body, id) {
-  const file2 = isRecord12(body["file"]) ? body["file"] : {};
+  const file2 = isRecord13(body["file"]) ? body["file"] : {};
   if (file2["id"] !== id) return void 0;
   const name = nameOf(file2["name"]);
   const title = nameOf(file2["title"]);
@@ -33335,7 +33712,7 @@ function fileOf(body, id) {
 }
 function messageOf(body, ts) {
   const messages = Array.isArray(body["messages"]) ? body["messages"] : [];
-  const found = messages.find((item2) => isRecord12(item2) && item2["ts"] === ts);
+  const found = messages.find((item2) => isRecord13(item2) && item2["ts"] === ts);
   if (found === void 0) return void 0;
   const user = found["user"];
   const threadTs = found["thread_ts"];
@@ -33349,11 +33726,11 @@ function messageOf(body, ts) {
 function sharedTs(body, channel) {
   const files = Array.isArray(body["files"]) ? body["files"] : [];
   for (const file2 of files) {
-    const shares = isRecord12(file2) && isRecord12(file2["shares"]) ? file2["shares"] : {};
+    const shares = isRecord13(file2) && isRecord13(file2["shares"]) ? file2["shares"] : {};
     for (const kind of ["public", "private"]) {
-      const byChannel = isRecord12(shares[kind]) ? shares[kind] : {};
+      const byChannel = isRecord13(shares[kind]) ? shares[kind] : {};
       const list2 = Array.isArray(byChannel[channel]) ? byChannel[channel] : [];
-      const ts = isRecord12(list2[0]) ? list2[0]["ts"] : void 0;
+      const ts = isRecord13(list2[0]) ? list2[0]["ts"] : void 0;
       if (typeof ts === "string" && isTs(ts)) return ts;
     }
   }
@@ -33510,9 +33887,9 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     },
     async search(alias, input, signal, sessionID) {
       const { body } = await web(alias, "assistant.search.context", input, signal, void 0, sessionID);
-      const results = isRecord12(body["results"]) ? body["results"] : {};
+      const results = isRecord13(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
-      const metadata = isRecord12(body["response_metadata"]) ? body["response_metadata"] : {};
+      const metadata = isRecord13(body["response_metadata"]) ? body["response_metadata"] : {};
       const next = text4(metadata["next_cursor"]);
       const pageLimitReached = body["page_limit_reached"] === true;
       return {
@@ -33555,7 +33932,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     },
     async openDirect(alias, user, signal, sessionID) {
       const { body } = await web(alias, "conversations.open", { users: user, return_im: "true" }, signal, void 0, sessionID);
-      const channel = isRecord12(body["channel"]) ? body["channel"] : {};
+      const channel = isRecord13(body["channel"]) ? body["channel"] : {};
       const id = channel["id"];
       if (typeof id !== "string" || !CONVERSATION_ID.test(id)) {
         throw failure4("UNAVAILABLE", `Slack's conversations.open answered no conversation for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
