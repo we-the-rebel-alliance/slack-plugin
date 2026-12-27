@@ -46,20 +46,16 @@ Slack tools, whose server holds the grant.
 A scope the sign-in does not hold is a shortfall, never a widened grant: "sign_in" names the choice that would allow it,
 `settings` says this deployment's options do not ask for it, and `provider_admin` says the Slack app does not offer it.
 
-One power is deliberately not default:
-
-- `groups:history`, needed to read a private channel's history. Add it to the app and to `oauth.scopes` before reading a
-  private `G…` channel.
-
-`mpim:write` is not default either; add it before the `mark_read` commit marks a group message read.
+`groups:history` (private channel history) and `mpim:write` (marking group messages read) are default scopes, so
+`DEFAULT_SCOPES` matches all 20 user scopes in `docs/slack-app-manifest.json`.
 Scopes are fixed when a sign-in is granted, so a person signs in again after an upgrade that adds one.
-
-`docs/slack-app-manifest.json` is a complete app manifest; the plugin requests a subset of it.
 
 ## Access and confirmation
 
 `access` is the ceiling and the contract enforces it: `read` methods run at every level, a `write` asks at `ask-changes`
-and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list`, `direct_thread_read`, Slack's private search, Slack's file read, Slack's canvas read and
+and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list` and
+`direct_thread_read` read the signed-in user's own account and follow the person's access rules without forcing a prompt
+on every call. Slack's private search, Slack's file read, Slack's canvas read and
 Slack's list read carry `effect: ask`, so they ask freshly every time with `metadata.required: true` and no saved answer
 at every access level, `all` included. `events_list` and `thread_read` refuse direct and group direct messages (pointing
 to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` force a question unless

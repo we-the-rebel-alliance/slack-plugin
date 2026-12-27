@@ -29,6 +29,58 @@ const PAGE_SIZE = 100
 const WINDOW_PAGES = 5
 const CHANNEL_READS = 30
 
+interface CompactCursorState {
+  readonly k: 2
+  readonly i: number
+  readonly ch?: string
+  readonly t: bigint
+  readonly hi: bigint
+  readonly a: bigint
+}
+
+function decodeCompactCursor(cursor: string, binding: ReturnType<typeof bindingOf>): CompactCursorState | undefined {
+  const decoded = decodeBoundCursor(binding, cursor)
+  if (!decoded.ok) throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
+  if (decoded.state["k"] !== 2) return undefined
+  const i = decoded.state["i"]
+  const ch = decoded.state["ch"]
+  const t = decoded.state["t"]
+  const hi = decoded.state["hi"]
+  const a = decoded.state["a"]
+  if (
+    typeof i !== "number" ||
+    !Number.isInteger(i) ||
+    i < 0 ||
+    (ch !== undefined && (typeof ch !== "string" || !CHANNEL_ID.test(ch))) ||
+    typeof t !== "string" ||
+    !isTs(t) ||
+    typeof hi !== "string" ||
+    !isTs(hi) ||
+    typeof a !== "string" ||
+    !isTs(a)
+  ) {
+    throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
+  }
+  return {
+    k: 2,
+    i,
+    ...(ch === undefined ? {} : { ch }),
+    t: micros(t),
+    hi: micros(hi),
+    a: micros(a),
+  }
+}
+
+function resolveStartIndex(channels: readonly string[], state: CompactCursorState): { readonly index: number; readonly after: bigint } {
+  if (state.ch === undefined) {
+    return state.i < channels.length ? { index: state.i, after: state.t } : { index: channels.length, after: state.a }
+  }
+  const exact = channels.indexOf(state.ch)
+  if (exact >= 0) return { index: exact, after: state.t }
+  const next = channels.findIndex((id) => id > state.ch!)
+  return next >= 0 ? { index: next, after: state.a } : { index: channels.length, after: state.a }
+}
+
 /** The channels a read uses: the confirmed scope inside the plugin's option, or the option alone without a scope. */
 export function channelsToRead(option: readonly string[], scope: readonly string[] | undefined): string[] {
   if (scope === undefined) return [...option]
@@ -129,20 +181,102 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       for (const id of scoped ?? []) {
         if (id.startsWith("D")) await requireChannel(context, conversations, call, id, "events_list")
       }
-      const channels = channelsToRead(context.options.channels, scoped)
-      if (channels.length > MAX_CHANNELS) {
-        throw failure("INPUT_INVALID", `this read names ${channels.length} channels, and one read takes at most ${MAX_CHANNELS}`, `Keep the ${MAX_CHANNELS} channels that matter most.`)
+      const autoDiscover = context.options.channels.length === 0 && scoped === undefined
+      let channels: string[]
+      if (autoDiscover) {
+        const excluded = new Set(context.options.excludeChannels)
+        const listing =
+          context.provider.listAllChannels !== undefined
+            ? await context.provider.listAllChannels(call.account, call as ToolCall)
+            : await context.provider.listChannels(call.account, call as ToolCall)
+        channels = listing.options
+          .map((option) => option.id)
+          .filter((id) => CHANNEL_ID.test(id) && !id.startsWith("D") && !excluded.has(id))
+          .sort((a, b) => a.localeCompare(b))
+      } else {
+        channels = channelsToRead(context.options.channels, scoped)
       }
       const scope = requestedScope
       const binding = bindingOf(WORKSPACE_SOURCE, call.account, scope)
+      const compactIncoming = request.cursor === undefined ? undefined : decodeCompactCursor(request.cursor, binding)
+      const useCompact = autoDiscover || channels.length > MAX_CHANNELS || compactIncoming !== undefined
+      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
+      const now = BigInt(Date.now()) * 1000n
+      const read: Read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call as ToolCall)
+
+      if (useCompact) {
+        const state: CompactCursorState = compactIncoming ?? { k: 2, i: 0, t: start, hi: start, a: start }
+        const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+        const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state)
+        const events: SourceEvent[] = []
+        const refused: RefusedEvent[] = []
+        let hi = state.hi
+        let cursorState: Record<string, string | number> = {
+          k: 2,
+          i: 0,
+          t: tsOf(hi),
+          hi: tsOf(hi),
+          a: tsOf(hi),
+        }
+        let more = false
+        const MAX_CHANNELS_PER_CALL = Math.max(1, request.limit)
+        let scanned = 0
+        for (let idx = startIndex; idx < channels.length; idx++) {
+          if (scanned >= MAX_CHANNELS_PER_CALL && events.length > 0) {
+            cursorState = { k: 2, i: idx, ch: channels[idx]!, t: tsOf(state.a), hi: tsOf(hi), a: tsOf(state.a) }
+            more = true
+            break
+          }
+          const channel = channels[idx]!
+          await requireChannel(context, conversations, call, channel, "events_list")
+          const after = idx === startIndex ? initialAfter : state.a
+          const page = await channelMessages(read, channel, after, now)
+          scanned++
+          const items = page.messages.map((message) => ({
+            at: micros(message.ts),
+            event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message, identity.host),
+          }))
+          const screened = screenEvents(items.map((item) => item.event))
+          const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
+          const remaining = request.limit - events.length
+          const candidateEvents = [...events, ...screened.events]
+          const totalFits = fitPage(candidateEvents, request.limit, MAX_BYTES)
+          const fits = Math.max(0, Math.min(remaining, totalFits - events.length))
+          let consumed = 0
+          let channelBound = page.floor
+          for (const item of items) {
+            const drop = refusedById.get(item.event.external_id)
+            if (drop === undefined && consumed >= fits) break
+            if (drop === undefined) events.push(item.event)
+            else refused.push(drop)
+            channelBound = item.at
+            if (item.at > hi) hi = item.at
+            consumed++
+          }
+          if (consumed < items.length || page.more) {
+            cursorState = { k: 2, i: idx, ch: channel, t: tsOf(channelBound), hi: tsOf(hi), a: tsOf(state.a) }
+            more = true
+            break
+          }
+        }
+        if (!more) {
+          cursorState = { k: 2, i: 0, t: tsOf(hi), hi: tsOf(hi), a: tsOf(hi) }
+        }
+        const cursor = encodeBoundCursor(binding, cursorState)
+        const extras: PageExtras = {
+          plugin: PLUGIN_PACKAGE,
+          asOf: context.provider.asOf(),
+          ...(scope === undefined ? {} : { scope }),
+          ...(refused.length === 0 ? {} : { refused }),
+        }
+        return eventsListResult({ source: WORKSPACE_SOURCE, account: call.account, owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId } }, events, cursor, more, extras)
+      }
+
       const known = request.cursor === undefined ? new Map<string, bigint>() : boundsOf(request.cursor, binding)
       for (const channel of channels) {
         await requireChannel(context, conversations, call, channel, "events_list")
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
-      const now = BigInt(Date.now()) * 1000n
-      const read: Read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call as ToolCall)
       const listed: { channel: string; order: number; at: bigint; event: SourceEvent }[] = []
       const bounds = new Map<string, bigint>()
       let more = false

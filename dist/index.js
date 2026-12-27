@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.5. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28705,6 +28705,7 @@ var SIGN_IN_ACCESS = ["read", "write"];
 var READ_SCOPES = [
   "channels:history",
   "channels:read",
+  "groups:history",
   "groups:read",
   "im:history",
   "im:read",
@@ -28722,6 +28723,7 @@ var WRITE_SCOPES = [
   "files:write",
   "groups:write",
   "im:write",
+  "mpim:write",
   "reactions:write"
 ];
 var DEFAULT_SCOPES = [
@@ -28730,6 +28732,7 @@ var DEFAULT_SCOPES = [
   "channels:write",
   "chat:write",
   "files:write",
+  "groups:history",
   "groups:read",
   "groups:write",
   "im:history",
@@ -28737,6 +28740,7 @@ var DEFAULT_SCOPES = [
   "im:write",
   "mpim:history",
   "mpim:read",
+  "mpim:write",
   "reactions:write",
   "search:read.public",
   "search:read.private",
@@ -28749,6 +28753,7 @@ var ACCESS_SCOPES = {
   write: DEFAULT_SCOPES
 };
 var MAX_CHANNELS = 16;
+var MAX_DISCOVERED_CHANNELS = 1e3;
 var CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/;
 
 // src/options.ts
@@ -28760,7 +28765,7 @@ var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]
 var TOP_KEYS = ["oauth", "allowUntestedHost", "access", "accounts", "events", "connectorTokenEndpoint"];
 var OAUTH_KEYS = ["client_id", "redirect_uri", "callback_port", "scopes", "client_secret", "auth_server_metadata_url"];
 var BROKER_KEYS = ["endpoint", "orgId", "connectorKind"];
-var EVENTS_KEYS = ["channels"];
+var EVENTS_KEYS = ["channels", "excludeChannels"];
 var isRecord4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function invalid(field, message2, next) {
   return new Error(`OPTIONS_INVALID: options.${field} ${message2}. Next step: ${next}`);
@@ -29024,10 +29029,17 @@ function readOptions(raw, env = process.env) {
     throw invalid("events.channels", "must be a list of channel ids", "List ids such as C0123ABCD45, or leave the option out and pass scope.channels with each read. Direct and group direct messages are refused by events_list (use direct_list).");
   }
   if (new Set(channels).size !== channels.length) throw invalid("events.channels", "lists an id twice", "Remove the duplicate id.");
-  if (channels.length > MAX_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_CHANNELS} ids`, `Keep the ${MAX_CHANNELS} channels that matter most.`);
+  if (channels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.channels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`);
+  const excludeChannels = events2["excludeChannels"] ?? [];
+  if (!Array.isArray(excludeChannels) || !excludeChannels.every((id) => typeof id === "string" && CHANNEL_ID.test(id))) {
+    throw invalid("events.excludeChannels", "must be a list of channel ids", "List ids such as C0123ABCD45 to omit from automatic discovery.");
+  }
+  if (new Set(excludeChannels).size !== excludeChannels.length) throw invalid("events.excludeChannels", "lists an id twice", "Remove the duplicate id.");
+  if (excludeChannels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.excludeChannels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`);
   return {
     oauth: globalOAuth,
     channels: [...channels],
+    excludeChannels: [...excludeChannels],
     ...connectorTokenEndpoint === void 0 ? {} : { connectorTokenEndpoint },
     aliasAuth
   };
@@ -29044,6 +29056,7 @@ var SCOPE_NEEDS = {
   "channels:write": "create a public channel and invite people",
   "chat:write": "post, reply and delete messages",
   "files:write": "share files",
+  "groups:history": "read private channel messages",
   "groups:read": "list private channels",
   "groups:write": "create a private channel and invite people",
   "im:history": "read direct messages",
@@ -29051,6 +29064,7 @@ var SCOPE_NEEDS = {
   "im:write": "open direct messages and mark them read",
   "mpim:history": "read group messages",
   "mpim:read": "list group messages",
+  "mpim:write": "mark group messages read",
   "reactions:write": "add and remove reactions",
   "search:read.public": "search public channels",
   "search:read.private": "search private channels",
@@ -29317,13 +29331,13 @@ function directRefusal(method, id) {
     return failure4(
       "PERMISSION_DENIED",
       `the conversation ${id} is a direct or group direct message, which events_list does not read`,
-      "Read direct and group direct messages with direct_list, which asks every time."
+      "Read direct and group direct messages with direct_list."
     );
   }
   return failure4(
     "PERMISSION_DENIED",
     `the thread is in ${id}, which is a direct or group direct message, and thread_read does not read it`,
-    "Read direct and group direct message threads with direct_thread_read, which asks every time."
+    "Read direct and group direct message threads with direct_thread_read."
   );
 }
 function unknownKindRefusal(method, id) {
@@ -30822,6 +30836,36 @@ var MAX_BYTES2 = 65536;
 var PAGE_SIZE = 100;
 var WINDOW_PAGES = 5;
 var CHANNEL_READS = 30;
+function decodeCompactCursor(cursor, binding) {
+  const decoded = decodeBoundCursor(binding, cursor);
+  if (!decoded.ok) throw failure4("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.");
+  if (decoded.state["k"] !== 2) return void 0;
+  const i = decoded.state["i"];
+  const ch = decoded.state["ch"];
+  const t = decoded.state["t"];
+  const hi = decoded.state["hi"];
+  const a = decoded.state["a"];
+  if (typeof i !== "number" || !Number.isInteger(i) || i < 0 || ch !== void 0 && (typeof ch !== "string" || !CHANNEL_ID.test(ch)) || typeof t !== "string" || !isTs(t) || typeof hi !== "string" || !isTs(hi) || typeof a !== "string" || !isTs(a)) {
+    throw failure4("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.");
+  }
+  return {
+    k: 2,
+    i,
+    ...ch === void 0 ? {} : { ch },
+    t: micros(t),
+    hi: micros(hi),
+    a: micros(a)
+  };
+}
+function resolveStartIndex(channels, state) {
+  if (state.ch === void 0) {
+    return state.i < channels.length ? { index: state.i, after: state.t } : { index: channels.length, after: state.a };
+  }
+  const exact = channels.indexOf(state.ch);
+  if (exact >= 0) return { index: exact, after: state.t };
+  const next = channels.findIndex((id) => id > state.ch);
+  return next >= 0 ? { index: next, after: state.a } : { index: channels.length, after: state.a };
+}
 function channelsToRead(option, scope2) {
   if (scope2 === void 0) return [...option];
   if (option.length === 0) return [...scope2];
@@ -30900,20 +30944,94 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       for (const id of scoped ?? []) {
         if (id.startsWith("D")) await requireChannel(context, conversations, call, id, "events_list");
       }
-      const channels = channelsToRead(context.options.channels, scoped);
-      if (channels.length > MAX_CHANNELS) {
-        throw failure4("INPUT_INVALID", `this read names ${channels.length} channels, and one read takes at most ${MAX_CHANNELS}`, `Keep the ${MAX_CHANNELS} channels that matter most.`);
+      const autoDiscover = context.options.channels.length === 0 && scoped === void 0;
+      let channels;
+      if (autoDiscover) {
+        const excluded = new Set(context.options.excludeChannels);
+        const listing = context.provider.listAllChannels !== void 0 ? await context.provider.listAllChannels(call.account, call) : await context.provider.listChannels(call.account, call);
+        channels = listing.options.map((option) => option.id).filter((id) => CHANNEL_ID.test(id) && !id.startsWith("D") && !excluded.has(id)).sort((a, b) => a.localeCompare(b));
+      } else {
+        channels = channelsToRead(context.options.channels, scoped);
       }
       const scope2 = requestedScope;
       const binding = bindingOf(WORKSPACE_SOURCE, call.account, scope2);
+      const compactIncoming = request.cursor === void 0 ? void 0 : decodeCompactCursor(request.cursor, binding);
+      const useCompact = autoDiscover || channels.length > MAX_CHANNELS || compactIncoming !== void 0;
+      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n;
+      const now = BigInt(Date.now()) * 1000n;
+      const read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call);
+      if (useCompact) {
+        const state = compactIncoming ?? { k: 2, i: 0, t: start, hi: start, a: start };
+        const identity2 = await context.provider.identity(call.account, call.signal, call.sessionID);
+        const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state);
+        const events3 = [];
+        const refused2 = [];
+        let hi = state.hi;
+        let cursorState = {
+          k: 2,
+          i: 0,
+          t: tsOf(hi),
+          hi: tsOf(hi),
+          a: tsOf(hi)
+        };
+        let more2 = false;
+        const MAX_CHANNELS_PER_CALL = Math.max(1, request.limit);
+        let scanned = 0;
+        for (let idx = startIndex; idx < channels.length; idx++) {
+          if (scanned >= MAX_CHANNELS_PER_CALL && events3.length > 0) {
+            cursorState = { k: 2, i: idx, ch: channels[idx], t: tsOf(state.a), hi: tsOf(hi), a: tsOf(state.a) };
+            more2 = true;
+            break;
+          }
+          const channel = channels[idx];
+          await requireChannel(context, conversations, call, channel, "events_list");
+          const after = idx === startIndex ? initialAfter : state.a;
+          const page = await channelMessages(read, channel, after, now);
+          scanned++;
+          const items = page.messages.map((message2) => ({
+            at: micros(message2.ts),
+            event: messageEvent(WORKSPACE_SOURCE, call.account, channel, message2, identity2.host)
+          }));
+          const screened2 = screenEvents(items.map((item2) => item2.event));
+          const refusedById2 = new Map(screened2.refused.map((entry) => [entry.external_id, entry]));
+          const remaining = request.limit - events3.length;
+          const candidateEvents = [...events3, ...screened2.events];
+          const totalFits = fitPage(candidateEvents, request.limit, MAX_BYTES2);
+          const fits2 = Math.max(0, Math.min(remaining, totalFits - events3.length));
+          let consumed2 = 0;
+          let channelBound = page.floor;
+          for (const item2 of items) {
+            const drop = refusedById2.get(item2.event.external_id);
+            if (drop === void 0 && consumed2 >= fits2) break;
+            if (drop === void 0) events3.push(item2.event);
+            else refused2.push(drop);
+            channelBound = item2.at;
+            if (item2.at > hi) hi = item2.at;
+            consumed2++;
+          }
+          if (consumed2 < items.length || page.more) {
+            cursorState = { k: 2, i: idx, ch: channel, t: tsOf(channelBound), hi: tsOf(hi), a: tsOf(state.a) };
+            more2 = true;
+            break;
+          }
+        }
+        if (!more2) {
+          cursorState = { k: 2, i: 0, t: tsOf(hi), hi: tsOf(hi), a: tsOf(hi) };
+        }
+        const cursor2 = encodeBoundCursor(binding, cursorState);
+        const extras2 = {
+          plugin: PLUGIN_PACKAGE,
+          asOf: context.provider.asOf(),
+          ...scope2 === void 0 ? {} : { scope: scope2 },
+          ...refused2.length === 0 ? {} : { refused: refused2 }
+        };
+        return eventsListResult({ source: WORKSPACE_SOURCE, account: call.account, owner: { id: `slack:${identity2.userId}`, label: identity2.userName ?? identity2.userId } }, events3, cursor2, more2, extras2);
+      }
       const known = request.cursor === void 0 ? /* @__PURE__ */ new Map() : boundsOf(request.cursor, binding);
       for (const channel of channels) {
         await requireChannel(context, conversations, call, channel, "events_list");
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n;
-      const now = BigInt(Date.now()) * 1000n;
-      const read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call);
       const listed = [];
       const bounds = /* @__PURE__ */ new Map();
       let more = false;
@@ -33607,6 +33725,9 @@ function createBrokerTokenCache(options = {}) {
   };
 }
 
+// src/provider/slack.ts
+import { createHash as createHash8 } from "node:crypto";
+
 // src/provider/mcp.ts
 import { randomUUID as randomUUID5 } from "node:crypto";
 var HOST_DENIALS = /* @__PURE__ */ new Set(["Permission.BlockedError", "Permission.DeclinedError", "Permission.CorrectedError"]);
@@ -33939,8 +34060,13 @@ var ENTERPRISE_ID = /^E[A-Z0-9]{2,20}$/;
 var NAME = /^[^\u0000-\u001f\u007f]{1,200}$/;
 var WORKSPACE_URL = /^https:\/\/([a-z0-9][a-z0-9-]*\.(?:enterprise\.)?slack\.com)\/?$/i;
 var CHANNEL_TYPES = "public_channel,private_channel,mpim,im";
+var WORKSPACE_CHANNEL_TYPES = "public_channel,private_channel";
 var LIST_PAGES = 5;
 var MAX_OPTIONS = 64;
+var DISCOVER_PAGES = 10;
+function brokerRevision(token) {
+  return `access:${createHash8("sha256").update(token).digest("hex")}`;
+}
 var REPLIES_LIMIT = 10;
 var isRecord13 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text4 = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
@@ -34098,7 +34224,8 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       if (broker?.isBroker(alias) === true) {
         const result = await callBrokerWithToken(alias, "auth.test", {}, signal, void 0, sessionID);
         await recheckBrokerToken(alias, result.token, signal, sessionID);
-        return identityOf(result.answer.body, alias, result.answer.scopes);
+        const identity2 = identityOf(result.answer.body, alias, result.answer.scopes);
+        return { ...identity2, credentialRevision: brokerRevision(result.token) };
       }
       const before = await currentCredential(ctx, alias);
       if (before === void 0) throw needsSignIn(alias, server(alias), "auth.test");
@@ -34119,7 +34246,9 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       if (broker?.isBroker(alias) === true) {
         const result = await callBrokerWithToken(alias, "auth.test", {}, signal, void 0, sessionID);
         await recheckBrokerToken(alias, result.token, signal, sessionID);
-        return [{ credentialID: `broker:${alias}`, active: true, identity: identityOf(result.answer.body, alias, result.answer.scopes) }];
+        const revision = brokerRevision(result.token);
+        const identity = identityOf(result.answer.body, alias, result.answer.scopes);
+        return [{ credentialID: `broker:${alias}`, credentialRevision: revision, active: true, identity: { ...identity, credentialRevision: revision } }];
       }
       const storedCredentials = await credentials(ctx, alias);
       const found = [];
@@ -34147,10 +34276,31 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       return found;
     },
     async readChannel(alias, input, call) {
+      if (broker?.isBroker(alias) === true) {
+        const params = {
+          channel: input.channel_id,
+          limit: String(input.limit ?? 100),
+          ...input.oldest === void 0 ? {} : { oldest: input.oldest },
+          ...input.latest === void 0 ? {} : { latest: input.latest },
+          ...input.cursor === void 0 ? {} : { cursor: input.cursor }
+        };
+        const { body } = await web(alias, "conversations.history", params, call.signal, void 0, call.sessionID);
+        return channelPage({ output: body, text: "" });
+      }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_channel", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance);
       return channelPage(answer);
     },
     async readThread(alias, input, call) {
+      if (broker?.isBroker(alias) === true) {
+        const params = {
+          channel: input.channel_id,
+          ts: input.message_ts,
+          limit: String(input.limit ?? 100),
+          ...input.cursor === void 0 ? {} : { cursor: input.cursor }
+        };
+        const { body } = await web(alias, "conversations.replies", params, call.signal, void 0, call.sessionID);
+        return channelPage({ output: body, text: "" });
+      }
       const answer = await callTool(ctx, alias, server(alias), "slack_read_thread", { ...input, limit: input.limit ?? 100 }, call, mcpAllowance);
       return channelPage(answer);
     },
@@ -34160,7 +34310,30 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       let cursor;
       let truncated = false;
       for (let page = 0; page < LIST_PAGES; page++) {
-        const listed = channelOptions(await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...cursor === void 0 ? {} : { cursor } }, call, mcpAllowance));
+        let answer;
+        if (broker?.isBroker(alias) === true) {
+          const { body } = await web(
+            alias,
+            "users.conversations",
+            { types: CHANNEL_TYPES, limit: "200", ...cursor === void 0 ? {} : { cursor } },
+            call.signal,
+            void 0,
+            call.sessionID
+          );
+          const rawChannels = Array.isArray(body["channels"]) ? body["channels"] : [];
+          for (const entry of rawChannels) {
+            if (!isRecord13(entry) || typeof entry["id"] !== "string" || !CONVERSATION_ID.test(entry["id"])) continue;
+            const isIm = entry["is_im"];
+            const isMpim = entry["is_mpim"];
+            if (typeof isIm !== "boolean" || typeof isMpim !== "boolean") continue;
+            const kind = isIm ? "im" : isMpim ? "mpim" : entry["is_private"] === true || entry["is_group"] === true ? "private" : "public";
+            onConversation?.(alias, call.sessionID, { id: entry["id"], kind, archived: entry["is_archived"] === true });
+          }
+          answer = { output: body, text: "" };
+        } else {
+          answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types: CHANNEL_TYPES, limit: 200, ...cursor === void 0 ? {} : { cursor } }, call, mcpAllowance);
+        }
+        const listed = channelOptions(answer);
         for (const option of listed.options) {
           if (seen.has(option.id)) continue;
           if (seen.size >= MAX_OPTIONS) {
@@ -34171,6 +34344,55 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
         }
         if (truncated || listed.next === void 0) break;
         if (used.has(listed.next) || page === LIST_PAGES - 1) {
+          truncated = true;
+          break;
+        }
+        cursor = listed.next;
+        used.add(cursor);
+      }
+      return { options: [...seen.values()], truncated };
+    },
+    async listAllChannels(alias, call, options) {
+      const types = options?.types ?? WORKSPACE_CHANNEL_TYPES;
+      const seen = /* @__PURE__ */ new Map();
+      const used = /* @__PURE__ */ new Set();
+      let cursor;
+      let truncated = false;
+      for (let page = 0; page < DISCOVER_PAGES; page++) {
+        let answer;
+        if (broker?.isBroker(alias) === true) {
+          const { body } = await web(
+            alias,
+            "users.conversations",
+            { types, limit: "200", ...cursor === void 0 ? {} : { cursor } },
+            call.signal,
+            void 0,
+            call.sessionID
+          );
+          const rawChannels = Array.isArray(body["channels"]) ? body["channels"] : [];
+          for (const entry of rawChannels) {
+            if (!isRecord13(entry) || typeof entry["id"] !== "string" || !CONVERSATION_ID.test(entry["id"])) continue;
+            const isIm = entry["is_im"];
+            const isMpim = entry["is_mpim"];
+            if (typeof isIm !== "boolean" || typeof isMpim !== "boolean") continue;
+            const kind = isIm ? "im" : isMpim ? "mpim" : entry["is_private"] === true || entry["is_group"] === true ? "private" : "public";
+            onConversation?.(alias, call.sessionID, { id: entry["id"], kind, archived: entry["is_archived"] === true });
+          }
+          answer = { output: body, text: "" };
+        } else {
+          answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", { types, limit: 200, ...cursor === void 0 ? {} : { cursor } }, call, mcpAllowance);
+        }
+        const listed = channelOptions(answer);
+        for (const option of listed.options) {
+          if (seen.has(option.id)) continue;
+          if (seen.size >= MAX_DISCOVERED_CHANNELS) {
+            truncated = true;
+            break;
+          }
+          seen.set(option.id, option);
+        }
+        if (truncated || listed.next === void 0) break;
+        if (used.has(listed.next) || page === DISCOVER_PAGES - 1) {
           truncated = true;
           break;
         }

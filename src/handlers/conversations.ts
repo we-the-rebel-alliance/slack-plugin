@@ -75,13 +75,13 @@ function directRefusal(method: "events_list" | "thread_read", id: string) {
     return failure(
       "PERMISSION_DENIED",
       `the conversation ${id} is a direct or group direct message, which events_list does not read`,
-      "Read direct and group direct messages with direct_list, which asks every time.",
+      "Read direct and group direct messages with direct_list.",
     )
   }
   return failure(
     "PERMISSION_DENIED",
     `the thread is in ${id}, which is a direct or group direct message, and thread_read does not read it`,
-    "Read direct and group direct message threads with direct_thread_read, which asks every time.",
+    "Read direct and group direct message threads with direct_thread_read.",
   )
 }
 

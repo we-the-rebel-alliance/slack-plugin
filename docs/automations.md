@@ -49,8 +49,7 @@ state.cursor = page.cursor
 return { state }
 ```
 
-The suggested cadence is every 5 minutes: the search reads the user's own mentions, and `mentions_list` is `effect: ask`,
-so it asks freshly every time with `metadata.required: true` and no saved answer at every level.
+The suggested cadence is every 5 minutes: the search reads the user's own mentions under the person's access rules.
 
 ## The direct feed
 
@@ -66,8 +65,7 @@ state.cursor = page.cursor
 return { state }
 ```
 
-The suggested cadence is every 2 minutes, with `bus` nudges after local writes. `direct_list` is `effect: ask`, so it
-asks freshly every time with `metadata.required: true` and no saved answer at every level.
+The suggested cadence is every 2 minutes, with `bus` nudges after local writes.
 
 ## After a write
 

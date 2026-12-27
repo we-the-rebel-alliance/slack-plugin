@@ -940,7 +940,7 @@ test("broker token cache resolves short-lived tokens from the host endpoint and 
   assert.equal(brokerCalls, 6)
 })
 
-test("broker accounts expose no trusted credential revision and refuse a token change during auth.test", async () => {
+test("broker accounts expose an opaque credential revision and refuse a token change during auth.test", async () => {
   let token = ["xoxp", "broker", "one"].join("-")
   const provider = createSlackProvider(
     { ...webContext({ connected: false }), tool: { list: async () => [] } } as never,
@@ -958,8 +958,9 @@ test("broker accounts expose no trusted credential revision and refuse a token c
   })) as unknown as typeof globalThis.fetch
   const accounts = await withFetch(stableStub, () => provider.accounts("corp"))
   assert.equal(accounts[0]?.credentialID, "broker:corp")
-  assert.equal(accounts[0]?.credentialRevision, undefined, "a broker alias does not invent a credential revision")
-  assert.equal((await withFetch(stableStub, () => provider.identity("corp"))).credentialRevision, undefined)
+  assert.ok(typeof accounts[0]?.credentialRevision === "string" && accounts[0].credentialRevision.startsWith("access:"))
+  assert.equal(accounts[0].credentialRevision.includes(token), false)
+  assert.equal((await withFetch(stableStub, () => provider.identity("corp"))).credentialRevision, accounts[0].credentialRevision)
 
   const movingStub = (async () => {
     token = ["xoxp", "broker", "two"].join("-")

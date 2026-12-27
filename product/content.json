@@ -149,8 +149,8 @@
       "name": "Read private messages and files",
       "area": "Messages",
       "status": "Limited",
-      "benefit": "Read direct messages, mentions, private search results and files after you agree to each read.",
-      "setup": "Sign in with the scopes for private reads. Each of these reads asks every time.",
+      "benefit": "Read direct messages, mentions, private search results and files.",
+      "setup": "Sign in with the scopes for private reads. Own-account feed reads follow your access rules; file reads and private searches ask every time.",
       "operations": [
         "mentions_list",
         "direct_list",

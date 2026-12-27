@@ -54,6 +54,7 @@ export interface CredentialSnapshot {
 /** The Web API methods the plugin calls. */
 const SLACK_API_METHODS = [
   "auth.test",
+  "conversations.history",
   "conversations.mark",
   "conversations.invite",
   "assistant.search.context",
@@ -66,6 +67,7 @@ const SLACK_API_METHODS = [
   "conversations.open",
   "conversations.info",
   "conversations.replies",
+  "users.conversations",
   "users.info",
   "files.info",
   "files.completeUploadExternal",
