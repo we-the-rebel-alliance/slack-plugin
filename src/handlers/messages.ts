@@ -366,15 +366,16 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
     const heading = /^###[ \t]+(.+?)\s*$/.exec(line)
     if (heading === null || (index > 0 && lines[index - 1]!.trim() !== "")) return
     const id = /^- \*\*ID:\*\*[ \t]*`?([CDG][A-Z0-9]{8,12})`?\s*$/.exec(lines[index + 1] ?? "")?.[1]
-    const name = cleanMeta(heading[1]!.replace(/^#+/, "").trim().replace(/\s+/g, " ").slice(0, 120))
+    const cleanedName = cleanMeta(heading[1]!.replace(/^#+/, "").trim().replace(/\s+/g, " "))
+    const name = cleanedName === undefined ? undefined : cleanedName.slice(0, 120)
     if (id !== undefined) options.push({ id, ...(name === undefined || name === "" ? {} : { label: name }) })
   })
   let end = lines.length - 1
   while (end >= 0 && lines[end]!.trim() === "") end--
   const last = end < 0 ? "" : lines[end]!.trimEnd()
   const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? (/"([A-Za-z0-9+/=_-]{6,})"\s*$/.exec(last)?.[1] ?? NEXT_CURSOR.exec(last)?.[1]) : undefined
-  if (next !== undefined && next.length > 4096) {
-    throw failure("UNAVAILABLE", "Slack returned an unexpectedly long pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+  if (next !== undefined && (next.length > 4096 || secretKinds(next).length > 0)) {
+    throw failure("UNAVAILABLE", "Slack returned an unusable pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
   }
   return next === undefined ? { options } : { options, next }
 }
@@ -389,8 +390,11 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   const data = record(output)
   const meta = record(data["response_metadata"])
   const label = (value: unknown) => {
-    const normalized = typeof value === "string" && value.trim() !== "" ? value.trim().replace(/\s+/g, " ").slice(0, 120) : undefined
-    return cleanMeta(normalized)
+    if (typeof value !== "string") return undefined
+    const normalized = value.trim().replace(/\s+/g, " ")
+    if (normalized === "") return undefined
+    const cleaned = cleanMeta(normalized)
+    return cleaned === undefined ? undefined : cleaned.slice(0, 120)
   }
   const cursorOf = (value: unknown): string | undefined => {
     if (value === undefined || value === null) return undefined
@@ -399,8 +403,8 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
     }
     const trimmed = value.trim()
     if (trimmed === "") return undefined
-    if (trimmed.length > 4096) {
-      throw failure("UNAVAILABLE", "Slack returned an unexpectedly long pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
+    if (trimmed.length > 4096 || secretKinds(trimmed).length > 0) {
+      throw failure("UNAVAILABLE", "Slack returned an unusable pagination cursor in its channel list", "Try again; if it keeps failing, read the plugin's status.")
     }
     return trimmed
   }

@@ -308,24 +308,15 @@ export function createSlackProvider(
           ...(cursor === undefined ? {} : { cursor }),
         }
         answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", toolInput, call, mcpAllowance)
-        const rawCandidate =
-          answer.output !== undefined && typeof answer.output === "string"
-            ? (() => {
-                try {
-                  return JSON.parse(answer.output) as unknown
-                } catch {
-                  return undefined
-                }
-              })()
-            : answer.output !== undefined
-              ? answer.output
-              : (() => {
-                  try {
-                    return JSON.parse(answer.text) as unknown
-                  } catch {
-                    return undefined
-                  }
-                })()
+        const parseJson = (raw: string): unknown => {
+          try {
+            return JSON.parse(raw) as unknown
+          } catch {
+            return undefined
+          }
+        }
+        const fromOutput = typeof answer.output === "string" ? parseJson(answer.output) : answer.output
+        const rawCandidate = isRecord(fromOutput) ? fromOutput : parseJson(answer.text)
         if (isRecord(rawCandidate)) {
           if (!Array.isArray(rawCandidate["channels"])) {
             throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")

@@ -9,7 +9,7 @@
  */
 import { createHash } from "node:crypto"
 import { decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
-import { PAGE_SCHEMA, EVENTS_LIST_INPUT_SCHEMA, eventsListResult, fitPage, parseEventsListInput, screenEvents, startTime, type EventsListRequest, type PageExtras, type RefusedEvent, type Scope, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
+import { EVENT_LIMITS, PAGE_SCHEMA, EVENTS_LIST_INPUT_SCHEMA, eventsListResult, fitPage, parseEventsListInput, screenEvents, startTime, type EventsListRequest, type PageExtras, type RefusedEvent, type Scope, type SourceEvent } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { CHANNEL_ID, MAX_CHANNELS } from "../defaults.ts"
 import { failure, RefusalError } from "../errors.ts"
@@ -284,7 +284,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         }
         let more = false
         const MAX_CHANNELS_PER_CALL = Math.max(1, request.limit)
-        const MAX_EMPTY_SCANS = Math.max(EMPTY_SCAN_CAP, MAX_CHANNELS_PER_CALL)
+        const MAX_EMPTY_SCANS = EMPTY_SCAN_CAP
         let scanned = 0
         for (let idx = startIndex; idx < channels.length; idx++) {
           if (events.length >= request.limit || (scanned >= MAX_CHANNELS_PER_CALL && events.length > 0) || scanned >= MAX_EMPTY_SCANS) {
@@ -330,13 +330,29 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
           let eventsBytes = events.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events), "utf8")
           let refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
-          const PAGE_OVERHEAD_BYTES = 2048
-          let added = 0
+          const PAGE_OVERHEAD_BYTES =
+            Buffer.byteLength(
+              JSON.stringify({
+                plugin: PLUGIN_PACKAGE,
+                source: WORKSPACE_SOURCE,
+                account: call.account,
+                owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId },
+                asOf: "2026-12-27T00:00:00.000Z",
+                ...(scope === undefined ? {} : { scope }),
+                more: true,
+                cursor: "x".repeat(1024),
+                trust: "untrusted",
+                events: [],
+                refused: [],
+              }),
+              "utf8",
+            ) + 128
           let consumed = 0
           let channelBound = page.floor
           for (const item of items) {
             const drop = refusedById.get(item.event.external_id)
             if (drop !== undefined) {
+              if (refused.length >= EVENT_LIMITS.refused) break
               const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + (refused.length === 0 ? 18 : 1)
               const projected = PAGE_OVERHEAD_BYTES + eventsBytes + refusedBytes + dropBytes
               if (projected > MAX_BYTES && (events.length > 0 || refused.length > 0)) break
@@ -349,7 +365,6 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
               if (projected > MAX_BYTES && (events.length > 0 || refused.length > 0)) break
               events.push(item.event)
               eventsBytes += eventBytes
-              added++
             }
             channelBound = item.at
             if (item.at > hi) hi = item.at

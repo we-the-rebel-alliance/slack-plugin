@@ -379,7 +379,7 @@ test("broker accounts expose a stable opaque credentialRevision and allow direct
   })
 })
 
-test("broker mode reads channels, threads and channel lists via Slack Web API without MCP tools", async () => {
+test("broker mode routes channels_list and events_list through Slack Web API without MCP tools", async () => {
   const state = sampleWorkspace(3)
   const tokenRef = { value: ["xoxp", "standin", "webapi"].join("-") }
   const context = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
@@ -591,12 +591,15 @@ test("broker users.conversations fails on missing channels field and preserves n
     ),
   )
 
-  const longCursorState: StandinState = { ...sampleWorkspace(2), longCursorPrefix: "cur_" + "x".repeat(140) + "_" }
+  const longCursorState: StandinState = { ...sampleWorkspace(201), longCursorPrefix: "cur_" + "x".repeat(140) + "_" }
   await withFetch(createSlackStandin(longCursorState), async () => {
-    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never)) as {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 1 }, makeCall("corp") as never)) as {
       readonly events: readonly { readonly ids?: { readonly channel_id?: string } }[]
+      readonly more: boolean
     }
-    assert.equal(page.events.length, 2)
+    assert.equal(page.events.length, 1)
+    assert.equal(page.more, true)
+    assert.ok(longCursorState.calls.some((c) => c.method === "users.conversations" && typeof c.params["cursor"] === "string" && c.params["cursor"].length > 120))
   })
 })
 
@@ -786,7 +789,7 @@ test("auto-discovery caps skipped private channels at EMPTY_SCAN_CAP and propaga
   const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
 
   await withFetch(createSlackStandin(state), async () => {
-    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 10 }, makeCall("corp") as never)) as {
+    const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 100 }, makeCall("corp") as never)) as {
       readonly events: readonly unknown[]
       readonly more: boolean
       readonly cursor: string
@@ -849,11 +852,12 @@ test("compact events_list keeps combined events and refused entries strictly wit
   const fakeSecret = ["ghp", "E".repeat(36)].join("_")
   const longText = "word ".repeat(650)
   const messages: { ts: string; user: string; text: string }[] = []
-  for (let i = 1; i <= 30; i++) {
-    messages.push({ ts: `17977250${String(i).padStart(2, "0")}.000100`, user: "U0PEER0001", text: longText })
-  }
-  for (let i = 31; i <= 90; i++) {
-    messages.push({ ts: `17977250${String(i).padStart(2, "0")}.000100`, user: "U0PEER0001", text: `leak ${fakeSecret}` })
+  for (let i = 1; i <= 40; i++) {
+    messages.push({
+      ts: `17977250${String(i).padStart(2, "0")}.000100`,
+      user: "U0PEER0001",
+      text: i % 2 === 1 ? `leak ${fakeSecret}` : longText,
+    })
   }
   const state: StandinState = {
     teamId: "T0STANDIN01",
@@ -874,10 +878,28 @@ test("compact events_list keeps combined events and refused entries strictly wit
       readonly more: boolean
       readonly cursor: string
     }
-    const totalBytes = Buffer.byteLength(JSON.stringify({ events: first.events, refused: first.refused ?? [] }), "utf8")
-    assert.ok(totalBytes <= 65536, `expected <= 65536 bytes, got ${totalBytes}`)
+    assert.ok(first.events.length > 0, "expected at least one clean event")
+    assert.ok((first.refused?.length ?? 0) > 0, "expected at least one refused entry")
+    const totalBytes = Buffer.byteLength(JSON.stringify(first), "utf8")
+    assert.ok(totalBytes <= 65536, `expected full page <= 65536 bytes, got ${totalBytes}`)
     assert.equal(first.more, true)
   })
+})
+
+test("channelOptions scrubs secret spanning the 120-char label boundary and rejects secret cursors", () => {
+  const fakeSecret = ["ghp", "F".repeat(36)].join("_")
+  const longName = `${"a".repeat(110)} ${fakeSecret}`
+  const listed = channelOptions({
+    output: { channels: [{ id: "C0LABEL0001", name: longName }] },
+    text: "",
+  })
+  assert.equal(listed.options.length, 1)
+  assert.equal(listed.options[0]?.label, undefined)
+
+  assert.throws(
+    () => channelOptions({ output: { channels: [], response_metadata: { next_cursor: `cur ${fakeSecret}` } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
 })
 
 test("channelOptions rejects unanchored IDs, non-string cursors, contradictory cursors, and channelPage scrubs metadata", () => {
