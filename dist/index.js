@@ -29565,7 +29565,7 @@ function cut2(value, max) {
 var TS = /^(\d{9,11})\.(\d{1,6})$/;
 var USER_ID = /\b([UWB][A-Z0-9]{6,})\b/;
 var EXACT_USER_ID = /^[UWB][A-Z0-9]{6,20}$/;
-var cleanMeta = (value) => value !== void 0 && secretKinds(value).length === 0 ? value : void 0;
+var cleanMeta = (value) => value !== void 0 && secretKinds(value).length === 0 && secretKinds(value.replaceAll("\0", "")).length === 0 ? value : void 0;
 function micros(ts) {
   const match = TS.exec(ts);
   const seconds = match?.[1];
@@ -29585,7 +29585,6 @@ var kindOfChannel = (channel) => /^C/.test(channel) ? "channel" : /^G/.test(chan
 var FIELD = /^\s*(?:[-*]\s+)?(?:\*\*)?([A-Za-z][A-Za-z _]{0,30}?)(?:\*\*)?\s*:(?:\*\*)?\s?(.*)$/;
 var SEPARATOR = /^\s*(?:={3,}.*|-{3,}.*|#{1,6}\s.*|\*{3,}|_{3,})$/;
 var PAGINATION = /^\s*(?:[-*]\s+)?(?:\*\*)?(?:next[ _]?cursor|cursor|pagination(?:[ _]info)?|has[ _]more)(?:\*\*)?\s*:/i;
-var NEXT_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{4,})/i;
 var MARKDOWN_HAS_MORE = /has[ _]?more[^:=\n]*[:=]\s*(?:\*\*)?\s*["']?([^\s"'*]+)/i;
 var KEYS = {
   from: "author",
@@ -29727,26 +29726,40 @@ function validateCursor(value, where) {
   }
   const trimmed = value.trim();
   if (trimmed === "") return void 0;
-  if (trimmed.length > 4096 || secretKinds(trimmed).length > 0) {
+  if (trimmed.length > 4096 || secretKinds(trimmed).length > 0 || secretKinds(trimmed.replaceAll("\0", "")).length > 0) {
     throw failure4("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.");
   }
   return trimmed;
 }
 var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
-var QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/i;
+var QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/gi;
+var NEXT_CURSOR_ALL = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{4,})/gi;
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
-  const quoted = QUOTED_CURSOR.exec(raw)?.[1];
-  if (quoted !== void 0) {
-    const validated = validateCursor(quoted, where);
-    return validated !== void 0 && CURSOR_SENTINEL.test(validated) ? void 0 : validated;
+  const found = [];
+  const ranges = [];
+  for (const match of raw.matchAll(QUOTED_CURSOR)) {
+    const start = match.index ?? 0;
+    ranges.push([start, start + match[0].length]);
+    const validated = validateCursor(match[1], where);
+    if (validated !== void 0 && !CURSOR_SENTINEL.test(validated)) found.push(validated);
   }
-  const matched = NEXT_CURSOR.exec(raw)?.[1];
-  if (matched !== void 0 && CURSOR_SENTINEL.test(matched)) return void 0;
-  return validateCursor(matched, where);
+  for (const match of raw.matchAll(NEXT_CURSOR_ALL)) {
+    const start = match.index ?? 0;
+    if (ranges.some(([from, to]) => start >= from && start < to)) continue;
+    const validated = validateCursor(match[1], where);
+    if (validated !== void 0 && !CURSOR_SENTINEL.test(validated)) found.push(validated);
+  }
+  if (found.some((value) => value !== found[0])) {
+    throw failure4("UNAVAILABLE", `Slack returned contradictory pagination cursors in its ${where}`, "Try again; if it keeps failing, read the plugin's status.");
+  }
+  return found[0];
 }
 function jsonRecordOf(answer) {
   const fromOutput = typeof answer.output === "string" ? parsed(answer.output) : answer.output;
+  if (fromOutput !== void 0 && !isRecord6(fromOutput)) {
+    throw failure4("UNAVAILABLE", "Slack returned a non-object structured answer", "Try again; if it keeps failing, read the plugin's status.");
+  }
   return isRecord6(fromOutput) ? fromOutput : parsed(answer.text);
 }
 function markdownPagination(content) {
@@ -29887,14 +29900,17 @@ function channelLayout(content) {
     const heading = /^###[ \t]+(.+?)\s*$/.exec(line);
     if (heading === null || index > 0 && lines[index - 1].trim() !== "") return;
     const id = /^- \*\*ID:\*\*[ \t]*`?([CDG][A-Z0-9]{8,12})`?\s*$/.exec(lines[index + 1] ?? "")?.[1];
-    const cleanedName = cleanMeta(heading[1].replace(/^#+/, "").trim().replace(/\s+/g, " "));
-    const name = cleanedName === void 0 ? void 0 : cleanedName.slice(0, 120);
+    const cleanedHeading = cleanMeta(heading[1]);
+    const name = cleanedHeading === void 0 ? void 0 : cleanedHeading.replace(/^#+/, "").trim().replace(/\s+/g, " ").slice(0, 120);
     if (id !== void 0) options.push({ id, ...name === void 0 || name === "" ? {} : { label: name } });
   });
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "") end--;
   const last = end < 0 ? "" : lines[end].trimEnd();
-  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") : void 0;
+  const next = /^Pagination:/.test(last) && lines[end - 1]?.trim() === "---" ? extractCursorFromText(last, "channel list") ?? (!/(?:next[ _]?cursor|cursor)\W{0,3}[:=]/i.test(last) ? (() => {
+    const labelled = /:\s*"([A-Za-z0-9+/=_-]{4,})"\s*$/.exec(last)?.[1];
+    return labelled !== void 0 && !CURSOR_SENTINEL.test(labelled) ? validateCursor(labelled, "channel list") : void 0;
+  })() : void 0) : void 0;
   return next === void 0 ? { options } : { options, next };
 }
 function channelOptions(answer) {
@@ -29918,10 +29934,13 @@ function channelOptions(answer) {
     });
     const metaNext = cursorOf(meta3["next_cursor"]);
     const dataNext = cursorOf(data["next_cursor"]);
-    if (metaNext !== void 0 && dataNext !== void 0 && metaNext !== dataNext) {
+    const paginationInfo = data["pagination_info"];
+    const infoNext = typeof paginationInfo === "string" ? extractCursorFromText(paginationInfo, "channel list") : paginationInfo !== void 0 && paginationInfo !== null ? cursorOf(paginationInfo) : void 0;
+    const cursors = [metaNext, dataNext, infoNext].filter((value) => value !== void 0);
+    if (cursors.some((value) => value !== cursors[0])) {
       throw failure4("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.");
     }
-    const next = metaNext ?? dataNext;
+    const next = cursors[0];
     return next === void 0 ? { options } : { options, next };
   }
   return channelLayout(answer.text);
@@ -31048,8 +31067,9 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       const excludeHash = autoDiscover ? excludeDigest(context.options.excludeChannels) : void 0;
       const compactIncoming = request.cursor === void 0 ? void 0 : decodeCompactCursor(request.cursor, binding, mustUseCompact, mode, excludeHash);
       const useCompact = mustUseCompact || compactIncoming !== void 0;
-      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n;
-      const now = BigInt(Date.now()) * 1000n;
+      const nowMs = Date.now();
+      const start = BigInt(startTime(request, nowMs)) * 1000n - 1n;
+      const now = BigInt(nowMs) * 1000n;
       let channels;
       if (autoDiscover) {
         const excluded = new Set(context.options.excludeChannels);
@@ -34660,7 +34680,15 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       const results = isRecord13(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
       const metadata = isRecord13(body["response_metadata"]) ? body["response_metadata"] : {};
-      const next = validateCursor(metadata["next_cursor"], "search page");
+      const metaNext = validateCursor(metadata["next_cursor"], "search page");
+      const topNext = validateCursor(body["next_cursor"], "search page");
+      const paginationInfo = body["pagination_info"];
+      const infoNext = typeof paginationInfo === "string" ? extractCursorFromText(paginationInfo, "search page") : paginationInfo !== void 0 && paginationInfo !== null ? validateCursor(paginationInfo, "search page") : void 0;
+      const cursors = [metaNext, topNext, infoNext].filter((value) => value !== void 0);
+      if (cursors.some((value) => value !== cursors[0])) {
+        throw failure4("UNAVAILABLE", "Slack returned contradictory pagination cursors in its search page", "Try again; if it keeps failing, read the plugin's status.");
+      }
+      const next = cursors[0];
       const pageLimitReached = body["page_limit_reached"] === true;
       return {
         messages,

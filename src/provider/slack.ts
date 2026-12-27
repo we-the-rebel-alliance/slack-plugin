@@ -8,7 +8,7 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { serverName } from "../accounts.ts"
 import { MAX_DISCOVERED_CHANNELS } from "../defaults.ts"
 import { failure, needsSignIn } from "../errors.ts"
-import { channelOptions, channelPage, CONVERSATION_ID, isTs, validateCursor } from "../handlers/messages.ts"
+import { channelOptions, channelPage, CONVERSATION_ID, extractCursorFromText, isTs, validateCursor } from "../handlers/messages.ts"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { callTool } from "./mcp.ts"
 import { credentials, currentCredential, webCall, webCallWithToken, type SlackApiMethod, type StoredCredential, type WebAnswer, type WebCallOptions } from "./web.ts"
@@ -470,7 +470,20 @@ export function createSlackProvider(
       const results = isRecord(body["results"]) ? body["results"] : {}
       const messages = Array.isArray(results["messages"]) ? results["messages"] : []
       const metadata = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
-      const next = validateCursor(metadata["next_cursor"], "search page")
+      const metaNext = validateCursor(metadata["next_cursor"], "search page")
+      const topNext = validateCursor(body["next_cursor"], "search page")
+      const paginationInfo = body["pagination_info"]
+      const infoNext =
+        typeof paginationInfo === "string"
+          ? extractCursorFromText(paginationInfo, "search page")
+          : paginationInfo !== undefined && paginationInfo !== null
+            ? validateCursor(paginationInfo, "search page")
+            : undefined
+      const cursors = [metaNext, topNext, infoNext].filter((value): value is string => value !== undefined)
+      if (cursors.some((value) => value !== cursors[0])) {
+        throw failure("UNAVAILABLE", "Slack returned contradictory pagination cursors in its search page", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const next = cursors[0]
       const pageLimitReached = body["page_limit_reached"] === true
       return {
         messages,

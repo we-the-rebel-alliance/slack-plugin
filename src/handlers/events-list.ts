@@ -241,8 +241,9 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const compactIncoming =
         request.cursor === undefined ? undefined : decodeCompactCursor(request.cursor, binding, mustUseCompact, mode, excludeHash)
       const useCompact = mustUseCompact || compactIncoming !== undefined
-      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
-      const now = BigInt(Date.now()) * 1000n
+      const nowMs = Date.now()
+      const start = BigInt(startTime(request, nowMs)) * 1000n - 1n
+      const now = BigInt(nowMs) * 1000n
       let channels: string[]
       if (autoDiscover) {
         const excluded = new Set(context.options.excludeChannels)

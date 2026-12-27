@@ -1112,6 +1112,40 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
   assert.equal(quotedNull.next, undefined)
   const quotedNone = channelPage({ text: `next_cursor: "none"` })
   assert.equal(quotedNone.next, undefined)
+
+  // Multi-token contradiction, quoted sentinel followed by real cursor, unlabelled trailing quoted cursor,
+  // pagination_info on channelOptions, NUL-split secrets in labels/cursors, and non-record answer.output on channelPage.
+  assert.throws(
+    () => channelOptions({ text: `### general\n- **ID:** C0MARK00005\n---\nPagination: cursor="cur_a" next_cursor="cur_b"` }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  const sentinelThenReal = channelOptions({ text: `### general\n- **ID:** C0MARK00006\n---\nPagination: cursor="empty" next_cursor: cur_real` })
+  assert.equal(sentinelThenReal.next, "cur_real")
+  const labelledTrailing = channelOptions({ text: `### general\n- **ID:** C0MARK00007\n---\nPagination: More results available. Next page: "cur_abc"` })
+  assert.equal(labelledTrailing.next, "cur_abc")
+  assert.throws(
+    () => channelOptions({ output: { channels: [], response_metadata: { next_cursor: "cur_a" }, pagination_info: "next_cursor: cur_b" }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelOptions({ output: { channels: [], pagination_info: `next_cursor: "cur ${fakeSecret}"` }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  const nulSecret = ["gh\0p", "N".repeat(36)].join("_")
+  assert.equal(channelOptions({ output: { channels: [{ id: "C0NUL000001", name: `ch ${nulSecret}` }] }, text: "" }).options[0]?.label, undefined)
+  assert.equal(channelOptions({ text: `### ch ${nulSecret}\n- **ID:** C0NUL000002\n` }).options[0]?.label, undefined)
+  assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: `cur ${nulSecret}` } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ output: [], text: JSON.stringify({ messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "ignored" }] }) }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ output: null, text: JSON.stringify({ messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "ignored" }] }) }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
 })
 
 test("MCP listConversations fails closed on non-record JSON in answer.text and broker fails closed on non-string cursors", async () => {
