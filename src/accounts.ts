@@ -19,7 +19,7 @@ import {
   type DynamicAccountsManager,
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { effectiveOAuth, type OAuthOptions, type SlackOptions } from "./options.ts"
+import { effectiveAuthMode, effectiveOAuth, type OAuthOptions, type SlackOptions } from "./options.ts"
 import { MCP_SERVER_URL } from "./provider/endpoints.ts"
 import { policyOf, requestedScopes } from "./scopes.ts"
 
@@ -94,7 +94,7 @@ export async function resolveClient(integration: Pick<Plugin.Context["integratio
 
 function oauthForAlias(options: SlackOptions, alias: string, globalClient?: ClientState["client"], useOptionsClient = true): { readonly mode: "oauth" | "broker"; readonly oauth: OAuthOptions } {
   const aliasAuth = options.aliasAuth[alias]
-  const mode = aliasAuth?.mode ?? "oauth"
+  const mode = effectiveAuthMode(options, alias)
   const merged = effectiveOAuth(options.oauth, aliasAuth?.oauth, alias)
   const aliasHasClient = aliasAuth?.oauth?.clientId !== undefined
   if (aliasHasClient) {
@@ -183,6 +183,7 @@ export async function registerSlackAccounts(ctx: Pick<Plugin.Context, "integrati
         [account.alias]: {
           ...(written ?? { mode }),
           mode,
+          modeExplicit: true,
           ...(written?.oauth === undefined ? {} : { oauth: written.oauth }),
         },
       },
@@ -235,6 +236,7 @@ export function createSlackAccountsManager(
           [account.alias]: {
             ...(written ?? { mode }),
             mode,
+            modeExplicit: true,
             ...(written?.oauth === undefined ? {} : { oauth: written.oauth }),
           },
         },

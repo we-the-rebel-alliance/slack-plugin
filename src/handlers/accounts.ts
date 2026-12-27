@@ -7,6 +7,7 @@
  * own, so naming it never makes it active; an alias with no usable sign-in is left out and its state stays in `status`.
  */
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { effectiveAuthMode } from "../options.ts"
 import type { SignedInAccount } from "../provider/types.ts"
 import type { HandlerContext } from "./index.ts"
 
@@ -47,7 +48,7 @@ export function accountsHandler(context: HandlerContext): MethodHandler {
     async run(_input, call) {
       const accounts = []
       for (const profile of context.profiles) {
-        const broker = context.options.aliasAuth[profile.alias]?.mode === "broker"
+        const broker = effectiveAuthMode(context.options, profile.alias) === "broker"
         if (!broker && (await context.serverStatus?.(profile.alias).catch(() => undefined)) === "pending") continue
         let signedIn: readonly SignedInAccount[]
         try {

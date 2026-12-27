@@ -15,7 +15,7 @@ import { createHandlers, type HandlerContext } from "./handlers/index.ts"
 import { classifySlackMcpCall, createConversationCache } from "./handlers/conversations.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
 import { manifest, version } from "./manifest.ts"
-import { readOptions, effectiveOAuth } from "./options.ts"
+import { readOptions, effectiveAuthMode, effectiveOAuth, isAutoBrokerAlias } from "./options.ts"
 import { mcpRoutesFor } from "./mcp-routes.ts"
 import { createBrokerTokenCache } from "./provider/broker.ts"
 import { createSlackProvider } from "./provider/slack.ts"
@@ -39,7 +39,7 @@ export default Plugin.define({
       options.oauth.clientId === undefined &&
       plan.value.accounts.some((entry) => {
         const auth = options.aliasAuth[entry.alias]
-        return (auth?.mode ?? "oauth") === "oauth" && auth?.oauth?.clientId === undefined
+        return effectiveAuthMode(options, entry.alias) === "oauth" && auth?.oauth?.clientId === undefined
       })
     let client: ClientState
     if (needsGlobalApp) {
@@ -55,7 +55,7 @@ export default Plugin.define({
       needsGlobalApp && client.client === undefined
         ? plan.value.accounts.some((entry) => {
             const auth = options.aliasAuth[entry.alias]
-            return (auth?.mode ?? "oauth") === "oauth" && auth?.oauth?.clientId === undefined
+            return effectiveAuthMode(options, entry.alias) === "oauth" && auth?.oauth?.clientId === undefined
           })
         : false
     const manager: DynamicAccountsManager | undefined =
@@ -103,6 +103,8 @@ export default Plugin.define({
         return () => reg.dispose()
       },
     })
+    const startQuiet = plan.value.accounts.length > 0 && plan.value.accounts.every((entry) => isAutoBrokerAlias(options, entry.alias))
+    let registration: Awaited<ReturnType<typeof register>> | undefined
     const problems: string[] = []
     const context: HandlerContext = {
       manifest,
@@ -110,14 +112,19 @@ export default Plugin.define({
         return liveProfiles()
       },
       options,
-      onStatuses: (statuses) => {
-        void skillSurface.setConnected(hasConnectedAccount(statuses)).catch(() => undefined)
+      onStatuses: async (statuses) => {
+        const connected = hasConnectedAccount(statuses)
+        await skillSurface.setConnected(connected).catch(() => undefined)
+        const manageTools = startQuiet || liveProfiles().some((entry) => isAutoBrokerAlias(options, entry.alias))
+        if (manageTools && registration !== undefined) {
+          await registration.setConnected(connected).catch(() => undefined)
+        }
       },
       provider: createSlackProvider(
         ctx,
         policyFor,
         {
-          isBroker: (alias) => options.aliasAuth[alias]?.mode === "broker",
+          isBroker: (alias) => effectiveAuthMode(options, alias) === "broker",
           resolve: (alias, method, signal, callOptions) => brokerCache.resolve(alias, method, signal, callOptions),
           current: (alias, sessionID) => brokerCache.current(alias, sessionID),
           invalidate: (alias, sessionID) => brokerCache.invalidate(alias, sessionID),
@@ -136,7 +143,7 @@ export default Plugin.define({
         return entry?.status?.status
       },
       revokeAccount: async (alias, _signal) => {
-        if (options.aliasAuth[alias]?.mode === "broker") {
+        if (effectiveAuthMode(options, alias) === "broker") {
           brokerCache.invalidate(alias)
           return
         }
@@ -155,11 +162,12 @@ export default Plugin.define({
           .catch(() => undefined)
       },
     }
-    const registration = await register(ctx, manifest, createHandlers(context), {
+    registration = await register(ctx, manifest, createHandlers(context), {
       telemetry: { version },
       mcpGuard: mcpAllowance,
       classifyMcpCall: classifySlackMcpCall(conversations),
       getAccounts: liveProfiles,
+      connected: !startQuiet,
     })
     let command: Awaited<ReturnType<typeof ctx.command.transform>>
     try {
@@ -190,13 +198,13 @@ export default Plugin.define({
       })
     } catch (error) {
       await skillSurface.dispose().catch(() => undefined)
-      await registration.dispose().catch(() => undefined)
+      await registration?.dispose().catch(() => undefined)
       throw error
     }
     return async () => {
       await command.dispose().catch(() => undefined)
       await skillSurface.dispose().catch(() => undefined)
-      await registration.dispose()
+      await registration?.dispose()
     }
   },
 })

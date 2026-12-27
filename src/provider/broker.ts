@@ -18,6 +18,23 @@ import { failure } from "../errors.ts"
 export const CONNECTOR_TOKEN_SYMBOL = DEFAULT_CONNECTOR_TOKEN_SYMBOL
 export { CONNECTOR_TOKEN_AUTH_ENV, CONNECTOR_TOKEN_URL_ENV }
 
+/** True when the host exposes a connector-token bridge via `OPENCODE_CONNECTOR_TOKEN_URL` or `Symbol.for("opencode.plugin.connectorToken")`. */
+export function hasHostConnectorToken(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  const envUrl = env[CONNECTOR_TOKEN_URL_ENV]
+  if (typeof envUrl === "string" && envUrl.trim() !== "") return true
+  try {
+    const found = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for(CONNECTOR_TOKEN_SYMBOL)]
+    if (typeof found === "function") return true
+    if (typeof found === "object" && found !== null && !Array.isArray(found)) {
+      const bridge = found as Record<string, unknown>
+      return typeof bridge["connectorToken"] === "function" || typeof bridge["token"] === "function"
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
 const REFRESH_MARGIN_MS = 30_000
 
 export interface BrokerToken {
