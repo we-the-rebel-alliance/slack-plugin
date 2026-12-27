@@ -692,6 +692,17 @@ test("Decision 0091: Slack message events carry kind message and channel_id/ts i
   assert.deepEqual(reply?.appliesTo?.events, [
     { kind: "message", input: { account: "account", permalink: "url" }, promptField: "text" },
   ])
+  for (const id of ["slack.react", "slack.unreact"]) {
+    const reaction = manifest.actions.find((action) => action.id === id)
+    assert.deepEqual(reaction?.appliesTo?.events, [
+      { kind: "message", input: { account: "account", channel_id: "ids.channel_id", ts: "ids.ts" }, promptField: "emoji" },
+    ])
+  }
+  const edit = manifest.actions.find((action) => action.id === "slack.edit")
+  assert.deepEqual(edit?.appliesTo?.sources, ["slack.workspace", "slack.direct", "slack.mentions"])
+  assert.deepEqual(manifest.actions.find((action) => action.id === "slack.send")?.appliesTo?.sources, ["slack.workspace", "slack.direct"])
+  assert.deepEqual(manifest.actions.find((action) => action.id === "slack.channel-invite")?.appliesTo?.sources, ["slack.workspace"])
+  assert.equal(manifest.actions.find((action) => action.id === "slack.revoke")?.appliesTo, undefined)
 })
 
 test("Decision 0091: unhosted status, events and probe claim no verified issuer, person, project or grant", async () => {
