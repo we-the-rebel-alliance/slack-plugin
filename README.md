@@ -135,7 +135,7 @@ every time on direct calls.
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.5
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.6
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -212,7 +212,7 @@ MIT. See [LICENSE](LICENSE).
 | `status` | read | none | `auth.test` |
 | `accounts_list` | read | none | `auth.test` |
 | `probe` | read | optional | `auth.test`, `slack_read_user_profile` |
-| `events_list` | read | optional | `auth.test`, `conversations.info`, `conversations.history`, `users.conversations`, `slack_list_user_channels`, `slack_read_channel` |
+| `events_list` | read | optional | `auth.test`, `assistant.search.context`, `conversations.info`, `conversations.history`, `users.conversations`, `slack_list_user_channels`, `slack_read_channel` |
 | `thread_read` | read | optional | `auth.test`, `conversations.info`, `conversations.replies`, `slack_read_thread` |
 | `channels_list` | read | optional | `users.conversations`, `slack_list_user_channels` |
 | `mentions_list` | read | optional | `auth.test`, `assistant.search.context` |
@@ -288,7 +288,7 @@ MIT. See [LICENSE](LICENSE).
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
 | `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `users.conversations`, `slack_list_user_channels` | free |
-| `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `conversations.info`, `conversations.history`, `slack_read_channel` | free |
+| `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `assistant.search.context`, `conversations.info`, `conversations.history`, `slack_read_channel` | free |
 | `slack.mentions` | events | `message` | `mentions_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 | `slack.direct` | events | `message` | `direct_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 
