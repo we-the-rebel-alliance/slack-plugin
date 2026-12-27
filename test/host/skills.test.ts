@@ -1,14 +1,14 @@
 /**
- * The skills in the package are registered on the real embedded OpenCode 2.6.7 host.
+ * The plugin keeps skills quiet until an account is ready on the real embedded OpenCode 2.6.7 host.
  *
- * OpenCode does not discover a plugin's `skills/` by itself: the plugin must add each one with `ctx.skill.transform`.
- * This test loads the built entry in the real `@opencode/sdk` host, activates it, and reads the host's skill list.
+ * OpenCode does not discover a plugin's `skills/` by itself: the plugin registers each one with `ctx.skill.transform`
+ * once an account is ready. This test loads the built entry in the real `@opencode/sdk` host with no connected account
+ * and confirms skills stay quiet while `/slack`, MCP servers, generated rules, and RPC `status` are active.
  */
 import assert from "node:assert/strict"
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { test } from "node:test"
 import type { Plugin } from "@opencode/plugin"
 import { OpenCode } from "@opencode/sdk"
