@@ -426,12 +426,16 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   if (body["ok"] === true || options.accept?.includes(error) === true) {
     const rawMeta = isRecord(body["response_metadata"]) ? body["response_metadata"] : undefined
     const rawCursor = rawMeta?.["next_cursor"]
+    const rawTopCursor = body["next_cursor"]
+    const rawPaginationInfo = body["pagination_info"]
     const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
-    if (typeof rawCursor === "string" && rawCursor.trim() !== "") {
-      const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
-      if (scrubbedMeta?.["next_cursor"] === undefined) {
-        throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
-      }
+    const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
+    const cursorDropped =
+      (typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === undefined) ||
+      (typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === undefined) ||
+      (typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === undefined)
+    if (cursorDropped) {
+      throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
     }
     const scopes = grantedScopes(scopesHeader)
     return {

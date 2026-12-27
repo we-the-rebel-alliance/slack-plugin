@@ -85,8 +85,8 @@ the time of the send and refuses a direct message's own `D…` id, which can bel
 each selected page as its own immutable bounded in-memory snapshot of exact thread membership (thread keys and external
 ids only, never message content), bound to account, workspace, user, session, scopes and trusted credential revision
 with expiry; event thread keys and hashes carry no random handle. The provider derives that revision from a host
-revision or the resolved OAuth credential value and rechecks it after async resolution and `auth.test`; a broker alias
-or connection id alone cannot establish it, so that path is refused accurately. `direct_thread_read` requires the
+revision or the resolved OAuth credential value (and an opaque `access:<sha256>` digest in broker mode) and rechecks
+it after async resolution and `auth.test`. `direct_thread_read` requires the
 stable thread key, pins the live matching snapshot(s) at entry, re-reads the binding, revocation and pinned snapshots
 after async work and immediately before delivery, and requires exact membership in both directions: every returned
 message must be authorised and every authorised page message must be present, so a partial or empty detail never

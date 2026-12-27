@@ -366,8 +366,8 @@ function channelLayout(content: string): { options: ChannelOption[]; next?: stri
     const heading = /^###[ \t]+(.+?)\s*$/.exec(line)
     if (heading === null || (index > 0 && lines[index - 1]!.trim() !== "")) return
     const id = /^- \*\*ID:\*\*[ \t]*`?([CDG][A-Z0-9]{8,12})`?\s*$/.exec(lines[index + 1] ?? "")?.[1]
-    const name = heading[1]!.replace(/^#+/, "").trim().replace(/\s+/g, " ").slice(0, 120)
-    if (id !== undefined) options.push({ id, ...(name === "" ? {} : { label: name }) })
+    const name = cleanMeta(heading[1]!.replace(/^#+/, "").trim().replace(/\s+/g, " ").slice(0, 120))
+    if (id !== undefined) options.push({ id, ...(name === undefined || name === "" ? {} : { label: name }) })
   })
   let end = lines.length - 1
   while (end >= 0 && lines[end]!.trim() === "") end--
@@ -388,7 +388,10 @@ export function channelOptions(answer: { readonly output?: unknown; readonly tex
   const output = answer.output === undefined || typeof answer.output === "string" ? parsed(answer.output ?? answer.text) : answer.output
   const data = record(output)
   const meta = record(data["response_metadata"])
-  const label = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim().replace(/\s+/g, " ").slice(0, 120) : undefined)
+  const label = (value: unknown) => {
+    const normalized = typeof value === "string" && value.trim() !== "" ? value.trim().replace(/\s+/g, " ").slice(0, 120) : undefined
+    return cleanMeta(normalized)
+  }
   const cursorOf = (value: unknown): string | undefined => {
     if (value === undefined || value === null) return undefined
     if (typeof value !== "string") {

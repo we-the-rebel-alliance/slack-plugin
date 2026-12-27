@@ -90,7 +90,8 @@ function decodeCompactCursor(
     typeof a !== "string" ||
     !isTs(a) ||
     (d !== undefined && (typeof d !== "string" || !isTs(d))) ||
-    (x !== undefined && typeof x !== "string")
+    (x !== undefined && (typeof x !== "string" || !/^[0-9a-f]{16}$/.test(x))) ||
+    (m === "e" && x !== undefined)
   ) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
   }
@@ -235,6 +236,8 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       const compactIncoming =
         request.cursor === undefined ? undefined : decodeCompactCursor(request.cursor, binding, mustUseCompact, mode, excludeHash)
       const useCompact = mustUseCompact || compactIncoming !== undefined
+      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
+      const now = BigInt(Date.now()) * 1000n
       let channels: string[]
       if (autoDiscover) {
         const excluded = new Set(context.options.excludeChannels)
@@ -260,8 +263,6 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       } else {
         channels = useCompact ? [...explicitChannels].sort(compareIds) : explicitChannels
       }
-      const start = BigInt(startTime(request, Date.now())) * 1000n - 1n
-      const now = BigInt(Date.now()) * 1000n
       const read: Read = (_channel, channelInput) => context.provider.readChannel(call.account, channelInput, call as ToolCall)
 
       if (useCompact) {
@@ -327,26 +328,27 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
           }
           const screened = screenEvents(items.map((item) => item.event))
           const refusedById = new Map(screened.refused.map((entry) => [entry.external_id, entry]))
-          const remaining = request.limit - events.length
-          const refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
-          const eventBudget = Math.max(0, MAX_BYTES - refusedBytes)
-          const candidateEvents = [...events, ...screened.events]
-          const totalFits = eventBudget === 0 ? events.length : fitPage(candidateEvents, request.limit, eventBudget)
-          const fits = Math.max(0, Math.min(remaining, totalFits - events.length))
+          let eventsBytes = events.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events), "utf8")
+          let refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
+          const PAGE_OVERHEAD_BYTES = 2048
           let added = 0
           let consumed = 0
-          let nextRefusedBytes = refusedBytes
           let channelBound = page.floor
           for (const item of items) {
             const drop = refusedById.get(item.event.external_id)
-            if (drop === undefined && added >= fits) break
             if (drop !== undefined) {
-              const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + 1
-              if (nextRefusedBytes + dropBytes > MAX_BYTES / 2 && (events.length > 0 || refused.length > 0)) break
+              const dropBytes = Buffer.byteLength(JSON.stringify(drop), "utf8") + (refused.length === 0 ? 18 : 1)
+              const projected = PAGE_OVERHEAD_BYTES + eventsBytes + refusedBytes + dropBytes
+              if (projected > MAX_BYTES && (events.length > 0 || refused.length > 0)) break
               refused.push(drop)
-              nextRefusedBytes += dropBytes
+              refusedBytes += dropBytes
             } else {
+              if (events.length >= request.limit) break
+              const eventBytes = Buffer.byteLength(JSON.stringify(item.event), "utf8") + (events.length === 0 ? 2 : 1)
+              const projected = PAGE_OVERHEAD_BYTES + eventsBytes + eventBytes + refusedBytes
+              if (projected > MAX_BYTES && (events.length > 0 || refused.length > 0)) break
               events.push(item.event)
+              eventsBytes += eventBytes
               added++
             }
             channelBound = item.at

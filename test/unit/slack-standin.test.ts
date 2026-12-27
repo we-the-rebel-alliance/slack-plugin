@@ -825,10 +825,9 @@ test("compact cursor rejects missing mode field m", async () => {
   const tokenRef = { value: ["xoxp", "standin", "nomode"].join("-") }
   const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
   const binding = {
-    plugin: "@we-the-rebel-alliance/slack-plugin",
+    plugin: "slack",
     source: "workspace",
     account: "corp",
-    scope: { kind: "workspace" },
   }
   const cursorWithoutMode = encodeBoundCursor(binding, {
     k: 2,
@@ -844,6 +843,41 @@ test("compact cursor rejects missing mode field m", async () => {
       (error: unknown) => error instanceof SourceError && error.code === "CURSOR_INVALID",
     ),
   )
+})
+
+test("compact events_list keeps combined events and refused entries strictly within MAX_BYTES", async () => {
+  const fakeSecret = ["ghp", "E".repeat(36)].join("_")
+  const longText = "word ".repeat(650)
+  const messages: { ts: string; user: string; text: string }[] = []
+  for (let i = 1; i <= 30; i++) {
+    messages.push({ ts: `17977250${String(i).padStart(2, "0")}.000100`, user: "U0PEER0001", text: longText })
+  }
+  for (let i = 31; i <= 90; i++) {
+    messages.push({ ts: `17977250${String(i).padStart(2, "0")}.000100`, user: "U0PEER0001", text: `leak ${fakeSecret}` })
+  }
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [{ id: "C0BUDGET001", name: "budget", messages }],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "budget"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  await withFetch(createSlackStandin(state), async () => {
+    const first = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 100 }, makeCall("corp") as never)) as {
+      readonly events: readonly unknown[]
+      readonly refused?: readonly unknown[]
+      readonly more: boolean
+      readonly cursor: string
+    }
+    const totalBytes = Buffer.byteLength(JSON.stringify({ events: first.events, refused: first.refused ?? [] }), "utf8")
+    assert.ok(totalBytes <= 65536, `expected <= 65536 bytes, got ${totalBytes}`)
+    assert.equal(first.more, true)
+  })
 })
 
 test("channelOptions rejects unanchored IDs, non-string cursors, contradictory cursors, and channelPage scrubs metadata", () => {

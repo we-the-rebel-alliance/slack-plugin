@@ -263,6 +263,19 @@ export function createSlackProvider(
     }
     return webCall(ctx, alias, method, params, signal, options, policyFor?.(alias))
   }
+  const filterChannelEntries = (entries: readonly unknown[], opts: { readonly excludeArchived: boolean; readonly excludeDirect: boolean }) =>
+    opts.excludeDirect || opts.excludeArchived
+      ? entries.filter((entry) => {
+          if (!isRecord(entry)) return false
+          if (opts.excludeArchived && entry["is_archived"] === true) return false
+          if (opts.excludeDirect) {
+            const id = typeof entry["id"] === "string" ? entry["id"] : ""
+            if (id.startsWith("D")) return false
+            if (entry["is_im"] === true || entry["is_mpim"] === true) return false
+          }
+          return true
+        })
+      : entries
   const listConversations = async (
     alias: string,
     call: ToolCall,
@@ -286,20 +299,7 @@ export function createSlackProvider(
         if (!Array.isArray(body["channels"])) {
           throw failure("UNAVAILABLE", `Slack's users.conversations returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
         }
-        const filtered =
-          opts.excludeDirect || opts.excludeArchived
-            ? body["channels"].filter((entry) => {
-                if (!isRecord(entry)) return false
-                if (opts.excludeArchived && entry["is_archived"] === true) return false
-                if (opts.excludeDirect) {
-                  const id = typeof entry["id"] === "string" ? entry["id"] : ""
-                  if (id.startsWith("D")) return false
-                  if (entry["is_im"] === true || entry["is_mpim"] === true) return false
-                }
-                return true
-              })
-            : body["channels"]
-        answer = { output: { ...body, channels: filtered }, text: "" }
+        answer = { output: { ...body, channels: filterChannelEntries(body["channels"], opts) }, text: "" }
       } else {
         const toolInput = {
           types: opts.types,
@@ -308,9 +308,29 @@ export function createSlackProvider(
           ...(cursor === undefined ? {} : { cursor }),
         }
         answer = await callTool(ctx, alias, server(alias), "slack_list_user_channels", toolInput, call, mcpAllowance)
-        const parsedOutput = answer.output !== undefined && typeof answer.output === "object" && answer.output !== null && !Array.isArray(answer.output) ? (answer.output as Record<string, unknown>) : undefined
-        if (parsedOutput !== undefined && "channels" in parsedOutput && !Array.isArray(parsedOutput["channels"])) {
-          throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        const rawCandidate =
+          answer.output !== undefined && typeof answer.output === "string"
+            ? (() => {
+                try {
+                  return JSON.parse(answer.output) as unknown
+                } catch {
+                  return undefined
+                }
+              })()
+            : answer.output !== undefined
+              ? answer.output
+              : (() => {
+                  try {
+                    return JSON.parse(answer.text) as unknown
+                  } catch {
+                    return undefined
+                  }
+                })()
+        if (isRecord(rawCandidate)) {
+          if (!Array.isArray(rawCandidate["channels"])) {
+            throw failure("UNAVAILABLE", `Slack's slack_list_user_channels returned no channels list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+          }
+          answer = { output: { ...rawCandidate, channels: filterChannelEntries(rawCandidate["channels"], opts) }, text: "" }
         }
       }
       const listed = channelOptions(answer)
