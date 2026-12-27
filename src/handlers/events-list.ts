@@ -183,6 +183,7 @@ async function discoverPriorityChannels(
       }
     } catch (error) {
       if (error instanceof RefusalError && error.code === "NEEDS_SIGN_IN") throw error
+      if (call.signal?.aborted) throw error
       // Priority ordering is best-effort: missing search scopes or rate limits fall back cleanly to normal channel order.
       break
     }

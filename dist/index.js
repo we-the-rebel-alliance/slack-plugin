@@ -31085,6 +31085,7 @@ async function discoverPriorityChannels(context, account, call, userId, afterSec
       }
     } catch (error2) {
       if (error2 instanceof RefusalError && error2.code === "NEEDS_SIGN_IN") throw error2;
+      if (call.signal?.aborted) throw error2;
       break;
     }
   }
@@ -34441,6 +34442,7 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
     let body;
     let retryAfter = null;
     let scopesHeader = null;
+    let responseBody = null;
     try {
       const headers = Object.fromEntries(
         stripTraceHeaders({
@@ -34458,14 +34460,19 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
       status = response.status;
       retryAfter = response.headers.get("retry-after");
       scopesHeader = response.headers.get(OAUTH_SCOPES);
+      responseBody = status === 429 ? response.body : null;
       body = status === 429 ? void 0 : await response.json().catch(() => void 0);
     } catch {
       throw failure4("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.");
     }
-    const waitSec = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : void 0;
+    const trimmedRetryAfter = retryAfter === null ? null : retryAfter.trim();
+    const invalidRetryAfter = trimmedRetryAfter !== null && !RETRY_AFTER.test(trimmedRetryAfter);
+    const waitSec = trimmedRetryAfter !== null && !invalidRetryAfter ? Number(trimmedRetryAfter) : void 0;
     if (status === 429) {
+      responseBody?.cancel().catch(() => {
+      });
       const waitMs = (waitSec ?? attempt + 1) * 1e3;
-      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+      if (!invalidRetryAfter && retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
         try {
           await sleep(waitMs, signal);
         } catch {
@@ -34505,7 +34512,7 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
     }
     if (error2 === "ratelimited") {
       const waitMs = (waitSec ?? attempt + 1) * 1e3;
-      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+      if (!invalidRetryAfter && retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
         try {
           await sleep(waitMs, signal);
         } catch {
@@ -34825,7 +34832,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     },
     async readChannel(alias, input, call) {
       if (broker?.isBroker(alias) === true) {
-        const limit = Math.min(1e3, Math.max(1, input.limit ?? 1e3));
+        const limit = input.limit !== void 0 && Number.isFinite(input.limit) ? Math.min(1e3, Math.max(1, Math.trunc(input.limit))) : 1e3;
         const params = {
           channel: input.channel_id,
           limit: String(limit),
@@ -34841,7 +34848,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     },
     async readThread(alias, input, call) {
       if (broker?.isBroker(alias) === true) {
-        const limit = Math.min(1e3, Math.max(1, input.limit ?? 1e3));
+        const limit = input.limit !== void 0 && Number.isFinite(input.limit) ? Math.min(1e3, Math.max(1, Math.trunc(input.limit))) : 1e3;
         const params = {
           channel: input.channel_id,
           ts: input.message_ts,

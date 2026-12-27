@@ -414,7 +414,7 @@ export function createSlackProvider(
 
     async readChannel(alias, input: ChannelRead, call: ToolCall): Promise<ChannelPage> {
       if (broker?.isBroker(alias) === true) {
-        const limit = Math.min(1000, Math.max(1, input.limit ?? 1000))
+        const limit = input.limit !== undefined && Number.isFinite(input.limit) ? Math.min(1000, Math.max(1, Math.trunc(input.limit))) : 1000
         const params: Record<string, string> = {
           channel: input.channel_id,
           limit: String(limit),
@@ -432,7 +432,7 @@ export function createSlackProvider(
 
     async readThread(alias, input: ThreadRead, call: ToolCall): Promise<ChannelPage> {
       if (broker?.isBroker(alias) === true) {
-        const limit = Math.min(1000, Math.max(1, input.limit ?? 1000))
+        const limit = input.limit !== undefined && Number.isFinite(input.limit) ? Math.min(1000, Math.max(1, Math.trunc(input.limit))) : 1000
         const params: Record<string, string> = {
           channel: input.channel_id,
           ts: input.message_ts,

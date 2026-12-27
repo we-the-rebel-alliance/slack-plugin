@@ -435,6 +435,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     let body: unknown
     let retryAfter: string | null = null
     let scopesHeader: string | null = null
+    let responseBody: ReadableStream<Uint8Array> | null = null
     try {
       const headers = Object.fromEntries(
         stripTraceHeaders({
@@ -452,14 +453,18 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
       status = response.status
       retryAfter = response.headers.get("retry-after")
       scopesHeader = response.headers.get(OAUTH_SCOPES)
+      responseBody = status === 429 ? response.body : null
       body = status === 429 ? undefined : await response.json().catch(() => undefined)
     } catch {
       throw failure("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.")
     }
-    const waitSec = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : undefined
+    const trimmedRetryAfter = retryAfter === null ? null : retryAfter.trim()
+    const invalidRetryAfter = trimmedRetryAfter !== null && !RETRY_AFTER.test(trimmedRetryAfter)
+    const waitSec = trimmedRetryAfter !== null && !invalidRetryAfter ? Number(trimmedRetryAfter) : undefined
     if (status === 429) {
+      responseBody?.cancel().catch(() => {})
       const waitMs = (waitSec ?? attempt + 1) * 1000
-      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+      if (!invalidRetryAfter && retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
         try {
           await sleep(waitMs, signal)
         } catch {
@@ -507,7 +512,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
     }
     if (error === "ratelimited") {
       const waitMs = (waitSec ?? attempt + 1) * 1000
-      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+      if (!invalidRetryAfter && retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
         try {
           await sleep(waitMs, signal)
         } catch {

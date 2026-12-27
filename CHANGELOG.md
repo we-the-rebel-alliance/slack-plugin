@@ -2,9 +2,9 @@
 
 ## 0.0.0-beta.6 (2026-12-27)
 
-- **Faster backfills in broker mode:** raises Slack Web API page sizes for `users.conversations`, `conversations.history`, and `conversations.replies` to `1000` (Slack's maximum for internal workspace apps), while keeping Slack MCP reads at their native caps (`200` / `100`).
-- **Priority channels first:** on a fresh auto-discovered `events_list` scan (no cursor), runs a best-effort lookup for channels with the person's own words (`from:me`) and mentions (`<@self>`) and reads up to 16 of them before quieter channels. The priority list is carried deterministically in the compact cursor during pagination and dropped once idle; missing search scopes fall back cleanly to normal channel order.
-- **Polite rate-limit backoff for reads:** retries HTTP `429` and JSON `ratelimited` responses on read-only Web API methods up to twice when `Retry-After` is within 5 seconds, honoring `Retry-After` and `AbortSignal`. Longer waits and write methods return `RATE_LIMITED` immediately with `retryAfterSec` without retrying.
+- **Faster backfills in broker mode:** raises Slack Web API page sizes for `users.conversations`, `conversations.history`, and `conversations.replies` (provider default; `thread_read` continues passing `100` for reply pages) to `1000`, while keeping Slack MCP reads at their native caps (`200` / `100`).
+- **Priority channels first:** on a fresh auto-discovered `events_list` scan (no cursor), runs a best-effort lookup (`assistant.search.context`, now declared in `events_list` and `slack.workspace` operations) for channels with the person's own words (`from:me`) and mentions (`<@self>`) and reads up to 16 of them before quieter channels. The priority list is carried deterministically in the compact cursor during pagination and dropped once idle; missing search scopes fall back cleanly to normal channel order, while sign-in refusals and caller aborts propagate.
+- **Polite rate-limit backoff for reads:** retries HTTP `429` and JSON `ratelimited` responses on read-only Web API methods up to twice when `Retry-After` is absent or within 5 seconds, honoring `Retry-After` and `AbortSignal` and cancelling retried 429 response bodies. Longer or unparseable `Retry-After` values and write methods return `RATE_LIMITED` immediately without retrying.
 
 ## 0.0.0-beta.5 (2026-12-27)
 

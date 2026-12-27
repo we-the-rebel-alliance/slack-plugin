@@ -9,10 +9,11 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
+import { decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
 import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { DEFAULT_SCOPES, READ_SCOPES, WRITE_SCOPES } from "../../src/defaults.ts"
+import { bindingOf, WORKSPACE_SOURCE } from "../../src/handlers/events-list.ts"
 import { createHandlers, type HandlerContext } from "../../src/handlers/index.ts"
 import { channelOptions, channelPage } from "../../src/handlers/messages.ts"
 import { failure } from "../../src/errors.ts"
@@ -1579,17 +1580,25 @@ test("compact events_list resets drain start time d when resuming from an idle c
   }
 })
 
-test("broker mode uses limit 1000 for users.conversations and conversations.history", async () => {
+test("broker mode uses limit 1000 for users.conversations, conversations.history, and conversations.replies (including NaN clamp)", async () => {
   const state = sampleWorkspace(3)
   const tokenRef = { value: ["xoxp", "standin", "limit1k"].join("-") }
-  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  const ctx = makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef)
+  const handlers = createHandlers(ctx)
   await withFetch(createSlackStandin(state), async () => {
     await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 50 }, makeCall("corp") as never)
+    await ctx.provider.readThread("corp", { channel_id: state.channels[0]!.id, message_ts: "1797725000.000100" }, makeCall("corp") as never)
+    await ctx.provider.readThread("corp", { channel_id: state.channels[0]!.id, message_ts: "1797725000.000100", limit: Number.NaN }, makeCall("corp") as never)
   })
   const listCall = state.calls.find((c) => c.method === "users.conversations")
   const histCall = state.calls.find((c) => c.method === "conversations.history")
+  const replyCalls = state.calls.filter((c) => c.method === "conversations.replies")
   assert.equal(listCall?.params["limit"], "1000")
   assert.equal(histCall?.params["limit"], "1000")
+  assert.deepEqual(
+    replyCalls.map((c) => c.params["limit"]),
+    ["1000", "1000"],
+  )
 })
 
 test("webCallWithToken politely retries bounded 429 and ratelimited on reads only, never writes", async () => {
@@ -1661,7 +1670,7 @@ test("webCallWithToken politely retries bounded 429 and ratelimited on reads onl
     },
   )
 
-  // Write methods are NEVER retried on 429.
+  // Write methods are NEVER retried on 429 or JSON ratelimited.
   let writeCalls = 0
   const writeSleeps: number[] = []
   await withFetch(
@@ -1681,6 +1690,95 @@ test("webCallWithToken politely retries bounded 429 and ratelimited on reads onl
       )
       assert.equal(writeCalls, 1)
       assert.deepEqual(writeSleeps, [])
+    },
+  )
+
+  let writeJsonCalls = 0
+  const writeJsonSleeps: number[] = []
+  await withFetch(
+    async () => {
+      writeJsonCalls++
+      return new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 200, headers: { "content-type": "application/json", "retry-after": "1" } })
+    },
+    async () => {
+      await assert.rejects(
+        () =>
+          webCallWithToken("corp", "chat.postMessage", { channel: "C0RETRY0005", text: "hi" }, token, undefined, {
+            sleep: async (ms) => {
+              writeJsonSleeps.push(ms)
+            },
+          }),
+        (error: unknown) => error instanceof SourceError && error.code === "RATE_LIMITED" && error.retryAfterSec === 1,
+      )
+      assert.equal(writeJsonCalls, 1)
+      assert.deepEqual(writeJsonSleeps, [])
+    },
+  )
+
+  // Present-but-unparseable / huge Retry-After headers return RATE_LIMITED immediately without retrying.
+  for (const badHeader of ["100000", "5.5", "Wed, 21 Oct 2015 07:28:00 GMT"]) {
+    let badCalls = 0
+    const badSleeps: number[] = []
+    await withFetch(
+      async () => {
+        badCalls++
+        return new Response("", { status: 429, headers: { "retry-after": badHeader } })
+      },
+      async () => {
+        await assert.rejects(
+          () =>
+            webCallWithToken("corp", "conversations.history", { channel: "C0RETRY0006" }, token, undefined, {
+              sleep: async (ms) => {
+                badSleeps.push(ms)
+              },
+            }),
+          (error: unknown) => error instanceof SourceError && error.code === "RATE_LIMITED" && error.retryAfterSec === undefined,
+        )
+        assert.equal(badCalls, 1, `expected no retry for Retry-After=${badHeader}`)
+        assert.deepEqual(badSleeps, [])
+      },
+    )
+  }
+
+  // JSON ratelimited without Retry-After uses fallback backoff on reads.
+  let noHeaderCalls = 0
+  const noHeaderSleeps: number[] = []
+  await withFetch(
+    async () => {
+      noHeaderCalls++
+      if (noHeaderCalls === 1) return new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 200, headers: { "content-type": "application/json" } })
+      return new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } })
+    },
+    async () => {
+      const answer = await webCallWithToken("corp", "conversations.history", { channel: "C0RETRY0007" }, token, undefined, {
+        sleep: async (ms) => {
+          noHeaderSleeps.push(ms)
+        },
+      })
+      assert.deepEqual(answer.body["messages"], [])
+      assert.equal(noHeaderCalls, 2)
+      assert.deepEqual(noHeaderSleeps, [1000])
+    },
+  )
+
+  // Retry-After: 0 stays bounded and retries immediately when allowed.
+  let zeroCalls = 0
+  const zeroSleeps: number[] = []
+  await withFetch(
+    async () => {
+      zeroCalls++
+      if (zeroCalls === 1) return new Response("", { status: 429, headers: { "retry-after": "0" } })
+      return new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } })
+    },
+    async () => {
+      const answer = await webCallWithToken("corp", "conversations.history", { channel: "C0RETRY0008" }, token, undefined, {
+        sleep: async (ms) => {
+          zeroSleeps.push(ms)
+        },
+      })
+      assert.deepEqual(answer.body["messages"], [])
+      assert.equal(zeroCalls, 2)
+      assert.deepEqual(zeroSleeps, [0])
     },
   )
 })
@@ -1703,8 +1801,10 @@ test("auto-discovered events_list reads priority channels first across pages, dr
   }
   const tokenRef = { value: ["xoxp", "standin", "prio"].join("-") }
   const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  const binding = bindingOf(WORKSPACE_SOURCE, "corp", undefined)
   await withFetch(createSlackStandin(state), async () => {
     const collected: string[] = []
+    const intermediatePrs: unknown[] = []
     let cursor: string | undefined
     let more = true
     let pages = 0
@@ -1717,8 +1817,19 @@ test("auto-discovered events_list reads priority channels first across pages, dr
       for (const event of page.events) collected.push(event.text)
       cursor = page.cursor
       more = page.more
+      const decoded = decodeBoundCursor(binding, cursor)
+      assert.equal(decoded.ok, true)
+      if (more) {
+        intermediatePrs.push(decoded.state["pr"])
+      } else {
+        assert.equal("pr" in decoded.state, false, "expected idle cursor to drop pr")
+      }
     }
     assert.equal(more, false)
+    assert.ok(intermediatePrs.length > 0)
+    for (const pr of intermediatePrs) {
+      assert.deepEqual(pr, ["C0YYY000004", "C0ZZZ000003"])
+    }
     // Priority channels (C0YYY000004, C0ZZZ000003) are read BEFORE C0AAA000001 and C0BBB000002.
     assert.deepEqual(collected, ["hey <@U0SELF0001>", "my own words", "msg in quiet A", "msg in quiet B"])
     // Search was called only on the initial fresh backfill, never on paginated continuation calls.
@@ -1748,6 +1859,30 @@ test("auto-discovered events_list reads priority channels first across pages, dr
         page.events.map((e) => e.text),
         ["msg in quiet A", "msg in quiet B", "hey <@U0SELF0001>", "my own words"],
       )
+    },
+  )
+
+  // Caller abort during priority discovery propagates instead of falling through to channel reads.
+  const abortState: StandinState = { ...state, calls: [] }
+  const abortStandin = createSlackStandin(abortState)
+  const controller = new AbortController()
+  await withFetch(
+    async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith("/assistant.search.context")) {
+        controller.abort()
+        throw new Error("aborted")
+      }
+      return abortStandin(input, init)
+    },
+    async () => {
+      const abortedCall = { ...makeCall("corp"), signal: controller.signal }
+      await assert.rejects(
+        () => handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 10 }, abortedCall as never),
+        (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+      )
+      assert.equal(abortState.calls.some((c) => c.method === "conversations.history"), false)
+      assert.equal(abortState.calls.some((c) => c.method === "conversations.info"), false)
     },
   )
 })

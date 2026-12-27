@@ -289,6 +289,7 @@
         "accounts": "optional",
         "operations": [
           "auth.test",
+          "assistant.search.context",
           "conversations.info",
           "conversations.history",
           "users.conversations",
@@ -865,6 +866,7 @@
         },
         "operations": [
           "auth.test",
+          "assistant.search.context",
           "conversations.info",
           "conversations.history",
           "slack_read_channel"
