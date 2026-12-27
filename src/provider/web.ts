@@ -102,6 +102,39 @@ function missingScope(needed: string, policy: ScopePolicy): Shortfall {
 }
 /** Slack's `Retry-After` header on a 429: whole seconds. */
 const RETRY_AFTER = /^\d{1,5}$/
+/** Read-only Slack Web API methods that may politely retry bounded HTTP 429 / `ratelimited` responses. */
+const READ_METHODS: ReadonlySet<SlackApiMethod> = new Set([
+  "auth.test",
+  "conversations.history",
+  "conversations.replies",
+  "conversations.info",
+  "users.conversations",
+  "users.info",
+  "files.info",
+  "assistant.search.context",
+])
+const MAX_READ_RATE_LIMIT_RETRIES = 2
+const MAX_RETRY_WAIT_MS = 5_000
+
+/** Wait `ms` milliseconds while honoring an abort signal and releasing the timer cleanly. */
+function defaultRetrySleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return signal?.aborted ? Promise.reject(new Error("aborted")) : Promise.resolve()
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("aborted"))
+      return
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new Error("aborted"))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
+}
 
 /** The sign-ins Slack refuses, which a person fixes in `/mcps`. */
 const AUTH_ERRORS = new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive", "invalid_token"])
@@ -171,6 +204,8 @@ export interface WebCallOptions {
   readonly accept?: readonly string[]
   /** Keep `messages[].text` un-scrubbed while scrubbing every other field; used only for reads that run `screenEvents`. */
   readonly preserveMessageText?: boolean
+  /** Optional sleep hook for deterministic retry testing on read-only 429 responses. */
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
@@ -391,75 +426,99 @@ export async function webCall(ctx: WebContext, alias: string, method: SlackApiMe
 /** One Web API request with a credential already resolved: used for an account that is not the active one. */
 export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal, options: WebCallOptions = {}, policy: ScopePolicy = DEFAULT_POLICY): Promise<WebAnswer> {
   const server = accountName("slack", alias)
-  const timeout = AbortSignal.timeout(TIMEOUT_MS)
-  const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
-  let status: number
-  let body: unknown
-  let retryAfter: string | null = null
-  let scopesHeader: string | null = null
-  try {
-    const headers = Object.fromEntries(
-      stripTraceHeaders({
-        authorization: `Bearer ${token}`,
-        "content-type": "application/x-www-form-urlencoded",
-      }).entries(),
-    )
-    const response = await fetch(`${SLACK_API_URL}${method}`, {
-      method: "POST",
-      headers,
-      body: new URLSearchParams(params).toString(),
-      redirect: "error",
-      signal: stop,
-    })
-    status = response.status
-    retryAfter = response.headers.get("retry-after")
-    scopesHeader = response.headers.get(OAUTH_SCOPES)
-    body = status === 429 ? undefined : await response.json().catch(() => undefined)
-  } catch {
-    throw failure("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.")
-  }
-  if (status === 429) {
-    const wait = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : undefined
-    throw rateLimited(method, wait)
-  }
-  if (!isRecord(body) || typeof body["ok"] !== "boolean") throw failure("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.")
-  const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
-  // An accepted error is the call's answer: the caller asked for something that is already true.
-  if (body["ok"] === true || options.accept?.includes(error) === true) {
-    const rawMetaField = body["response_metadata"]
-    if (rawMetaField !== undefined && rawMetaField !== null && !isRecord(rawMetaField)) {
-      throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.")
+  const sleep = options.sleep ?? defaultRetrySleep
+  const retryable = READ_METHODS.has(method)
+  for (let attempt = 0; ; attempt++) {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS)
+    const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
+    let status: number
+    let body: unknown
+    let retryAfter: string | null = null
+    let scopesHeader: string | null = null
+    try {
+      const headers = Object.fromEntries(
+        stripTraceHeaders({
+          authorization: `Bearer ${token}`,
+          "content-type": "application/x-www-form-urlencoded",
+        }).entries(),
+      )
+      const response = await fetch(`${SLACK_API_URL}${method}`, {
+        method: "POST",
+        headers,
+        body: new URLSearchParams(params).toString(),
+        redirect: "error",
+        signal: stop,
+      })
+      status = response.status
+      retryAfter = response.headers.get("retry-after")
+      scopesHeader = response.headers.get(OAUTH_SCOPES)
+      body = status === 429 ? undefined : await response.json().catch(() => undefined)
+    } catch {
+      throw failure("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.")
     }
-    const rawMeta = isRecord(rawMetaField) ? rawMetaField : undefined
-    const rawCursor = rawMeta?.["next_cursor"]
-    const rawTopCursor = body["next_cursor"]
-    const rawPaginationInfo = body["pagination_info"]
-    const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
-    const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
-    const cursorDropped =
-      (rawCursor !== undefined && rawCursor !== null && typeof rawCursor !== "string") ||
-      (rawTopCursor !== undefined && rawTopCursor !== null && typeof rawTopCursor !== "string") ||
-      (rawPaginationInfo !== undefined && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string") ||
-      (typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === undefined) ||
-      (typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === undefined) ||
-      (typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === undefined)
-    if (cursorDropped) {
-      throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
+    const waitSec = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : undefined
+    if (status === 429) {
+      const waitMs = (waitSec ?? attempt + 1) * 1000
+      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+        try {
+          await sleep(waitMs, signal)
+        } catch {
+          throw failure("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.")
+        }
+        continue
+      }
+      throw rateLimited(method, waitSec)
     }
-    const scopes = grantedScopes(scopesHeader)
-    return {
-      body: scrubbed,
-      ...(scopes === undefined ? {} : { scopes }),
+    if (!isRecord(body) || typeof body["ok"] !== "boolean") throw failure("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.")
+    const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
+    // An accepted error is the call's answer: the caller asked for something that is already true.
+    if (body["ok"] === true || options.accept?.includes(error) === true) {
+      const rawMetaField = body["response_metadata"]
+      if (rawMetaField !== undefined && rawMetaField !== null && !isRecord(rawMetaField)) {
+        throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const rawMeta = isRecord(rawMetaField) ? rawMetaField : undefined
+      const rawCursor = rawMeta?.["next_cursor"]
+      const rawTopCursor = body["next_cursor"]
+      const rawPaginationInfo = body["pagination_info"]
+      const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
+      const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
+      const cursorDropped =
+        (rawCursor !== undefined && rawCursor !== null && typeof rawCursor !== "string") ||
+        (rawTopCursor !== undefined && rawTopCursor !== null && typeof rawTopCursor !== "string") ||
+        (rawPaginationInfo !== undefined && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string") ||
+        (typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === undefined) ||
+        (typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === undefined) ||
+        (typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === undefined)
+      if (cursorDropped) {
+        throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const scopes = grantedScopes(scopesHeader)
+      return {
+        body: scrubbed,
+        ...(scopes === undefined ? {} : { scopes }),
+      }
     }
-  }
 
-  if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)
-  if (error === "missing_scope") {
-    const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope"
-    throw scopeMissing(alias, needed, missingScope(needed, policy))
+    if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)
+    if (error === "missing_scope") {
+      const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope"
+      throw scopeMissing(alias, needed, missingScope(needed, policy))
+    }
+    if (error === "ratelimited") {
+      const waitMs = (waitSec ?? attempt + 1) * 1000
+      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+        try {
+          await sleep(waitMs, signal)
+        } catch {
+          throw failure("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.")
+        }
+        continue
+      }
+      throw rateLimited(method, waitSec)
+    }
+    if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error })
+    if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, inputNext(method, error))
+    throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
   }
-  if (error === "ratelimited") throw rateLimited(method)
-  if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error })
-  if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, inputNext(method, error))
-  throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
 }

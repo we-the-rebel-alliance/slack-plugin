@@ -54,6 +54,8 @@ interface StandinState {
   ignoreFilterParams?: boolean
   dropChannelsField?: boolean
   longCursorPrefix?: string
+  /** Optional server-side cap on `users.conversations` page size to test multi-page cursors below 1,000 channels. */
+  pageSizeCap?: number
 }
 
 function createSlackStandin(state: StandinState): typeof globalThis.fetch {
@@ -103,7 +105,8 @@ function createSlackStandin(state: StandinState): typeof globalThis.fetch {
               if (ch.is_private === true) return types.has("private_channel")
               return types.has("public_channel")
             })
-      const limit = Number(params["limit"] ?? "200")
+      const requestedLimit = Number(params["limit"] ?? "200")
+      const limit = state.pageSizeCap === undefined ? requestedLimit : Math.min(requestedLimit, state.pageSizeCap)
       const prefix = state.longCursorPrefix ?? ""
       const rawCursor = params["cursor"] ?? ""
       const offset = rawCursor.startsWith(prefix) ? Number(rawCursor.slice(prefix.length) || "0") : Number(rawCursor || "0")
@@ -596,7 +599,7 @@ test("broker users.conversations fails on missing channels field and preserves n
     ),
   )
 
-  const longCursorState: StandinState = { ...sampleWorkspace(201), longCursorPrefix: "cur_" + "x".repeat(140) + "_" }
+  const longCursorState: StandinState = { ...sampleWorkspace(201), longCursorPrefix: "cur_" + "x".repeat(140) + "_", pageSizeCap: 200 }
   await withFetch(createSlackStandin(longCursorState), async () => {
     const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 1 }, makeCall("corp") as never)) as {
       readonly events: readonly { readonly ids?: { readonly channel_id?: string } }[]
@@ -752,7 +755,7 @@ test("auto-discovery skips C-prefixed private channels missing groups:history an
     )
   })
 
-  const oversizedCursorState: StandinState = { ...sampleWorkspace(201), longCursorPrefix: "cur_" + "y".repeat(4200) + "_" }
+  const oversizedCursorState: StandinState = { ...sampleWorkspace(201), longCursorPrefix: "cur_" + "y".repeat(4200) + "_", pageSizeCap: 200 }
   await withFetch(createSlackStandin(oversizedCursorState), () =>
     assert.rejects(
       () => handlers["events_list"]!.run({ source: "workspace", since: SINCE }, makeCall("corp") as never),
@@ -1072,7 +1075,7 @@ test("channelOptions rejects unanchored IDs, non-string cursors, contradictory c
 
 test("broker mode fails closed when response_metadata.next_cursor triggers secret scrubbing", async () => {
   const fakeSecret = ["ghp", "D".repeat(36)].join("_")
-  const state: StandinState = { ...sampleWorkspace(201), longCursorPrefix: `${fakeSecret}_` }
+  const state: StandinState = { ...sampleWorkspace(201), longCursorPrefix: `${fakeSecret}_`, pageSizeCap: 200 }
   const tokenRef = { value: ["xoxp", "standin", "curscrub"].join("-") }
   const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
   await withFetch(createSlackStandin(state), () =>
@@ -1574,4 +1577,177 @@ test("compact events_list resets drain start time d when resuming from an idle c
   } finally {
     Date.now = realNow
   }
+})
+
+test("broker mode uses limit 1000 for users.conversations and conversations.history", async () => {
+  const state = sampleWorkspace(3)
+  const tokenRef = { value: ["xoxp", "standin", "limit1k"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  await withFetch(createSlackStandin(state), async () => {
+    await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 50 }, makeCall("corp") as never)
+  })
+  const listCall = state.calls.find((c) => c.method === "users.conversations")
+  const histCall = state.calls.find((c) => c.method === "conversations.history")
+  assert.equal(listCall?.params["limit"], "1000")
+  assert.equal(histCall?.params["limit"], "1000")
+})
+
+test("webCallWithToken politely retries bounded 429 and ratelimited on reads only, never writes", async () => {
+  const token = ["xoxp", "standin", "retry"].join("-")
+  const sleeps: number[] = []
+  let readCalls = 0
+  await withFetch(
+    async () => {
+      readCalls++
+      if (readCalls === 1) return new Response("", { status: 429, headers: { "retry-after": "2" } })
+      if (readCalls === 2) return new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 200, headers: { "content-type": "application/json", "retry-after": "3" } })
+      return new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } })
+    },
+    async () => {
+      const answer = await webCallWithToken("corp", "conversations.history", { channel: "C0RETRY0001" }, token, undefined, {
+        sleep: async (ms) => {
+          sleeps.push(ms)
+        },
+      })
+      assert.deepEqual(answer.body["messages"], [])
+      assert.equal(readCalls, 3)
+      assert.deepEqual(sleeps, [2000, 3000])
+    },
+  )
+
+  // Retry-After > 5s returns RATE_LIMITED immediately without sleeping.
+  let longCalls = 0
+  const longSleeps: number[] = []
+  await withFetch(
+    async () => {
+      longCalls++
+      return new Response("", { status: 429, headers: { "retry-after": "30" } })
+    },
+    async () => {
+      await assert.rejects(
+        () =>
+          webCallWithToken("corp", "conversations.history", { channel: "C0RETRY0002" }, token, undefined, {
+            sleep: async (ms) => {
+              longSleeps.push(ms)
+            },
+          }),
+        (error: unknown) => error instanceof SourceError && error.code === "RATE_LIMITED" && error.retryAfterSec === 30,
+      )
+      assert.equal(longCalls, 1)
+      assert.deepEqual(longSleeps, [])
+    },
+  )
+
+  // Exhausted retries (3 attempts total) throw RATE_LIMITED with retryAfterSec.
+  let exhaustedCalls = 0
+  const exhaustedSleeps: number[] = []
+  await withFetch(
+    async () => {
+      exhaustedCalls++
+      return new Response("", { status: 429, headers: { "retry-after": "1" } })
+    },
+    async () => {
+      await assert.rejects(
+        () =>
+          webCallWithToken("corp", "conversations.history", { channel: "C0RETRY0003" }, token, undefined, {
+            sleep: async (ms) => {
+              exhaustedSleeps.push(ms)
+            },
+          }),
+        (error: unknown) => error instanceof SourceError && error.code === "RATE_LIMITED" && error.retryAfterSec === 1,
+      )
+      assert.equal(exhaustedCalls, 3)
+      assert.deepEqual(exhaustedSleeps, [1000, 1000])
+    },
+  )
+
+  // Write methods are NEVER retried on 429.
+  let writeCalls = 0
+  const writeSleeps: number[] = []
+  await withFetch(
+    async () => {
+      writeCalls++
+      return new Response("", { status: 429, headers: { "retry-after": "1" } })
+    },
+    async () => {
+      await assert.rejects(
+        () =>
+          webCallWithToken("corp", "chat.postMessage", { channel: "C0RETRY0004", text: "hi" }, token, undefined, {
+            sleep: async (ms) => {
+              writeSleeps.push(ms)
+            },
+          }),
+        (error: unknown) => error instanceof SourceError && error.code === "RATE_LIMITED" && error.retryAfterSec === 1,
+      )
+      assert.equal(writeCalls, 1)
+      assert.deepEqual(writeSleeps, [])
+    },
+  )
+})
+
+test("auto-discovered events_list reads priority channels first across pages, drops pr when idle, and falls back without search scope", async () => {
+  const state: StandinState = {
+    teamId: "T0STANDIN01",
+    teamName: "Standin Org",
+    host: "standin.slack.com",
+    userId: "U0SELF0001",
+    userName: "alice",
+    scopes: [...DEFAULT_SCOPES],
+    channels: [
+      { id: "C0AAA000001", name: "quiet-a", messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "msg in quiet A" }] },
+      { id: "C0BBB000002", name: "quiet-b", messages: [{ ts: "1797725002.000100", user: "U0PEER0001", text: "msg in quiet B" }] },
+      { id: "C0ZZZ000003", name: "hot-own", messages: [{ ts: "1797725003.000100", user: "U0SELF0001", text: "my own words" }] },
+      { id: "C0YYY000004", name: "hot-mention", messages: [{ ts: "1797725004.000100", user: "U0PEER0001", text: "hey <@U0SELF0001>" }] },
+    ],
+    calls: [],
+  }
+  const tokenRef = { value: ["xoxp", "standin", "prio"].join("-") }
+  const handlers = createHandlers(makeBrokerContext({ accounts: { corp: { mode: "broker" } } }, tokenRef))
+  await withFetch(createSlackStandin(state), async () => {
+    const collected: string[] = []
+    let cursor: string | undefined
+    let more = true
+    let pages = 0
+    while (more && pages < 10) {
+      pages++
+      const page = (await handlers["events_list"]!.run(
+        { source: "workspace", ...(cursor === undefined ? { since: SINCE } : { cursor }), limit: 1 },
+        makeCall("corp") as never,
+      )) as { readonly events: readonly { readonly text: string }[]; readonly cursor: string; readonly more: boolean }
+      for (const event of page.events) collected.push(event.text)
+      cursor = page.cursor
+      more = page.more
+    }
+    assert.equal(more, false)
+    // Priority channels (C0YYY000004, C0ZZZ000003) are read BEFORE C0AAA000001 and C0BBB000002.
+    assert.deepEqual(collected, ["hey <@U0SELF0001>", "my own words", "msg in quiet A", "msg in quiet B"])
+    // Search was called only on the initial fresh backfill, never on paginated continuation calls.
+    const searchCalls = state.calls.filter((c) => c.method === "assistant.search.context")
+    assert.equal(searchCalls.length, 2)
+  })
+
+  // Missing search scope falls back cleanly to normal sorted channel order.
+  const noSearchState: StandinState = { ...state, calls: [] }
+  const baseStandin = createSlackStandin(noSearchState)
+  await withFetch(
+    async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      if (url.endsWith("/assistant.search.context")) {
+        return new Response(JSON.stringify({ ok: false, error: "missing_scope", needed: "search:read.public" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      return baseStandin(input, init)
+    },
+    async () => {
+      const page = (await handlers["events_list"]!.run({ source: "workspace", since: SINCE, limit: 10 }, makeCall("corp") as never)) as {
+        readonly events: readonly { readonly text: string }[]
+      }
+      assert.deepEqual(
+        page.events.map((e) => e.text),
+        ["msg in quiet A", "msg in quiet B", "hey <@U0SELF0001>", "my own words"],
+      )
+    },
+  )
 })

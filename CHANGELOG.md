@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.6 (2026-12-27)
+
+- **Faster backfills in broker mode:** raises Slack Web API page sizes for `users.conversations`, `conversations.history`, and `conversations.replies` to `1000` (Slack's maximum for internal workspace apps), while keeping Slack MCP reads at their native caps (`200` / `100`).
+- **Priority channels first:** on a fresh auto-discovered `events_list` scan (no cursor), runs a best-effort lookup for channels with the person's own words (`from:me`) and mentions (`<@self>`) and reads up to 16 of them before quieter channels. The priority list is carried deterministically in the compact cursor during pagination and dropped once idle; missing search scopes fall back cleanly to normal channel order.
+- **Polite rate-limit backoff for reads:** retries HTTP `429` and JSON `ratelimited` responses on read-only Web API methods up to twice when `Retry-After` is within 5 seconds, honoring `Retry-After` and `AbortSignal`. Longer waits and write methods return `RATE_LIMITED` immediately with `retryAfterSec` without retrying.
+
 ## 0.0.0-beta.5 (2026-12-27)
 
 - **Automatic channel discovery:** when `events.channels` and `scope.channels` are unset, `events_list` discovers all joined public and private channels using a compact cursor that stays within 1,024 characters for large workspaces. Raises the explicit `events.channels` cap from 16 to 1,000 channels (reading per-channel when auto-discovered or above 16 channels, oldest-first across up to 16 explicit channels; caller `scope.channels` stays capped at 64). Add `events.excludeChannels` to omit channels from automatic discovery.

@@ -25,14 +25,16 @@ export const PLUGIN_PACKAGE = "@we-the-rebel-alliance/slack-plugin"
 /** The most bytes one page holds: the source's `maxBytes`. */
 export const MAX_BYTES = 65536
 
-/** Messages per `slack_read_channel` page, Slack's maximum; the pages one window reads; the reads one call may take. */
-const PAGE_SIZE = 100
+/** Pages one window reads and reads one call may take. */
 const WINDOW_PAGES = 5
 const CHANNEL_READS = 30
 /** Clock-skew margin subtracted from drain start time when rewinding after a concurrent post. */
 const SKEW_MARGIN_MICROS = 60n * 1_000_000n
 /** Maximum quiet (zero-event) channels scanned in a single compact `events_list` call before yielding `more: true`. */
 const EMPTY_SCAN_CAP = 50
+/** Maximum priority channels (with the person's own words or mentions) pinned to the front of a fresh auto-discovered backfill. */
+const MAX_PRIORITY_CHANNELS = 16
+const PRIORITY_SEARCH_LIMIT = "20"
 
 interface CompactCursorState {
   readonly k: 2
@@ -44,6 +46,7 @@ interface CompactCursorState {
   readonly a: bigint
   readonly d: bigint
   readonly x?: string
+  readonly pr?: readonly string[]
 }
 
 const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
@@ -77,6 +80,15 @@ function decodeCompactCursor(
   const a = decoded.state["a"]
   const d = decoded.state["d"]
   const x = decoded.state["x"]
+  const pr = decoded.state["pr"]
+  const validPriority =
+    pr === undefined ||
+    (m === "a" &&
+      Array.isArray(pr) &&
+      pr.length > 0 &&
+      pr.length <= MAX_PRIORITY_CHANNELS &&
+      pr.every((id) => typeof id === "string" && CONVERSATION_ID.test(id) && !id.startsWith("D")) &&
+      new Set(pr).size === pr.length)
   if (
     (m !== "a" && m !== "e") ||
     typeof i !== "number" ||
@@ -91,7 +103,8 @@ function decodeCompactCursor(
     !isTs(a) ||
     (d !== undefined && (typeof d !== "string" || !isTs(d))) ||
     (x !== undefined && (typeof x !== "string" || !/^[0-9a-f]{16}$/.test(x))) ||
-    (m === "e" && x !== undefined)
+    (m === "e" && x !== undefined) ||
+    !validPriority
   ) {
     throw failure("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.")
   }
@@ -117,16 +130,78 @@ function decodeCompactCursor(
     a: anchor,
     d: d === undefined ? hiMicros : micros(d),
     ...(x === undefined ? {} : { x }),
+    ...(pr === undefined ? {} : { pr: [...(pr as readonly string[])] }),
   }
 }
 
-function resolveStartIndex(channels: readonly string[], state: CompactCursorState): { readonly index: number; readonly after: bigint } {
+function orderWithPriority(channels: readonly string[], priority: readonly string[] | undefined): { readonly ordered: string[]; readonly priorityFound: string[] } {
+  if (priority === undefined || priority.length === 0) return { ordered: [...channels], priorityFound: [] }
+  const allowed = new Set(channels)
+  const priorityFound = priority.filter((id) => allowed.has(id)).sort(compareIds)
+  if (priorityFound.length === 0) return { ordered: [...channels], priorityFound: [] }
+  const prioritySet = new Set(priorityFound)
+  return { ordered: [...priorityFound, ...channels.filter((id) => !prioritySet.has(id))], priorityFound }
+}
+
+/** Find channels containing the person's own words or mentions so a fresh auto-discovered backfill reads them first. */
+async function discoverPriorityChannels(
+  context: HandlerContext,
+  account: string,
+  call: ToolCall,
+  userId: string,
+  afterSeconds: bigint,
+  allowedChannels: readonly string[],
+): Promise<string[]> {
+  if (allowedChannels.length <= 1) return []
+  const allowed = new Set(allowedChannels)
+  const picked = new Set<string>()
+  const after = String(afterSeconds > 0n ? afterSeconds : 0n)
+  for (const query of ["from:me", `<@${userId}>`]) {
+    if (picked.size >= MAX_PRIORITY_CHANNELS) break
+    try {
+      const answer = await context.provider.search(
+        account,
+        {
+          query,
+          channel_types: "public_channel,private_channel",
+          content_types: "messages",
+          sort: "timestamp",
+          sort_dir: "desc",
+          after,
+          limit: PRIORITY_SEARCH_LIMIT,
+        },
+        call.signal,
+        call.sessionID,
+      )
+      for (const item of answer.messages) {
+        if (picked.size >= MAX_PRIORITY_CHANNELS) break
+        if (typeof item !== "object" || item === null || Array.isArray(item)) continue
+        const channelId = (item as Record<string, unknown>)["channel_id"]
+        if (typeof channelId === "string" && CONVERSATION_ID.test(channelId) && !channelId.startsWith("D") && allowed.has(channelId)) {
+          picked.add(channelId)
+        }
+      }
+    } catch (error) {
+      if (error instanceof RefusalError && error.code === "NEEDS_SIGN_IN") throw error
+      // Priority ordering is best-effort: missing search scopes or rate limits fall back cleanly to normal channel order.
+      break
+    }
+  }
+  return [...picked].sort(compareIds)
+}
+
+function resolveStartIndex(channels: readonly string[], priorityFound: readonly string[], state: CompactCursorState): { readonly index: number; readonly after: bigint } {
   if (state.ch === undefined) {
     return state.i < channels.length ? { index: state.i, after: state.t } : { index: channels.length, after: state.a }
   }
   const exact = channels.indexOf(state.ch)
   if (exact >= 0) return { index: exact, after: state.t }
-  const next = channels.findIndex((id) => id > state.ch!)
+  if (state.pr !== undefined && state.pr.includes(state.ch)) {
+    const nextPriority = priorityFound.findIndex((id) => id > state.ch!)
+    return nextPriority >= 0 ? { index: nextPriority, after: state.a } : { index: priorityFound.length, after: state.a }
+  }
+  const tailStart = priorityFound.length
+  const next = channels.findIndex((id, idx) => idx >= tailStart && id > state.ch!)
   return next >= 0 ? { index: next, after: state.a } : { index: channels.length, after: state.a }
 }
 
@@ -183,7 +258,8 @@ async function channelMessages(read: Read, channel: string, after: bigint, now: 
     let cursor: string | undefined
     let complete = false
     for (let pages = 0; pages < WINDOW_PAGES && reads < CHANNEL_READS; pages++, reads++) {
-      const input = { channel_id: channel, oldest: tsOf(lower), limit: PAGE_SIZE, ...(upper === undefined ? {} : { latest: tsOf(upper) }), ...(cursor === undefined ? {} : { cursor }) }
+      // Omit `limit` so the provider uses its native maximum (1000 on Slack Web API, 100 on Slack MCP).
+      const input = { channel_id: channel, oldest: tsOf(lower), ...(upper === undefined ? {} : { latest: tsOf(upper) }), ...(cursor === undefined ? {} : { cursor }) }
       const page = await read(channel, input)
       for (const message of page.messages) {
         const at = micros(message.ts)
@@ -279,7 +355,13 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
               ? { ...compactIncoming, d: now }
               : compactIncoming
         const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-        const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state)
+        const priority =
+          autoDiscover && compactIncoming === undefined
+            ? await discoverPriorityChannels(context, call.account, call as ToolCall, identity.userId, start / 1_000_000n, channels)
+            : state.pr
+        const { ordered: orderedChannels, priorityFound } = orderWithPriority(channels, priority)
+        channels = orderedChannels
+        const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, priorityFound, state)
         const events: SourceEvent[] = []
         const refused: RefusedEvent[] = []
         const PAGE_OVERHEAD_BYTES =
@@ -300,7 +382,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             "utf8",
           ) + 128
         let hi = state.hi
-        let cursorState: Record<string, string | number> = {
+        let cursorState: Record<string, string | number | readonly string[]> = {
           k: 2,
           m: mode,
           i: 0,
@@ -326,6 +408,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
               a: tsOf(state.a),
               d: tsOf(state.d),
               ...(excludeHash === undefined ? {} : { x: excludeHash }),
+              ...(priorityFound.length === 0 ? {} : { pr: priorityFound }),
             }
             more = true
             break
@@ -395,6 +478,7 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
               a: tsOf(state.a),
               d: tsOf(state.d),
               ...(excludeHash === undefined ? {} : { x: excludeHash }),
+              ...(priorityFound.length === 0 ? {} : { pr: priorityFound }),
             }
             more = true
             break

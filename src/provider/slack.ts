@@ -291,7 +291,7 @@ export function createSlackProvider(
       if (broker?.isBroker(alias) === true) {
         const params: Record<string, string> = {
           types: opts.types,
-          limit: "200",
+          limit: "1000",
           ...(opts.excludeArchived ? { exclude_archived: "true" } : {}),
           ...(cursor === undefined ? {} : { cursor }),
         }
@@ -414,9 +414,10 @@ export function createSlackProvider(
 
     async readChannel(alias, input: ChannelRead, call: ToolCall): Promise<ChannelPage> {
       if (broker?.isBroker(alias) === true) {
+        const limit = Math.min(1000, Math.max(1, input.limit ?? 1000))
         const params: Record<string, string> = {
           channel: input.channel_id,
-          limit: String(input.limit ?? 100),
+          limit: String(limit),
           ...(input.oldest === undefined ? {} : { oldest: input.oldest }),
           ...(input.latest === undefined ? {} : { latest: input.latest }),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
@@ -431,10 +432,11 @@ export function createSlackProvider(
 
     async readThread(alias, input: ThreadRead, call: ToolCall): Promise<ChannelPage> {
       if (broker?.isBroker(alias) === true) {
+        const limit = Math.min(1000, Math.max(1, input.limit ?? 1000))
         const params: Record<string, string> = {
           channel: input.channel_id,
           ts: input.message_ts,
-          limit: String(input.limit ?? 100),
+          limit: String(limit),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         }
         // Scrub all metadata fields while keeping `messages[].text` intact so handlers' `screenEvents` applies whole-thread refusal.

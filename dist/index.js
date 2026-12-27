@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.5. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.6. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -30986,11 +30986,12 @@ import { createHash as createHash7 } from "node:crypto";
 var WORKSPACE_SOURCE = "workspace";
 var PLUGIN_PACKAGE = "@we-the-rebel-alliance/slack-plugin";
 var MAX_BYTES2 = 65536;
-var PAGE_SIZE = 100;
 var WINDOW_PAGES = 5;
 var CHANNEL_READS = 30;
 var SKEW_MARGIN_MICROS = 60n * 1000000n;
 var EMPTY_SCAN_CAP = 50;
+var MAX_PRIORITY_CHANNELS = 16;
+var PRIORITY_SEARCH_LIMIT = "20";
 var compareIds = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function excludeDigest(excluded) {
   if (excluded.length === 0) return void 0;
@@ -31014,7 +31015,9 @@ function decodeCompactCursor(cursor, binding, requireCompact, expectedMode, expe
   const a = decoded.state["a"];
   const d = decoded.state["d"];
   const x = decoded.state["x"];
-  if (m !== "a" && m !== "e" || typeof i !== "number" || !Number.isInteger(i) || i < 0 || ch !== void 0 && (typeof ch !== "string" || !CONVERSATION_ID.test(ch) || ch.startsWith("D")) || typeof t !== "string" || !isTs(t) || typeof hi !== "string" || !isTs(hi) || typeof a !== "string" || !isTs(a) || d !== void 0 && (typeof d !== "string" || !isTs(d)) || x !== void 0 && (typeof x !== "string" || !/^[0-9a-f]{16}$/.test(x)) || m === "e" && x !== void 0) {
+  const pr = decoded.state["pr"];
+  const validPriority = pr === void 0 || m === "a" && Array.isArray(pr) && pr.length > 0 && pr.length <= MAX_PRIORITY_CHANNELS && pr.every((id) => typeof id === "string" && CONVERSATION_ID.test(id) && !id.startsWith("D")) && new Set(pr).size === pr.length;
+  if (m !== "a" && m !== "e" || typeof i !== "number" || !Number.isInteger(i) || i < 0 || ch !== void 0 && (typeof ch !== "string" || !CONVERSATION_ID.test(ch) || ch.startsWith("D")) || typeof t !== "string" || !isTs(t) || typeof hi !== "string" || !isTs(hi) || typeof a !== "string" || !isTs(a) || d !== void 0 && (typeof d !== "string" || !isTs(d)) || x !== void 0 && (typeof x !== "string" || !/^[0-9a-f]{16}$/.test(x)) || m === "e" && x !== void 0 || !validPriority) {
     throw failure4("CURSOR_INVALID", "the cursor was not issued by events_list for this Slack account, source and scope", "Read again without a cursor, with since, to start again.");
   }
   if (m !== expectedMode) {
@@ -31038,16 +31041,67 @@ function decodeCompactCursor(cursor, binding, requireCompact, expectedMode, expe
     hi: hiMicros,
     a: anchor2,
     d: d === void 0 ? hiMicros : micros(d),
-    ...x === void 0 ? {} : { x }
+    ...x === void 0 ? {} : { x },
+    ...pr === void 0 ? {} : { pr: [...pr] }
   };
 }
-function resolveStartIndex(channels, state) {
+function orderWithPriority(channels, priority) {
+  if (priority === void 0 || priority.length === 0) return { ordered: [...channels], priorityFound: [] };
+  const allowed = new Set(channels);
+  const priorityFound = priority.filter((id) => allowed.has(id)).sort(compareIds);
+  if (priorityFound.length === 0) return { ordered: [...channels], priorityFound: [] };
+  const prioritySet = new Set(priorityFound);
+  return { ordered: [...priorityFound, ...channels.filter((id) => !prioritySet.has(id))], priorityFound };
+}
+async function discoverPriorityChannels(context, account, call, userId, afterSeconds, allowedChannels) {
+  if (allowedChannels.length <= 1) return [];
+  const allowed = new Set(allowedChannels);
+  const picked = /* @__PURE__ */ new Set();
+  const after = String(afterSeconds > 0n ? afterSeconds : 0n);
+  for (const query of ["from:me", `<@${userId}>`]) {
+    if (picked.size >= MAX_PRIORITY_CHANNELS) break;
+    try {
+      const answer = await context.provider.search(
+        account,
+        {
+          query,
+          channel_types: "public_channel,private_channel",
+          content_types: "messages",
+          sort: "timestamp",
+          sort_dir: "desc",
+          after,
+          limit: PRIORITY_SEARCH_LIMIT
+        },
+        call.signal,
+        call.sessionID
+      );
+      for (const item2 of answer.messages) {
+        if (picked.size >= MAX_PRIORITY_CHANNELS) break;
+        if (typeof item2 !== "object" || item2 === null || Array.isArray(item2)) continue;
+        const channelId = item2["channel_id"];
+        if (typeof channelId === "string" && CONVERSATION_ID.test(channelId) && !channelId.startsWith("D") && allowed.has(channelId)) {
+          picked.add(channelId);
+        }
+      }
+    } catch (error2) {
+      if (error2 instanceof RefusalError && error2.code === "NEEDS_SIGN_IN") throw error2;
+      break;
+    }
+  }
+  return [...picked].sort(compareIds);
+}
+function resolveStartIndex(channels, priorityFound, state) {
   if (state.ch === void 0) {
     return state.i < channels.length ? { index: state.i, after: state.t } : { index: channels.length, after: state.a };
   }
   const exact = channels.indexOf(state.ch);
   if (exact >= 0) return { index: exact, after: state.t };
-  const next = channels.findIndex((id) => id > state.ch);
+  if (state.pr !== void 0 && state.pr.includes(state.ch)) {
+    const nextPriority = priorityFound.findIndex((id) => id > state.ch);
+    return nextPriority >= 0 ? { index: nextPriority, after: state.a } : { index: priorityFound.length, after: state.a };
+  }
+  const tailStart = priorityFound.length;
+  const next = channels.findIndex((id, idx) => idx >= tailStart && id > state.ch);
   return next >= 0 ? { index: next, after: state.a } : { index: channels.length, after: state.a };
 }
 function channelsToRead(option, scope2) {
@@ -31086,7 +31140,7 @@ async function channelMessages(read, channel, after, now) {
     let cursor;
     let complete = false;
     for (let pages = 0; pages < WINDOW_PAGES && reads < CHANNEL_READS; pages++, reads++) {
-      const input = { channel_id: channel, oldest: tsOf(lower), limit: PAGE_SIZE, ...upper === void 0 ? {} : { latest: tsOf(upper) }, ...cursor === void 0 ? {} : { cursor } };
+      const input = { channel_id: channel, oldest: tsOf(lower), ...upper === void 0 ? {} : { latest: tsOf(upper) }, ...cursor === void 0 ? {} : { cursor } };
       const page = await read(channel, input);
       for (const message2 of page.messages) {
         const at = micros(message2.ts);
@@ -31163,7 +31217,10 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       if (useCompact) {
         const state = compactIncoming === void 0 ? { k: 2, m: mode, i: 0, t: start, hi: start, a: start, d: now } : compactIncoming.i === 0 && compactIncoming.ch === void 0 ? { ...compactIncoming, d: now } : compactIncoming;
         const identity2 = await context.provider.identity(call.account, call.signal, call.sessionID);
-        const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state);
+        const priority = autoDiscover && compactIncoming === void 0 ? await discoverPriorityChannels(context, call.account, call, identity2.userId, start / 1000000n, channels) : state.pr;
+        const { ordered: orderedChannels, priorityFound } = orderWithPriority(channels, priority);
+        channels = orderedChannels;
+        const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, priorityFound, state);
         const events3 = [];
         const refused2 = [];
         const PAGE_OVERHEAD_BYTES2 = Buffer.byteLength(
@@ -31208,7 +31265,8 @@ function eventsListHandler(context, conversations = createConversationCache()) {
               hi: tsOf(hi),
               a: tsOf(state.a),
               d: tsOf(state.d),
-              ...excludeHash === void 0 ? {} : { x: excludeHash }
+              ...excludeHash === void 0 ? {} : { x: excludeHash },
+              ...priorityFound.length === 0 ? {} : { pr: priorityFound }
             };
             more2 = true;
             break;
@@ -31277,7 +31335,8 @@ function eventsListHandler(context, conversations = createConversationCache()) {
               hi: tsOf(hi),
               a: tsOf(state.a),
               d: tsOf(state.d),
-              ...excludeHash === void 0 ? {} : { x: excludeHash }
+              ...excludeHash === void 0 ? {} : { x: excludeHash },
+              ...priorityFound.length === 0 ? {} : { pr: priorityFound }
             };
             more2 = true;
             break;
@@ -34125,6 +34184,36 @@ function missingScope(needed, policy) {
   return { what: "Slack: use a capability this sign-in does not allow", fix: "sign_in", signIn: { access: "write" } };
 }
 var RETRY_AFTER = /^\d{1,5}$/;
+var READ_METHODS = /* @__PURE__ */ new Set([
+  "auth.test",
+  "conversations.history",
+  "conversations.replies",
+  "conversations.info",
+  "users.conversations",
+  "users.info",
+  "files.info",
+  "assistant.search.context"
+]);
+var MAX_READ_RATE_LIMIT_RETRIES = 2;
+var MAX_RETRY_WAIT_MS = 5e3;
+function defaultRetrySleep(ms, signal) {
+  if (ms <= 0) return signal?.aborted ? Promise.reject(new Error("aborted")) : Promise.resolve();
+  return new Promise((resolve3, reject3) => {
+    if (signal?.aborted) {
+      reject3(new Error("aborted"));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject3(new Error("aborted"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve3();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 var AUTH_ERRORS = /* @__PURE__ */ new Set(["invalid_auth", "not_authed", "token_revoked", "token_expired", "account_inactive", "invalid_token"]);
 var INPUT_ERRORS = /* @__PURE__ */ new Set([
   "channel_not_found",
@@ -34343,69 +34432,93 @@ async function webCall(ctx, alias, method, params, signal, options = {}, policy 
 }
 async function webCallWithToken(alias, method, params, token, signal, options = {}, policy = DEFAULT_POLICY) {
   const server = accountName("slack", alias);
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
-  let status;
-  let body;
-  let retryAfter = null;
-  let scopesHeader = null;
-  try {
-    const headers = Object.fromEntries(
-      stripTraceHeaders({
-        authorization: `Bearer ${token}`,
-        "content-type": "application/x-www-form-urlencoded"
-      }).entries()
-    );
-    const response = await fetch(`${SLACK_API_URL}${method}`, {
-      method: "POST",
-      headers,
-      body: new URLSearchParams(params).toString(),
-      redirect: "error",
-      signal: stop
-    });
-    status = response.status;
-    retryAfter = response.headers.get("retry-after");
-    scopesHeader = response.headers.get(OAUTH_SCOPES);
-    body = status === 429 ? void 0 : await response.json().catch(() => void 0);
-  } catch {
-    throw failure4("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.");
-  }
-  if (status === 429) {
-    const wait = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : void 0;
-    throw rateLimited(method, wait);
-  }
-  if (!isRecord12(body) || typeof body["ok"] !== "boolean") throw failure4("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
-  const error2 = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error";
-  if (body["ok"] === true || options.accept?.includes(error2) === true) {
-    const rawMetaField = body["response_metadata"];
-    if (rawMetaField !== void 0 && rawMetaField !== null && !isRecord12(rawMetaField)) {
-      throw failure4("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.");
+  const sleep = options.sleep ?? defaultRetrySleep;
+  const retryable = READ_METHODS.has(method);
+  for (let attempt = 0; ; attempt++) {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
+    let status;
+    let body;
+    let retryAfter = null;
+    let scopesHeader = null;
+    try {
+      const headers = Object.fromEntries(
+        stripTraceHeaders({
+          authorization: `Bearer ${token}`,
+          "content-type": "application/x-www-form-urlencoded"
+        }).entries()
+      );
+      const response = await fetch(`${SLACK_API_URL}${method}`, {
+        method: "POST",
+        headers,
+        body: new URLSearchParams(params).toString(),
+        redirect: "error",
+        signal: stop
+      });
+      status = response.status;
+      retryAfter = response.headers.get("retry-after");
+      scopesHeader = response.headers.get(OAUTH_SCOPES);
+      body = status === 429 ? void 0 : await response.json().catch(() => void 0);
+    } catch {
+      throw failure4("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.");
     }
-    const rawMeta = isRecord12(rawMetaField) ? rawMetaField : void 0;
-    const rawCursor = rawMeta?.["next_cursor"];
-    const rawTopCursor = body["next_cursor"];
-    const rawPaginationInfo = body["pagination_info"];
-    const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : scrub(body);
-    const scrubbedMeta = isRecord12(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : void 0;
-    const cursorDropped = rawCursor !== void 0 && rawCursor !== null && typeof rawCursor !== "string" || rawTopCursor !== void 0 && rawTopCursor !== null && typeof rawTopCursor !== "string" || rawPaginationInfo !== void 0 && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string" || typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === void 0 || typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === void 0 || typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === void 0;
-    if (cursorDropped) {
-      throw failure4("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.");
+    const waitSec = retryAfter !== null && RETRY_AFTER.test(retryAfter.trim()) ? Number(retryAfter.trim()) : void 0;
+    if (status === 429) {
+      const waitMs = (waitSec ?? attempt + 1) * 1e3;
+      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+        try {
+          await sleep(waitMs, signal);
+        } catch {
+          throw failure4("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.");
+        }
+        continue;
+      }
+      throw rateLimited(method, waitSec);
     }
-    const scopes = grantedScopes(scopesHeader);
-    return {
-      body: scrubbed,
-      ...scopes === void 0 ? {} : { scopes }
-    };
+    if (!isRecord12(body) || typeof body["ok"] !== "boolean") throw failure4("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
+    const error2 = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error";
+    if (body["ok"] === true || options.accept?.includes(error2) === true) {
+      const rawMetaField = body["response_metadata"];
+      if (rawMetaField !== void 0 && rawMetaField !== null && !isRecord12(rawMetaField)) {
+        throw failure4("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.");
+      }
+      const rawMeta = isRecord12(rawMetaField) ? rawMetaField : void 0;
+      const rawCursor = rawMeta?.["next_cursor"];
+      const rawTopCursor = body["next_cursor"];
+      const rawPaginationInfo = body["pagination_info"];
+      const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : scrub(body);
+      const scrubbedMeta = isRecord12(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : void 0;
+      const cursorDropped = rawCursor !== void 0 && rawCursor !== null && typeof rawCursor !== "string" || rawTopCursor !== void 0 && rawTopCursor !== null && typeof rawTopCursor !== "string" || rawPaginationInfo !== void 0 && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string" || typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === void 0 || typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === void 0 || typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === void 0;
+      if (cursorDropped) {
+        throw failure4("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.");
+      }
+      const scopes = grantedScopes(scopesHeader);
+      return {
+        body: scrubbed,
+        ...scopes === void 0 ? {} : { scopes }
+      };
+    }
+    if (AUTH_ERRORS.has(error2)) throw needsSignIn(alias, server, method);
+    if (error2 === "missing_scope") {
+      const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope";
+      throw scopeMissing(alias, needed, missingScope(needed, policy));
+    }
+    if (error2 === "ratelimited") {
+      const waitMs = (waitSec ?? attempt + 1) * 1e3;
+      if (retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+        try {
+          await sleep(waitMs, signal);
+        } catch {
+          throw failure4("UNAVAILABLE", `Slack's ${method} could not be reached`, "Check the network, then try again.");
+        }
+        continue;
+      }
+      throw rateLimited(method, waitSec);
+    }
+    if (DENIED_ERRORS.has(error2)) throw failure4("PERMISSION_DENIED", `Slack refused ${method} for this user (${error2})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error2 });
+    if (INPUT_ERRORS.has(error2)) throw failure4("INPUT_INVALID", `Slack's ${method} refused the input (${error2})`, inputNext(method, error2));
+    throw failure4("UNAVAILABLE", `Slack's ${method} failed (${error2})`, "Try again; if it keeps failing, read the plugin's status.");
   }
-  if (AUTH_ERRORS.has(error2)) throw needsSignIn(alias, server, method);
-  if (error2 === "missing_scope") {
-    const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope";
-    throw scopeMissing(alias, needed, missingScope(needed, policy));
-  }
-  if (error2 === "ratelimited") throw rateLimited(method);
-  if (DENIED_ERRORS.has(error2)) throw failure4("PERMISSION_DENIED", `Slack refused ${method} for this user (${error2})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error2 });
-  if (INPUT_ERRORS.has(error2)) throw failure4("INPUT_INVALID", `Slack's ${method} refused the input (${error2})`, inputNext(method, error2));
-  throw failure4("UNAVAILABLE", `Slack's ${method} failed (${error2})`, "Try again; if it keeps failing, read the plugin's status.");
 }
 
 // src/provider/slack.ts
@@ -34593,7 +34706,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       if (broker?.isBroker(alias) === true) {
         const params = {
           types: opts.types,
-          limit: "200",
+          limit: "1000",
           ...opts.excludeArchived ? { exclude_archived: "true" } : {},
           ...cursor === void 0 ? {} : { cursor }
         };
@@ -34712,9 +34825,10 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     },
     async readChannel(alias, input, call) {
       if (broker?.isBroker(alias) === true) {
+        const limit = Math.min(1e3, Math.max(1, input.limit ?? 1e3));
         const params = {
           channel: input.channel_id,
-          limit: String(input.limit ?? 100),
+          limit: String(limit),
           ...input.oldest === void 0 ? {} : { oldest: input.oldest },
           ...input.latest === void 0 ? {} : { latest: input.latest },
           ...input.cursor === void 0 ? {} : { cursor: input.cursor }
@@ -34727,10 +34841,11 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     },
     async readThread(alias, input, call) {
       if (broker?.isBroker(alias) === true) {
+        const limit = Math.min(1e3, Math.max(1, input.limit ?? 1e3));
         const params = {
           channel: input.channel_id,
           ts: input.message_ts,
-          limit: String(input.limit ?? 100),
+          limit: String(limit),
           ...input.cursor === void 0 ? {} : { cursor: input.cursor }
         };
         const { body } = await web(alias, "conversations.replies", params, call.signal, { preserveMessageText: true }, call.sessionID);
