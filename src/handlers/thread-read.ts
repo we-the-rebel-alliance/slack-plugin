@@ -228,7 +228,9 @@ async function readThreadDetail(
   }
 
   const rawMessages = [...found.values()].sort((a, b) => (micros(a.ts) < micros(b.ts) ? -1 : 1))
-  const rawHasSecret = rawMessages.some((message) => secretKinds(message.text).length > 0)
+  const rawHasSecret = rawMessages.some(
+    (message) => secretKinds(message.text).length > 0 || secretKinds(message.text.replaceAll("\0", "")).length > 0,
+  )
   const events = rawMessages.map((message) => messageEvent(sourceName, call.account, thread.channel, message, afterIdentity.host, afterIdentity.userId))
   const screened = screenEvents(events)
   if (rawHasSecret || screened.refused.length > 0) {

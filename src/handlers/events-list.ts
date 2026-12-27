@@ -282,6 +282,23 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
         const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state)
         const events: SourceEvent[] = []
         const refused: RefusedEvent[] = []
+        const PAGE_OVERHEAD_BYTES =
+          Buffer.byteLength(
+            JSON.stringify({
+              plugin: PLUGIN_PACKAGE,
+              source: WORKSPACE_SOURCE,
+              account: call.account,
+              owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId },
+              asOf: "2026-12-27T00:00:00.000Z",
+              ...(scope === undefined ? {} : { scope }),
+              more: true,
+              cursor: "x".repeat(1024),
+              trust: "untrusted",
+              events: [],
+              refused: [],
+            }),
+            "utf8",
+          ) + 128
         let hi = state.hi
         let cursorState: Record<string, string | number> = {
           k: 2,
@@ -335,30 +352,15 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
             throw failure("UNAVAILABLE", `Slack returned an empty incomplete page for ${channel}`, "Try again; if it keeps failing, read the plugin's status.")
           }
           const screenedRaw = screenEvents(items.map((item) => ({ ...item.event, text: item.rawText })))
+          const screenedStripped = screenEvents(items.map((item) => ({ ...item.event, text: item.rawText.replaceAll("\0", "") })))
           const screenedClean = screenEvents(items.map((item) => item.event))
           const refusedById = new Map<string, RefusedEvent>([
             ...screenedRaw.refused.map((entry) => [entry.external_id, entry] as const),
+            ...screenedStripped.refused.map((entry) => [entry.external_id, entry] as const),
             ...screenedClean.refused.map((entry) => [entry.external_id, entry] as const),
           ])
           let eventsBytes = events.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events), "utf8")
           let refusedBytes = refused.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused), "utf8") + 16
-          const PAGE_OVERHEAD_BYTES =
-            Buffer.byteLength(
-              JSON.stringify({
-                plugin: PLUGIN_PACKAGE,
-                source: WORKSPACE_SOURCE,
-                account: call.account,
-                owner: { id: `slack:${identity.userId}`, label: identity.userName ?? identity.userId },
-                asOf: "2026-12-27T00:00:00.000Z",
-                ...(scope === undefined ? {} : { scope }),
-                more: true,
-                cursor: "x".repeat(1024),
-                trust: "untrusted",
-                events: [],
-                refused: [],
-              }),
-              "utf8",
-            ) + 128
           let consumed = 0
           let channelBound = page.floor
           for (const item of items) {
@@ -447,9 +449,11 @@ export function eventsListHandler(context: HandlerContext, conversations: Conver
       // Oldest first across channels; each channel keeps its own order, so what is listed is a prefix of each.
       listed.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order))
       const screenedRaw = screenEvents(listed.map((item) => ({ ...item.event, text: item.rawText })))
+      const screenedStripped = screenEvents(listed.map((item) => ({ ...item.event, text: item.rawText.replaceAll("\0", "") })))
       const screenedClean = screenEvents(listed.map((item) => item.event))
       const refusedById = new Map<string, RefusedEvent>([
         ...screenedRaw.refused.map((entry) => [entry.external_id, entry] as const),
+        ...screenedStripped.refused.map((entry) => [entry.external_id, entry] as const),
         ...screenedClean.refused.map((entry) => [entry.external_id, entry] as const),
       ])
       const PAGE_OVERHEAD_BYTES =

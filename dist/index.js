@@ -29726,14 +29726,14 @@ function validateCursor(value, where) {
   }
   const trimmed = value.trim();
   if (trimmed === "") return void 0;
-  if (trimmed.length > 4096 || secretKinds(trimmed).length > 0 || secretKinds(trimmed.replaceAll("\0", "")).length > 0) {
+  if (trimmed.length > 4096 || trimmed.includes("\0") || secretKinds(trimmed).length > 0) {
     throw failure4("UNAVAILABLE", `Slack returned an unusable pagination cursor in its ${where}`, "Try again; if it keeps failing, read the plugin's status.");
   }
   return trimmed;
 }
 var CURSOR_SENTINEL = /^(?:null|none|false|true|empty|page)$/i;
-var QUOTED_CURSOR = /(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*["'`]([^"'`]+)["'`]/gi;
-var NEXT_CURSOR_ALL = /(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]{4,})/gi;
+var QUOTED_CURSOR = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=]\s*(["'`])([^"'`]+)\1/gi;
+var NEXT_CURSOR_ALL = /\b(?:next[ _]?cursor|cursor)\W{0,3}[:=][\s*"'`]*([A-Za-z0-9+/=_-]+)/gi;
 function extractCursorFromText(raw, where) {
   validateCursor(raw, where);
   const found = [];
@@ -29741,7 +29741,7 @@ function extractCursorFromText(raw, where) {
   for (const match of raw.matchAll(QUOTED_CURSOR)) {
     const start = match.index ?? 0;
     ranges.push([start, start + match[0].length]);
-    const validated = validateCursor(match[1], where);
+    const validated = validateCursor(match[2], where);
     if (validated !== void 0 && !CURSOR_SENTINEL.test(validated)) found.push(validated);
   }
   for (const match of raw.matchAll(NEXT_CURSOR_ALL)) {
@@ -29755,12 +29755,25 @@ function extractCursorFromText(raw, where) {
   }
   return found[0];
 }
+function metadataOf(data, where) {
+  const rawMeta = data["response_metadata"];
+  if (rawMeta === void 0 || rawMeta === null) return {};
+  if (!isRecord6(rawMeta)) {
+    throw failure4("UNAVAILABLE", `Slack returned an unusable response_metadata field in its ${where}`, "Try again; if it keeps failing, read the plugin's status.");
+  }
+  return rawMeta;
+}
 function jsonRecordOf(answer) {
   const fromOutput = typeof answer.output === "string" ? parsed(answer.output) : answer.output;
   if (fromOutput !== void 0 && !isRecord6(fromOutput)) {
     throw failure4("UNAVAILABLE", "Slack returned a non-object structured answer", "Try again; if it keeps failing, read the plugin's status.");
   }
-  return isRecord6(fromOutput) ? fromOutput : parsed(answer.text);
+  if (isRecord6(fromOutput)) return fromOutput;
+  const fromText = parsed(answer.text);
+  if (fromText !== void 0 && !isRecord6(fromText)) {
+    throw failure4("UNAVAILABLE", "Slack returned a non-object structured answer", "Try again; if it keeps failing, read the plugin's status.");
+  }
+  return fromText;
 }
 function markdownPagination(content) {
   let hasMore;
@@ -29794,7 +29807,7 @@ function markdownPagination(content) {
 function channelPage(answer) {
   const output = jsonRecordOf(answer);
   const data = record3(output);
-  const meta3 = record3(data["response_metadata"]);
+  const meta3 = metadataOf(data, "message page");
   const metaCursor = validateCursor(meta3["next_cursor"], "message page");
   const dataCursor = validateCursor(data["next_cursor"], "message page");
   const paginationInfo = data["pagination_info"];
@@ -29916,7 +29929,7 @@ function channelLayout(content) {
 function channelOptions(answer) {
   const output = jsonRecordOf(answer);
   const data = record3(output);
-  const meta3 = record3(data["response_metadata"]);
+  const meta3 = metadataOf(data, "channel list");
   const label = (value) => {
     if (typeof value !== "string") return void 0;
     const cleaned = cleanMeta(value);
@@ -29925,6 +29938,14 @@ function channelOptions(answer) {
     return normalized === "" ? void 0 : normalized.slice(0, 120);
   };
   const cursorOf = (value) => validateCursor(value, "channel list");
+  const metaNext = cursorOf(meta3["next_cursor"]);
+  const dataNext = cursorOf(data["next_cursor"]);
+  const paginationInfo = data["pagination_info"];
+  const infoNext = typeof paginationInfo === "string" ? extractCursorFromText(paginationInfo, "channel list") : paginationInfo !== void 0 && paginationInfo !== null ? cursorOf(paginationInfo) : void 0;
+  const cursors = [metaNext, dataNext, infoNext].filter((value) => value !== void 0);
+  if (cursors.some((value) => value !== cursors[0])) {
+    throw failure4("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.");
+  }
   if (Array.isArray(data["channels"])) {
     const options = data["channels"].flatMap((item2) => {
       const entry = record3(item2);
@@ -29932,14 +29953,6 @@ function channelOptions(answer) {
       const name = label(entry["name"]);
       return id === void 0 ? [] : [{ id, ...name === void 0 ? {} : { label: name } }];
     });
-    const metaNext = cursorOf(meta3["next_cursor"]);
-    const dataNext = cursorOf(data["next_cursor"]);
-    const paginationInfo = data["pagination_info"];
-    const infoNext = typeof paginationInfo === "string" ? extractCursorFromText(paginationInfo, "channel list") : paginationInfo !== void 0 && paginationInfo !== null ? cursorOf(paginationInfo) : void 0;
-    const cursors = [metaNext, dataNext, infoNext].filter((value) => value !== void 0);
-    if (cursors.some((value) => value !== cursors[0])) {
-      throw failure4("UNAVAILABLE", "Slack returned contradictory pagination cursors in its channel list", "Try again; if it keeps failing, read the plugin's status.");
-    }
     const next = cursors[0];
     return next === void 0 ? { options } : { options, next };
   }
@@ -31096,6 +31109,22 @@ function eventsListHandler(context, conversations = createConversationCache()) {
         const { index: startIndex, after: initialAfter } = resolveStartIndex(channels, state);
         const events3 = [];
         const refused2 = [];
+        const PAGE_OVERHEAD_BYTES2 = Buffer.byteLength(
+          JSON.stringify({
+            plugin: PLUGIN_PACKAGE,
+            source: WORKSPACE_SOURCE,
+            account: call.account,
+            owner: { id: `slack:${identity2.userId}`, label: identity2.userName ?? identity2.userId },
+            asOf: "2026-12-27T00:00:00.000Z",
+            ...scope2 === void 0 ? {} : { scope: scope2 },
+            more: true,
+            cursor: "x".repeat(1024),
+            trust: "untrusted",
+            events: [],
+            refused: []
+          }),
+          "utf8"
+        ) + 128;
         let hi = state.hi;
         let cursorState = {
           k: 2,
@@ -31149,29 +31178,15 @@ function eventsListHandler(context, conversations = createConversationCache()) {
             throw failure4("UNAVAILABLE", `Slack returned an empty incomplete page for ${channel}`, "Try again; if it keeps failing, read the plugin's status.");
           }
           const screenedRaw2 = screenEvents(items.map((item2) => ({ ...item2.event, text: item2.rawText })));
+          const screenedStripped2 = screenEvents(items.map((item2) => ({ ...item2.event, text: item2.rawText.replaceAll("\0", "") })));
           const screenedClean2 = screenEvents(items.map((item2) => item2.event));
           const refusedById2 = new Map([
             ...screenedRaw2.refused.map((entry) => [entry.external_id, entry]),
+            ...screenedStripped2.refused.map((entry) => [entry.external_id, entry]),
             ...screenedClean2.refused.map((entry) => [entry.external_id, entry])
           ]);
           let eventsBytes2 = events3.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(events3), "utf8");
           let refusedBytes2 = refused2.length === 0 ? 0 : Buffer.byteLength(JSON.stringify(refused2), "utf8") + 16;
-          const PAGE_OVERHEAD_BYTES2 = Buffer.byteLength(
-            JSON.stringify({
-              plugin: PLUGIN_PACKAGE,
-              source: WORKSPACE_SOURCE,
-              account: call.account,
-              owner: { id: `slack:${identity2.userId}`, label: identity2.userName ?? identity2.userId },
-              asOf: "2026-12-27T00:00:00.000Z",
-              ...scope2 === void 0 ? {} : { scope: scope2 },
-              more: true,
-              cursor: "x".repeat(1024),
-              trust: "untrusted",
-              events: [],
-              refused: []
-            }),
-            "utf8"
-          ) + 128;
           let consumed2 = 0;
           let channelBound = page.floor;
           for (const item2 of items) {
@@ -31251,9 +31266,11 @@ function eventsListHandler(context, conversations = createConversationCache()) {
       }
       listed.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.order - b.order);
       const screenedRaw = screenEvents(listed.map((item2) => ({ ...item2.event, text: item2.rawText })));
+      const screenedStripped = screenEvents(listed.map((item2) => ({ ...item2.event, text: item2.rawText.replaceAll("\0", "") })));
       const screenedClean = screenEvents(listed.map((item2) => item2.event));
       const refusedById = new Map([
         ...screenedRaw.refused.map((entry) => [entry.external_id, entry]),
+        ...screenedStripped.refused.map((entry) => [entry.external_id, entry]),
         ...screenedClean.refused.map((entry) => [entry.external_id, entry])
       ]);
       const PAGE_OVERHEAD_BYTES = Buffer.byteLength(
@@ -32942,7 +32959,9 @@ async function readThreadDetail(context, methodName2, sourceName, input, call, p
     );
   }
   const rawMessages = [...found.values()].sort((a, b) => micros(a.ts) < micros(b.ts) ? -1 : 1);
-  const rawHasSecret = rawMessages.some((message2) => secretKinds(message2.text).length > 0);
+  const rawHasSecret = rawMessages.some(
+    (message2) => secretKinds(message2.text).length > 0 || secretKinds(message2.text.replaceAll("\0", "")).length > 0
+  );
   const events2 = rawMessages.map((message2) => messageEvent(sourceName, call.account, thread2.channel, message2, afterIdentity.host, afterIdentity.userId));
   const screened = screenEvents(events2);
   if (rawHasSecret || screened.refused.length > 0) {
@@ -34103,7 +34122,9 @@ function grantedScopes(header) {
   return scopes.length === 0 ? void 0 : scopes;
 }
 function scrub(value, preserveText = false) {
-  if (typeof value === "string") return preserveText || secretKinds(value).length === 0 ? value : void 0;
+  if (typeof value === "string") {
+    return preserveText || secretKinds(value).length === 0 && secretKinds(value.replaceAll("\0", "")).length === 0 ? value : void 0;
+  }
   if (Array.isArray(value)) return value.map((item2) => scrub(item2, false)).filter((item2) => item2 !== void 0);
   if (isRecord12(value)) {
     return Object.fromEntries(
@@ -34299,7 +34320,11 @@ async function webCallWithToken(alias, method, params, token, signal, options = 
   if (!isRecord12(body) || typeof body["ok"] !== "boolean") throw failure4("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.");
   const error2 = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error";
   if (body["ok"] === true || options.accept?.includes(error2) === true) {
-    const rawMeta = isRecord12(body["response_metadata"]) ? body["response_metadata"] : void 0;
+    const rawMetaField = body["response_metadata"];
+    if (rawMetaField !== void 0 && rawMetaField !== null && !isRecord12(rawMetaField)) {
+      throw failure4("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.");
+    }
+    const rawMeta = isRecord12(rawMetaField) ? rawMetaField : void 0;
     const rawCursor = rawMeta?.["next_cursor"];
     const rawTopCursor = body["next_cursor"];
     const rawPaginationInfo = body["pagination_info"];
@@ -34679,7 +34704,11 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
       const { body } = await web(alias, "assistant.search.context", input, signal, void 0, sessionID);
       const results = isRecord13(body["results"]) ? body["results"] : {};
       const messages = Array.isArray(results["messages"]) ? results["messages"] : [];
-      const metadata = isRecord13(body["response_metadata"]) ? body["response_metadata"] : {};
+      const rawMeta = body["response_metadata"];
+      if (rawMeta !== void 0 && rawMeta !== null && !isRecord13(rawMeta)) {
+        throw failure4("UNAVAILABLE", "Slack returned an unusable response_metadata field in its search page", "Try again; if it keeps failing, read the plugin's status.");
+      }
+      const metadata = isRecord13(rawMeta) ? rawMeta : {};
       const metaNext = validateCursor(metadata["next_cursor"], "search page");
       const topNext = validateCursor(body["next_cursor"], "search page");
       const paginationInfo = body["pagination_info"];

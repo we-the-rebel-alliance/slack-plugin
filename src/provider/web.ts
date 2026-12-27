@@ -184,9 +184,11 @@ function grantedScopes(header: string | null): readonly string[] | undefined {
   return scopes.length === 0 ? undefined : scopes
 }
 
-/** A copy of Slack's answer with every string the contract's detector names a credential left out. */
+/** A copy of Slack's answer with every string the contract's detector names a credential (raw or NUL-stripped) left out. */
 function scrub(value: unknown, preserveText = false): unknown {
-  if (typeof value === "string") return preserveText || secretKinds(value).length === 0 ? value : undefined
+  if (typeof value === "string") {
+    return preserveText || (secretKinds(value).length === 0 && secretKinds(value.replaceAll("\0", "")).length === 0) ? value : undefined
+  }
   if (Array.isArray(value)) return value.map((item) => scrub(item, false)).filter((item) => item !== undefined)
   if (isRecord(value)) {
     return Object.fromEntries(
@@ -424,7 +426,11 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
   const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
   // An accepted error is the call's answer: the caller asked for something that is already true.
   if (body["ok"] === true || options.accept?.includes(error) === true) {
-    const rawMeta = isRecord(body["response_metadata"]) ? body["response_metadata"] : undefined
+    const rawMetaField = body["response_metadata"]
+    if (rawMetaField !== undefined && rawMetaField !== null && !isRecord(rawMetaField)) {
+      throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.")
+    }
+    const rawMeta = isRecord(rawMetaField) ? rawMetaField : undefined
     const rawCursor = rawMeta?.["next_cursor"]
     const rawTopCursor = body["next_cursor"]
     const rawPaginationInfo = body["pagination_info"]

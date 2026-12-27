@@ -469,7 +469,11 @@ export function createSlackProvider(
       const { body } = await web(alias, "assistant.search.context", input, signal, undefined, sessionID)
       const results = isRecord(body["results"]) ? body["results"] : {}
       const messages = Array.isArray(results["messages"]) ? results["messages"] : []
-      const metadata = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
+      const rawMeta = body["response_metadata"]
+      if (rawMeta !== undefined && rawMeta !== null && !isRecord(rawMeta)) {
+        throw failure("UNAVAILABLE", "Slack returned an unusable response_metadata field in its search page", "Try again; if it keeps failing, read the plugin's status.")
+      }
+      const metadata = isRecord(rawMeta) ? rawMeta : {}
       const metaNext = validateCursor(metadata["next_cursor"], "search page")
       const topNext = validateCursor(body["next_cursor"], "search page")
       const paginationInfo = body["pagination_info"]

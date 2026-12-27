@@ -1113,8 +1113,9 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
   const quotedNone = channelPage({ text: `next_cursor: "none"` })
   assert.equal(quotedNone.next, undefined)
 
-  // Multi-token contradiction, quoted sentinel followed by real cursor, unlabelled trailing quoted cursor,
-  // pagination_info on channelOptions, NUL-split secrets in labels/cursors, and non-record answer.output on channelPage.
+  // Multi-token contradiction, quoted sentinel followed by real cursor, labelled trailing quoted cursor,
+  // pagination_info on channelOptions, NUL-split secrets/bare NUL in labels/cursors, non-record answer.output/text,
+  // word-boundary prev_cursor, mismatched quotes, and short unquoted contradiction.
   assert.throws(
     () => channelOptions({ text: `### general\n- **ID:** C0MARK00005\n---\nPagination: cursor="cur_a" next_cursor="cur_b"` }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
@@ -1123,6 +1124,12 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
   assert.equal(sentinelThenReal.next, "cur_real")
   const labelledTrailing = channelOptions({ text: `### general\n- **ID:** C0MARK00007\n---\nPagination: More results available. Next page: "cur_abc"` })
   assert.equal(labelledTrailing.next, "cur_abc")
+  const prevIgnored = channelOptions({ text: `### general\n- **ID:** C0MARK00008\n---\nPagination: prev_cursor="old_a" next_cursor="new_b"` })
+  assert.equal(prevIgnored.next, "new_b")
+  assert.throws(
+    () => channelOptions({ text: `### general\n- **ID:** C0MARK00009\n---\nPagination: cursor="cur_a" next_cursor=abc` }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
   assert.throws(
     () => channelOptions({ output: { channels: [], response_metadata: { next_cursor: "cur_a" }, pagination_info: "next_cursor: cur_b" }, text: "" }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
@@ -1139,11 +1146,29 @@ test("channelPage and channelOptions reject secret/contradictory pagination_info
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
   assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: { next_cursor: "cur\0next" } }, text: "" }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  for (const badText of ["null", "[]", "42"]) {
+    assert.throws(
+      () => channelPage({ text: badText }),
+      (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+    )
+  }
+  assert.throws(
     () => channelPage({ output: [], text: JSON.stringify({ messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "ignored" }] }) }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
   assert.throws(
     () => channelPage({ output: null, text: JSON.stringify({ messages: [{ ts: "1797725001.000100", user: "U0PEER0001", text: "ignored" }] }) }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelOptions({ output: [], text: JSON.stringify({ channels: [{ id: "C0BAD000001", name: "bad" }] }) }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+  assert.throws(
+    () => channelPage({ output: { messages: [], response_metadata: [] }, text: "" }),
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
   )
 })
@@ -1250,7 +1275,7 @@ test("legacy events_list and thread_read screen full message text before 4096-ch
       readonly more: boolean
     }
     assert.ok(page.events.some((e) => e.text === "clean legacy message"))
-    assert.ok((page.refused?.length ?? 0) > 0)
+    assert.ok(page.refused?.some((entry) => entry.external_id.includes("1797725001.000100")))
     assert.equal(page.more, true)
     assert.ok(Buffer.byteLength(JSON.stringify(page), "utf8") <= 65536)
 
@@ -1261,8 +1286,8 @@ test("legacy events_list and thread_read screen full message text before 4096-ch
   })
 })
 
-test("events_list refuses NUL-split secrets after makeEvent normalization in both compact and legacy modes", async () => {
-  const nulSecret = `${"a".repeat(200)} ${["gh\0p", "M".repeat(36)].join("_")}`
+test("events_list and thread_read refuse NUL-split secrets past 4096 chars in both compact and legacy modes", async () => {
+  const nulSecret = `${"a".repeat(4200)} ${["gh\0p", "M".repeat(36)].join("_")}`
   const state: StandinState = {
     teamId: "T0STANDIN01",
     teamName: "Standin Org",
@@ -1297,6 +1322,10 @@ test("events_list refuses NUL-split secrets after makeEvent normalization in bot
       )
       assert.equal(page.refused?.length, 1)
     }
+    await assert.rejects(
+      () => legacyHandlers["thread_read"]!.run({ fields: { thread: "slack-thread:C0NULSEC001:1797725001.000100" } }, makeCall("corp") as never),
+      (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /secret/i.test(error.message),
+    )
   })
 })
 
