@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.0-beta.3 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
+- **Previews:** when long preview text is truncated, `previewTextLines` now shows both the start and the end, states how many characters are omitted, and notes that the full text is in `output`, within `CHANGE_LINE_LIMIT`.
+- **Tests:** adds coverage through the registered handler and host question for public-thread search links (`mentions_list`).
+- **Release workflow:** updates the pinned `reusable-plugin-release.yml` commit.
+
 ## 0.0.0-beta.2 (2026-12-27)
 
 - Sign-in instructions name `/mcps` and `opencode mcp auth <server>` for workspace sign-ins (while **Slack app client ID**

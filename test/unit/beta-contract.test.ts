@@ -113,7 +113,7 @@ test("the manifest is v2, targets exact OpenCode 2.6.7 with tested empty, and ke
   assert.equal(checked.ok, true, checked.ok ? "" : checked.problems.join("\n"))
   assert.equal(manifest.version, 2)
   assert.equal(packageName, "@we-the-rebel-alliance/slack-plugin")
-  assert.equal(version, "0.0.0-beta.2")
+  assert.equal(version, "0.0.0-beta.3")
   assert.deepEqual(manifest.plugin.host, { opencode: "2.6.7", tested: [] })
   assert.equal(Object.keys(manifest.methods).length, 73)
   assert.equal(Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:")).length, 27)
@@ -697,4 +697,52 @@ test("Decision 0091: an untested host starts and reports untested status while a
     () => assertHost({ app: { version: "2.6.7" }, tool: { transform() {} } } as never, manifest),
     /UNAVAILABLE: slack needs .*ctx\.agent\.list/,
   )
+})
+
+test("a search over public threads through the registered handler asks and returns messages with links to them", async () => {
+  const base = createFakeProvider()
+  const fake = {
+    ...base,
+    search: async () => ({
+      messages: [
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081200.000500",
+          thread_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Example Kai",
+          content: "example-reply in public thread",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Example Kai",
+          content: "example-root in public channel",
+        },
+      ],
+    }),
+  }
+  const plugin = await registered(fake, "allow", { rules: [{ action: "*", resource: "*", effect: "allow" }] })
+  try {
+    const page = (await plugin.callRpc("mentions_list", { account: "work", source: "mentions", since: SINCE })) as {
+      readonly events: readonly { readonly external_id: string; readonly url: string | null; readonly thread: string | null }[]
+    }
+    const question = plugin.asked.find((ask) => ask.action === "slack.mentions_list")
+    assert.ok(question !== undefined, "mentions_list asks through the host")
+    assert.equal((question.metadata as { readonly required?: unknown } | undefined)?.required, true)
+    assert.deepEqual(
+      page.events.map((event) => [event.external_id, event.url, event.thread]),
+      [
+        ["C0AAWORK01:1795081000.000400", "https://acme.slack.com/archives/C0AAWORK01/p1795081000000400", null],
+        [
+          "C0AAWORK01:1795081200.000500",
+          "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
+          "slack-thread:C0AAWORK01:1795081000.000400",
+        ],
+      ],
+    )
+  } finally {
+    await plugin.dispose()
+  }
 })

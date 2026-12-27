@@ -79,26 +79,60 @@ function chunkFrom(value: string, start: number, max: number): string {
   return value.slice(start, end)
 }
 
-/**
- * Split `text` (up to `maxShown` chars, plus its total length) across `changes` lines of at most `CHANGE_LINE_LIMIT`
- * characters each. The full text is always kept in `output`.
- */
-export function previewTextLines(label: string, text: string, maxShown: number = TEXT_PREVIEW_LIMIT): string[] {
-  const total = text.length
-  const shown = total <= maxShown ? text : chunkFrom(text, 0, maxShown)
-  const prefix = total <= maxShown ? `${label} (${total} ${total === 1 ? "char" : "chars"}): ` : `${label} (first ${shown.length} of ${total} chars): `
-  const contPrefix = `${label} (continued): `
+/** Slice a string's end without splitting a surrogate pair, keeping at most `max` UTF-16 code units. */
+function chunkFromEnd(value: string, max: number): string {
+  let start = Math.max(0, value.length - max)
+  if (start > 0 && start < value.length) {
+    const code = value.charCodeAt(start)
+    if (code >= 0xdc00 && code <= 0xdfff) start++
+  }
+  return value.slice(start)
+}
+
+function wrapLines(value: string, firstPrefix: string, contPrefix: string): string[] {
   const lines: string[] = []
   let offset = 0
-  while (offset < shown.length) {
-    const head = lines.length === 0 ? prefix : contPrefix
+  while (offset < value.length) {
+    const head = lines.length === 0 ? firstPrefix : contPrefix
     const room = CHANGE_LINE_LIMIT - head.length
-    const part = chunkFrom(shown, offset, room)
+    const part = chunkFrom(value, offset, room)
     if (part.length === 0) break
     lines.push(`${head}${part}`)
     offset += part.length
   }
-  if (lines.length === 0) lines.push(`${label} (0 chars).`)
+  return lines
+}
+
+/**
+ * Split `text` across `changes` lines of at most `CHANGE_LINE_LIMIT` characters each. When `text` exceeds `maxShown`,
+ * show the start and the end, state how many characters are omitted, and note that the full text is in `output`.
+ */
+export function previewTextLines(label: string, text: string, maxShown: number = TEXT_PREVIEW_LIMIT): string[] {
+  const total = text.length
+  const contPrefix = `${label} (continued): `
+  if (total === 0) return [`${label} (0 chars).`]
+  if (total <= maxShown) {
+    return wrapLines(text, `${label} (${total} ${total === 1 ? "char" : "chars"}): `, contPrefix)
+  }
+  const headBudget = Math.ceil(maxShown / 2)
+  const tailBudget = Math.max(0, maxShown - headBudget)
+  const startPart = chunkFrom(text, 0, headBudget)
+  const endPart = chunkFromEnd(text, tailBudget)
+  if (startPart.length + endPart.length >= total) {
+    return wrapLines(text, `${label} (${total} ${total === 1 ? "char" : "chars"}): `, contPrefix)
+  }
+  const omitted = total - startPart.length - endPart.length
+  const omittedWord = `${omitted} ${omitted === 1 ? "char" : "chars"} omitted`
+  if (startPart.length === 0 && endPart.length === 0) {
+    return [`${label} (${omittedWord}; full text in output).`]
+  }
+  const lines: string[] = []
+  if (startPart.length > 0) {
+    lines.push(...wrapLines(startPart, `${label} (start, ${startPart.length} of ${total} chars; ${omittedWord}; full text in output): `, contPrefix))
+  }
+  if (endPart.length > 0) {
+    lines.push(...wrapLines(endPart, `${label} (end, last ${endPart.length} of ${total} chars): `, contPrefix))
+  }
   return lines
 }
 
