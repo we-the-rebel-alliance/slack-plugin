@@ -76,7 +76,7 @@ every time on direct calls.
   icons and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The beta line is `0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta.7`, pinned in `package.json`; OpenCode,
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.2`, pinned in `package.json`; OpenCode,
   with `@opencode/plugin` and `@opencode/sdk` supplied for the beta target build; and Slack's hosted MCP server at
   `https://mcp.slack.com/mcp` and its Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it: a managed host or a person's own OpenCode.
@@ -135,7 +135,7 @@ every time on direct calls.
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.14
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.15
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -338,6 +338,7 @@ MIT. See [LICENSE](LICENSE).
 | `TOO_LARGE` | the answer is larger than the source's maxBytes |
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
+| `NOT_FOUND` | the requested item does not exist |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |

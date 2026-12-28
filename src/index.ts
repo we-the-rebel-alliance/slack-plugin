@@ -19,6 +19,7 @@ import { manifest, version } from "./manifest.ts"
 import { readOptions, effectiveAuthMode, effectiveOAuth, isAutoBrokerAlias } from "./options.ts"
 import { mcpRoutesFor } from "./mcp-routes.ts"
 import { createBrokerTokenCache } from "./provider/broker.ts"
+import { createServiceReadClient } from "./provider/service-read.ts"
 import { createSlackProvider } from "./provider/slack.ts"
 import { policyOf, requestedScopes, type ScopePolicy } from "./scopes.ts"
 import { registerSkills } from "./skills.ts"
@@ -137,6 +138,7 @@ export default Plugin.define({
         },
         mcpAllowance,
         (alias, sessionID, conversation) => conversations.remember(alias, sessionID, conversation),
+        createServiceReadClient(),
       ),
       conversations,
       version,

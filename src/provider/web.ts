@@ -423,9 +423,61 @@ export async function webCall(ctx: WebContext, alias: string, method: SlackApiMe
   return webCallWithToken(alias, method, params, found.token, signal, options, policy)
 }
 
+/** Parse and scrub one Slack Web API JSON answer, throwing a contract refusal on any non-accepted error. */
+export function parseSlackWebAnswer(
+  alias: string,
+  method: SlackApiMethod,
+  body: unknown,
+  scopesHeader: string | null,
+  options: WebCallOptions = {},
+  policy: ScopePolicy = DEFAULT_POLICY,
+  waitSec?: number,
+): WebAnswer {
+  const server = accountName("slack", alias)
+  if (!isRecord(body) || typeof body["ok"] !== "boolean") throw failure("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.")
+  const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
+  // An accepted error is the call's answer: the caller asked for something that is already true.
+  if (body["ok"] === true || options.accept?.includes(error) === true) {
+    const rawMetaField = body["response_metadata"]
+    if (rawMetaField !== undefined && rawMetaField !== null && !isRecord(rawMetaField)) {
+      throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.")
+    }
+    const rawMeta = isRecord(rawMetaField) ? rawMetaField : undefined
+    const rawCursor = rawMeta?.["next_cursor"]
+    const rawTopCursor = body["next_cursor"]
+    const rawPaginationInfo = body["pagination_info"]
+    const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
+    const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
+    const cursorDropped =
+      (rawCursor !== undefined && rawCursor !== null && typeof rawCursor !== "string") ||
+      (rawTopCursor !== undefined && rawTopCursor !== null && typeof rawTopCursor !== "string") ||
+      (rawPaginationInfo !== undefined && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string") ||
+      (typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === undefined) ||
+      (typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === undefined) ||
+      (typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === undefined)
+    if (cursorDropped) {
+      throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
+    }
+    const scopes = grantedScopes(scopesHeader)
+    return {
+      body: scrubbed,
+      ...(scopes === undefined ? {} : { scopes }),
+    }
+  }
+
+  if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)
+  if (error === "missing_scope") {
+    const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope"
+    throw scopeMissing(alias, needed, missingScope(needed, policy))
+  }
+  if (error === "ratelimited") throw rateLimited(method, waitSec)
+  if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error })
+  if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, inputNext(method, error))
+  throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
+}
+
 /** One Web API request with a credential already resolved: used for an account that is not the active one. */
 export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal, options: WebCallOptions = {}, policy: ScopePolicy = DEFAULT_POLICY): Promise<WebAnswer> {
-  const server = accountName("slack", alias)
   const sleep = options.sleep ?? defaultRetrySleep
   const retryable = READ_METHODS.has(method)
   for (let attempt = 0; ; attempt++) {
@@ -474,45 +526,9 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
       }
       throw rateLimited(method, waitSec)
     }
-    if (!isRecord(body) || typeof body["ok"] !== "boolean") throw failure("UNAVAILABLE", `Slack's ${method} answered something that is not Slack's JSON`, "Try again; if it keeps failing, read the plugin's status.")
-    const error = typeof body["error"] === "string" && SLACK_CODE.test(body["error"]) ? body["error"] : "unknown_error"
-    // An accepted error is the call's answer: the caller asked for something that is already true.
-    if (body["ok"] === true || options.accept?.includes(error) === true) {
-      const rawMetaField = body["response_metadata"]
-      if (rawMetaField !== undefined && rawMetaField !== null && !isRecord(rawMetaField)) {
-        throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable response_metadata field`, "Try again; if it keeps failing, read the plugin's status.")
-      }
-      const rawMeta = isRecord(rawMetaField) ? rawMetaField : undefined
-      const rawCursor = rawMeta?.["next_cursor"]
-      const rawTopCursor = body["next_cursor"]
-      const rawPaginationInfo = body["pagination_info"]
-      const scrubbed = options.preserveMessageText === true ? scrubExceptMessageText(body) : (scrub(body) as Record<string, unknown>)
-      const scrubbedMeta = isRecord(scrubbed["response_metadata"]) ? scrubbed["response_metadata"] : undefined
-      const cursorDropped =
-        (rawCursor !== undefined && rawCursor !== null && typeof rawCursor !== "string") ||
-        (rawTopCursor !== undefined && rawTopCursor !== null && typeof rawTopCursor !== "string") ||
-        (rawPaginationInfo !== undefined && rawPaginationInfo !== null && typeof rawPaginationInfo !== "string") ||
-        (typeof rawCursor === "string" && rawCursor.trim() !== "" && scrubbedMeta?.["next_cursor"] === undefined) ||
-        (typeof rawTopCursor === "string" && rawTopCursor.trim() !== "" && scrubbed["next_cursor"] === undefined) ||
-        (typeof rawPaginationInfo === "string" && rawPaginationInfo.trim() !== "" && scrubbed["pagination_info"] === undefined)
-      if (cursorDropped) {
-        throw failure("UNAVAILABLE", `Slack's ${method} returned an unusable pagination cursor`, "Try again; if it keeps failing, read the plugin's status.")
-      }
-      const scopes = grantedScopes(scopesHeader)
-      return {
-        body: scrubbed,
-        ...(scopes === undefined ? {} : { scopes }),
-      }
-    }
-
-    if (AUTH_ERRORS.has(error)) throw needsSignIn(alias, server, method)
-    if (error === "missing_scope") {
-      const needed = typeof body["needed"] === "string" && NEEDED.test(body["needed"]) ? body["needed"] : "the required scope"
-      throw scopeMissing(alias, needed, missingScope(needed, policy))
-    }
-    if (error === "ratelimited") {
+    if (isRecord(body) && body["ok"] === false && body["error"] === "ratelimited" && !invalidRetryAfter && retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES) {
       const waitMs = (waitSec ?? attempt + 1) * 1000
-      if (!invalidRetryAfter && retryable && attempt < MAX_READ_RATE_LIMIT_RETRIES && waitMs <= MAX_RETRY_WAIT_MS) {
+      if (waitMs <= MAX_RETRY_WAIT_MS) {
         try {
           await sleep(waitMs, signal)
         } catch {
@@ -520,10 +536,7 @@ export async function webCallWithToken(alias: string, method: SlackApiMethod, pa
         }
         continue
       }
-      throw rateLimited(method, waitSec)
     }
-    if (DENIED_ERRORS.has(error)) throw failure("PERMISSION_DENIED", `Slack refused ${method} for this user (${error})`, "Do it in Slack itself, or ask a workspace admin.", { providerCode: error })
-    if (INPUT_ERRORS.has(error)) throw failure("INPUT_INVALID", `Slack's ${method} refused the input (${error})`, inputNext(method, error))
-    throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
+    return parseSlackWebAnswer(alias, method, body, scopesHeader, options, policy, waitSec)
   }
 }
