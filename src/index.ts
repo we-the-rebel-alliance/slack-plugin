@@ -94,7 +94,7 @@ export default Plugin.define({
       kindFor: (alias) => options.aliasAuth[alias]?.brokerConnectorKind,
       scopesFor: (alias, requested) => {
         const policy = policyFor(alias)
-        if (policy === undefined) return undefined
+        if (policy === undefined) return requested === undefined ? undefined : []
         if (requested === undefined) return requestedScopes(policy)
         const allowed = new Set(READ_SCOPES)
         return [...new Set(requested)]

@@ -160,15 +160,24 @@ test("statusOf reports plain sentences and stays disconnected when auto-broker o
     assert.notEqual(slackDenied.accounts[0]?.reason, "Slack is not set up for this organisation.")
     assert.deepEqual(slackDeniedSeen, [])
 
-    // Broker policy refusals (principal_disabled / scope_not_allowed) must also stay errors.
-    const policyDeniedSeen: boolean[] = []
-    const policyDenied = await statusOf(
-      makeContext(failure("PERMISSION_DENIED", "principal_disabled", "Ask your admin."), policyDeniedSeen),
-      { ok: true, agents: [] },
-    )
-    assert.equal(policyDenied.accounts[0]?.state, "error")
-    assert.notEqual(policyDenied.accounts[0]?.reason, "Slack is not set up for this organisation.")
-    assert.deepEqual(policyDeniedSeen, [])
+    // Broker policy refusals must also stay errors, never missing org setup.
+    for (const reason of [
+      "principal_disabled",
+      "scope_not_allowed",
+      "unattended_ship_floor",
+      "access_denied",
+      "identity_403_access_denied",
+      "authority_denied",
+    ]) {
+      const policyDeniedSeen: boolean[] = []
+      const policyDenied = await statusOf(
+        makeContext(failure("PERMISSION_DENIED", reason, "Ask your admin."), policyDeniedSeen),
+        { ok: true, agents: [] },
+      )
+      assert.equal(policyDenied.accounts[0]?.state, "error", reason)
+      assert.notEqual(policyDenied.accounts[0]?.reason, "Slack is not set up for this organisation.", reason)
+      assert.deepEqual(policyDeniedSeen, [], reason)
+    }
   })
 })
 
@@ -573,13 +582,28 @@ test("broker cache keys by scopes, invalidates all scopes for one session, and f
       assert.notEqual(bAfter, b)
       assert.equal(cAfter, c)
       assert.equal(seen.length, 5)
+      assert.equal(seen[3]?.["forceRefresh"], true, "first scope set after session invalidation must send forceRefresh")
+      assert.equal(seen[4]?.["forceRefresh"], true, "second scope set after session invalidation must also send forceRefresh")
+
+      // Whole-alias invalidation forces refresh on every scope set and every session.
+      cache.invalidate("work")
+      const aAlias = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s1" }))
+      const bAlias = await withBrokerScopes(["channels:read", "users:read"], () => cache.resolve("work", "users.conversations", undefined, { sessionID: "s1" }))
+      const cAlias = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s2" }))
+      assert.notEqual(aAlias, aAfter)
+      assert.notEqual(bAlias, bAfter)
+      assert.notEqual(cAlias, cAfter)
+      assert.equal(seen.length, 8)
+      assert.equal(seen[5]?.["forceRefresh"], true)
+      assert.equal(seen[6]?.["forceRefresh"], true)
+      assert.equal(seen[7]?.["forceRefresh"], true)
 
       // Empty intersected scope list fails closed with SCOPE_MISSING without calling the broker.
       await assert.rejects(
         () => withBrokerScopes([], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s3" })),
         (error: unknown) => (error as { code?: string }).code === "SCOPE_MISSING",
       )
-      assert.equal(seen.length, 5)
+      assert.equal(seen.length, 8)
     },
   )
 })

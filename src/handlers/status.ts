@@ -87,7 +87,9 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
       }
     } catch (error) {
       const isSlackRefusal = error instanceof RefusalError && error.providerCode !== undefined
-      const isPolicyDenial = error instanceof Error && /\b(principal_disabled|scope_not_allowed)\b/i.test(error.message)
+      const isPolicyDenial =
+        error instanceof Error &&
+        /(?:^|[^a-z])(principal_disabled|scope_not_allowed|unattended_ship_floor|access_denied|authority_denied)(?:$|[^a-z])/i.test(error.message)
       if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") {
         signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` }
       } else if (error instanceof SourceError && error.code === "PERMISSION_DENIED" && isBroker(profile.alias) && !isSlackRefusal && !isPolicyDenial) {

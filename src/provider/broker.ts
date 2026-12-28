@@ -163,8 +163,8 @@ export function createBrokerTokenCache(options: {
   const cache = new Map<string, BrokerToken>()
   const last = new Map<string, string>()
   const invalidated = new Set<string>()
-  const invalidatedAliases = new Set<string>()
-  const invalidatedSessions = new Set<string>()
+  const refreshedSessionGen = new Map<string, number>()
+  const refreshedAliasGen = new Map<string, number>()
   const generations = new Map<string, number>()
   const sessionGenerations = new Map<string, number>()
   const aliasGenerations = new Map<string, number>()
@@ -192,12 +192,12 @@ export function createBrokerTokenCache(options: {
       const sessionGeneration = sessionGenerationOf(sessionKey)
       const aliasGeneration = aliasGenerationOf(alias)
       const forceRefresh =
-        callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedSessions.has(sessionKey) || invalidatedAliases.has(alias)
+        callOptions?.forceRefresh === true ||
+        invalidated.has(key) ||
+        (refreshedSessionGen.get(key) ?? 0) < sessionGeneration ||
+        (refreshedAliasGen.get(key) ?? 0) < aliasGeneration
       if (forceRefresh) {
         cache.delete(key)
-        invalidated.delete(key)
-        invalidatedSessions.delete(sessionKey)
-        invalidatedAliases.delete(alias)
       } else {
         const cached = cache.get(key)
         if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) {
@@ -226,6 +226,11 @@ export function createBrokerTokenCache(options: {
       if (generationOf(key) !== generation || sessionGenerationOf(sessionKey) !== sessionGeneration || aliasGenerationOf(alias) !== aliasGeneration) {
         return fresh.token
       }
+      if (forceRefresh) {
+        invalidated.delete(key)
+        refreshedSessionGen.set(key, sessionGeneration)
+        refreshedAliasGen.set(key, aliasGeneration)
+      }
       if (fresh.expiresAtMs !== undefined && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
         cache.set(key, fresh)
       } else {
@@ -250,16 +255,18 @@ export function createBrokerTokenCache(options: {
             bumpGeneration(existing)
           }
         }
-        invalidatedSessions.add(prefix)
+        for (const existing of [...invalidated]) {
+          if (existing.startsWith(prefix)) invalidated.delete(existing)
+        }
+        for (const existing of [...refreshedSessionGen.keys()]) {
+          if (existing.startsWith(prefix)) refreshedSessionGen.delete(existing)
+        }
         return
       }
       const prefix = `${alias}\0`
       aliasGenerations.set(alias, aliasGenerationOf(alias) + 1)
       for (const existing of [...cache.keys()]) {
-        if (existing.startsWith(prefix)) {
-          cache.delete(existing)
-          last.delete(existing)
-        }
+        if (existing.startsWith(prefix)) cache.delete(existing)
       }
       for (const existing of [...last.keys()]) {
         if (existing.startsWith(prefix)) last.delete(existing)
@@ -267,10 +274,12 @@ export function createBrokerTokenCache(options: {
       for (const existing of [...invalidated]) {
         if (existing.startsWith(prefix)) invalidated.delete(existing)
       }
-      for (const existing of [...invalidatedSessions]) {
-        if (existing.startsWith(prefix)) invalidatedSessions.delete(existing)
+      for (const existing of [...refreshedSessionGen.keys()]) {
+        if (existing.startsWith(prefix)) refreshedSessionGen.delete(existing)
       }
-      invalidatedAliases.add(alias)
+      for (const existing of [...refreshedAliasGen.keys()]) {
+        if (existing.startsWith(prefix)) refreshedAliasGen.delete(existing)
+      }
     },
   }
 }
