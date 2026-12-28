@@ -35229,19 +35229,16 @@ function scoped(handler, scopesForInput) {
 function createHandlers(context) {
   const directPages = createDirectPageStore(context.directNow);
   const conversations = context.conversations ?? createConversationCache();
-  return {
+  const handlers = {
     status: statusHandler(context),
     accounts_list: accountsHandler(context),
-    probe: scoped(probeHandler(context), (input) => {
-      const source2 = typeof input["source"] === "string" ? input["source"] : "workspace";
-      return PROBE_SOURCE_SCOPES[source2];
-    }),
-    events_list: scoped(eventsListHandler(context, conversations), () => WORKSPACE_READ_SCOPES),
-    thread_read: scoped(threadReadHandler(context, conversations), () => WORKSPACE_READ_SCOPES),
-    channels_list: scoped(channelsListHandler(context), () => CHANNELS_READ_SCOPES),
-    mentions_list: scoped(mentionsListHandler(context), () => MENTIONS_READ_SCOPES),
-    direct_list: scoped(directListHandler(context, directPages), () => DIRECT_READ_SCOPES),
-    direct_thread_read: scoped(directThreadReadHandler(context, directPages), () => DIRECT_READ_SCOPES),
+    probe: probeHandler(context),
+    events_list: eventsListHandler(context, conversations),
+    thread_read: threadReadHandler(context, conversations),
+    channels_list: channelsListHandler(context),
+    mentions_list: mentionsListHandler(context),
+    direct_list: directListHandler(context, directPages),
+    direct_thread_read: directThreadReadHandler(context, directPages),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),
@@ -35278,7 +35275,21 @@ function createHandlers(context) {
     list_record_update: listRecordUpdateHandler(context),
     plan_file_upload_url: planFileUploadUrlHandler(context),
     file_upload_url: fileUploadUrlHandler(context),
-    channels_snapshot: scoped(channelsSnapshotHandler(context), () => CHANNELS_READ_SCOPES)
+    channels_snapshot: channelsSnapshotHandler(context)
+  };
+  return {
+    ...handlers,
+    probe: scoped(handlers.probe, (input) => {
+      const source2 = typeof input["source"] === "string" ? input["source"] : "workspace";
+      return Object.hasOwn(PROBE_SOURCE_SCOPES, source2) ? PROBE_SOURCE_SCOPES[source2] : void 0;
+    }),
+    events_list: scoped(handlers.events_list, () => WORKSPACE_READ_SCOPES),
+    thread_read: scoped(handlers.thread_read, () => WORKSPACE_READ_SCOPES),
+    channels_list: scoped(handlers.channels_list, () => CHANNELS_READ_SCOPES),
+    mentions_list: scoped(handlers.mentions_list, () => MENTIONS_READ_SCOPES),
+    direct_list: scoped(handlers.direct_list, () => DIRECT_READ_SCOPES),
+    direct_thread_read: scoped(handlers.direct_thread_read, () => DIRECT_READ_SCOPES),
+    channels_snapshot: scoped(handlers.channels_snapshot, () => CHANNELS_READ_SCOPES)
   };
 }
 
