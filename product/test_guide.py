@@ -120,10 +120,10 @@ class Checks(unittest.TestCase):
         with patch.object(g, "git", side_effect=[self.commit, self.raw, self.handlers]):
             with self.assertRaisesRegex(ValueError, "tag and package"):
                 g.read_source("v0.0.9-beta")
-        for bad in ("v0.0.00-beta", "0.0.0-beta", "v0.0.0", "beta-v0.0.0", "v0.0.01-beta", "v0.0.0-beta.0", "v0.0.0-beta.01"):
-            with self.assertRaisesRegex(ValueError, "expected a beta version tag"):
+        for bad in ("v0.0.00-beta", "0.0.0-beta", "0.0.14", "v0.0.00", "v0.0.01", "beta-v0.0.0", "v0.0.01-beta", "v0.0.0-beta.0", "v0.0.0-beta.01", "v0.0.0-alpha"):
+            with self.assertRaisesRegex(ValueError, "expected a version tag"):
                 g.read_source(bad)
-        self.assertEqual([g.tag_of(version) for version in ("0.0.0-beta", "0.0.0-beta.1")], ["v0.0.0-beta", "v0.0.0-beta.1"])
+        self.assertEqual([g.tag_of(version) for version in ("0.0.0-beta", "0.0.0-beta.1", "0.0.14")], ["v0.0.0-beta", "v0.0.0-beta.1", "v0.0.14"])
 
     def test_downloaded_release(self):
         with tempfile.TemporaryDirectory() as tmp:
