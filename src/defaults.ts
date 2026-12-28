@@ -72,6 +72,48 @@ export const DEFAULT_SCOPES: readonly string[] = [
   "users:read",
 ]
 
+/** Minimal read-only scopes for `slack.workspace` (`events_list`, `thread_read`). */
+export const WORKSPACE_READ_SCOPES: readonly string[] = [
+  "channels:history",
+  "channels:read",
+  "groups:history",
+  "groups:read",
+  "search:read.private",
+  "search:read.public",
+  "users:read",
+]
+
+/** Minimal read-only scopes for `slack.mentions` (`mentions_list`). */
+export const MENTIONS_READ_SCOPES: readonly string[] = [
+  "search:read.im",
+  "search:read.mpim",
+  "search:read.private",
+  "search:read.public",
+  "users:read",
+]
+
+/** Minimal read-only scopes for `slack.direct` (`direct_list`, `direct_thread_read`). */
+export const DIRECT_READ_SCOPES: readonly string[] = [
+  "channels:history",
+  "groups:history",
+  "im:history",
+  "mpim:history",
+  "search:read.im",
+  "search:read.mpim",
+  "search:read.private",
+  "search:read.public",
+  "users:read",
+]
+
+/** Minimal read-only scopes for `slack.channels` (`channels_list`, `channels_snapshot`). */
+export const CHANNELS_READ_SCOPES: readonly string[] = [
+  "channels:read",
+  "groups:read",
+  "im:read",
+  "mpim:read",
+  "users:read",
+]
+
 /** The scopes a sign-in asks for at each choice. */
 export const ACCESS_SCOPES: Readonly<Record<SlackAccess, readonly string[]>> = {
   read: READ_SCOPES,

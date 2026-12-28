@@ -6,8 +6,15 @@
  */
 import type { AccountProfile, AccountStatus, AccountTelemetry } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { HandlerTable, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import {
+  CHANNELS_READ_SCOPES,
+  DIRECT_READ_SCOPES,
+  MENTIONS_READ_SCOPES,
+  WORKSPACE_READ_SCOPES,
+} from "../defaults.ts"
 import type { SlackOptions } from "../options.ts"
+import { withBrokerScopes } from "../provider/broker.ts"
 import type { SlackProvider } from "../provider/types.ts"
 import { createConversationCache, type ConversationCache } from "./conversations.ts"
 import { createDirectPageStore } from "./direct-pages.ts"
@@ -74,6 +81,23 @@ export interface HandlerContext {
   readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
 
+const PROBE_SOURCE_SCOPES: Readonly<Record<string, readonly string[]>> = {
+  workspace: WORKSPACE_READ_SCOPES,
+  mentions: MENTIONS_READ_SCOPES,
+  direct: DIRECT_READ_SCOPES,
+  channels: CHANNELS_READ_SCOPES,
+}
+
+function scoped(handler: MethodHandler, scopesForInput: (input: Readonly<Record<string, unknown>>) => readonly string[] | undefined): MethodHandler {
+  return {
+    ...handler,
+    run(input, call) {
+      const scopes = scopesForInput(input)
+      return scopes === undefined ? handler.run(input, call) : withBrokerScopes(scopes, () => handler.run(input, call))
+    },
+  }
+}
+
 /** Every handler, by the method name the manifest declares. */
 export function createHandlers(context: HandlerContext): HandlerTable {
   const directPages = createDirectPageStore(context.directNow)
@@ -81,13 +105,16 @@ export function createHandlers(context: HandlerContext): HandlerTable {
   return {
     status: statusHandler(context),
     accounts_list: accountsHandler(context),
-    probe: probeHandler(context),
-    events_list: eventsListHandler(context, conversations),
-    thread_read: threadReadHandler(context, conversations),
-    channels_list: channelsListHandler(context),
-    mentions_list: mentionsListHandler(context),
-    direct_list: directListHandler(context, directPages),
-    direct_thread_read: directThreadReadHandler(context, directPages),
+    probe: scoped(probeHandler(context), (input) => {
+      const source = typeof input["source"] === "string" ? input["source"] : "workspace"
+      return PROBE_SOURCE_SCOPES[source]
+    }),
+    events_list: scoped(eventsListHandler(context, conversations), () => WORKSPACE_READ_SCOPES),
+    thread_read: scoped(threadReadHandler(context, conversations), () => WORKSPACE_READ_SCOPES),
+    channels_list: scoped(channelsListHandler(context), () => CHANNELS_READ_SCOPES),
+    mentions_list: scoped(mentionsListHandler(context), () => MENTIONS_READ_SCOPES),
+    direct_list: scoped(directListHandler(context, directPages), () => DIRECT_READ_SCOPES),
+    direct_thread_read: scoped(directThreadReadHandler(context, directPages), () => DIRECT_READ_SCOPES),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),
@@ -124,6 +151,6 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     list_record_update: listRecordUpdateHandler(context),
     plan_file_upload_url: planFileUploadUrlHandler(context),
     file_upload_url: fileUploadUrlHandler(context),
-    channels_snapshot: channelsSnapshotHandler(context),
+    channels_snapshot: scoped(channelsSnapshotHandler(context), () => CHANNELS_READ_SCOPES),
   }
 }

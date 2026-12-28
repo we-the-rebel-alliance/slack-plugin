@@ -7,6 +7,7 @@
  * host connector bridge is absent and never falls back to `opencode.db`. Tokens are kept only in memory until
  * `expiresAt - 30s` and evicted immediately on `NEEDS_SIGN_IN`.
  */
+import { AsyncLocalStorage } from "node:async_hooks"
 import {
   CONNECTOR_TOKEN_AUTH_ENV,
   CONNECTOR_TOKEN_URL_ENV,
@@ -14,6 +15,18 @@ import {
   DEFAULT_CONNECTOR_TOKEN_SYMBOL,
 } from "@we-the-rebel-alliance/plugin-contract/credentials"
 import { failure } from "../errors.ts"
+
+const brokerScopeStorage = new AsyncLocalStorage<readonly string[]>()
+
+/** Run one source or read handler with the exact read-only scopes it needs from the host broker. */
+export function withBrokerScopes<T>(scopes: readonly string[], run: () => Promise<T>): Promise<T> {
+  return brokerScopeStorage.run(scopes, run)
+}
+
+/** The narrow broker scope list active for the current async call, when inside `withBrokerScopes`. */
+export function currentBrokerScopes(): readonly string[] | undefined {
+  return brokerScopeStorage.getStore()
+}
 
 export const CONNECTOR_TOKEN_SYMBOL = DEFAULT_CONNECTOR_TOKEN_SYMBOL
 export { CONNECTOR_TOKEN_AUTH_ENV, CONNECTOR_TOKEN_URL_ENV }
@@ -73,6 +86,13 @@ export async function resolveBrokerToken(
 ): Promise<BrokerToken> {
   const now = options.now ?? Date.now
   const kind = options.kind ?? "slack"
+  if (options.scopes !== undefined && options.scopes.length === 0) {
+    throw failure(
+      "SCOPE_MISSING",
+      `${method} has no allowed Slack read scope for the account "${alias}"`,
+      `Allow at least one read scope required by ${method} in the account's scopes, then try again.`,
+    )
+  }
   const scope = options.scopes !== undefined && options.scopes.length > 0 ? options.scopes.join(" ") : undefined
 
   const result = await connectorToken(kind, {
@@ -118,16 +138,24 @@ export interface BrokerTokenCache {
   invalidate(alias: string, sessionID?: string): void
 }
 
-function brokerCacheKey(alias: string, sessionID: string | undefined): string {
-  return `${alias}\0${sessionID ?? ""}`
+function scopeKeyOf(scopes: readonly string[] | undefined): string {
+  return scopes === undefined ? "*" : [...new Set(scopes)].sort().join(" ")
 }
 
-/** In-memory cache of short-lived broker tokens per `(alias, sessionID)`, bounded by `expiresAtMs - 30s`. */
+function brokerSessionKey(alias: string, sessionID: string | undefined): string {
+  return `${alias}\0${sessionID ?? ""}\0`
+}
+
+function brokerCacheKey(alias: string, sessionID: string | undefined, scopes: readonly string[] | undefined): string {
+  return `${brokerSessionKey(alias, sessionID)}${scopeKeyOf(scopes)}`
+}
+
+/** In-memory cache of short-lived broker tokens per `(alias, sessionID, scopes)`, bounded by `expiresAtMs - 30s`. */
 export function createBrokerTokenCache(options: {
   readonly endpointFor?: (alias: string) => string | undefined
   readonly orgIdFor?: (alias: string) => string | undefined
   readonly kindFor?: (alias: string) => string | undefined
-  readonly scopesFor?: (alias: string) => readonly string[] | undefined
+  readonly scopesFor?: (alias: string, requested?: readonly string[]) => readonly string[] | undefined
   readonly env?: Readonly<Record<string, string | undefined>>
   readonly fetch?: typeof globalThis.fetch
   readonly now?: () => number
@@ -136,28 +164,39 @@ export function createBrokerTokenCache(options: {
   const last = new Map<string, string>()
   const invalidated = new Set<string>()
   const invalidatedAliases = new Set<string>()
+  const invalidatedSessions = new Set<string>()
   const generations = new Map<string, number>()
+  const sessionGenerations = new Map<string, number>()
   const aliasGenerations = new Map<string, number>()
   const now = options.now ?? Date.now
   const generationOf = (key: string) => generations.get(key) ?? 0
+  const sessionGenerationOf = (sessionKey: string) => sessionGenerations.get(sessionKey) ?? 0
   const aliasGenerationOf = (alias: string) => aliasGenerations.get(alias) ?? 0
   const bumpGeneration = (key: string) => generations.set(key, generationOf(key) + 1)
   return {
     current(alias, sessionID) {
-      const key = brokerCacheKey(alias, sessionID)
+      const requested = currentBrokerScopes()
+      const scopes = options.scopesFor !== undefined ? options.scopesFor(alias, requested) : requested
+      const key = brokerCacheKey(alias, sessionID, scopes)
       const cached = cache.get(key)
       if (cached !== undefined && (cached.expiresAtMs === undefined || now() + REFRESH_MARGIN_MS < cached.expiresAtMs)) return cached.token
       return last.get(key)
     },
     async resolve(alias, method, signal, callOptions) {
       const sessionID = callOptions?.sessionID !== undefined && callOptions.sessionID !== "" ? callOptions.sessionID : undefined
-      const key = brokerCacheKey(alias, sessionID)
+      const requested = currentBrokerScopes()
+      const scopes = options.scopesFor !== undefined ? options.scopesFor(alias, requested) : requested
+      const sessionKey = brokerSessionKey(alias, sessionID)
+      const key = brokerCacheKey(alias, sessionID, scopes)
       const generation = generationOf(key)
+      const sessionGeneration = sessionGenerationOf(sessionKey)
       const aliasGeneration = aliasGenerationOf(alias)
-      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias)
+      const forceRefresh =
+        callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedSessions.has(sessionKey) || invalidatedAliases.has(alias)
       if (forceRefresh) {
         cache.delete(key)
         invalidated.delete(key)
+        invalidatedSessions.delete(sessionKey)
         invalidatedAliases.delete(alias)
       } else {
         const cached = cache.get(key)
@@ -168,7 +207,6 @@ export function createBrokerTokenCache(options: {
       const endpoint = options.endpointFor?.(alias)
       const orgId = options.orgIdFor?.(alias)
       const kind = options.kindFor?.(alias)
-      const scopes = options.scopesFor?.(alias)
       const fresh = await resolveBrokerToken(
         alias,
         method,
@@ -185,7 +223,9 @@ export function createBrokerTokenCache(options: {
         },
         signal,
       )
-      if (generationOf(key) !== generation || aliasGenerationOf(alias) !== aliasGeneration) return fresh.token
+      if (generationOf(key) !== generation || sessionGenerationOf(sessionKey) !== sessionGeneration || aliasGenerationOf(alias) !== aliasGeneration) {
+        return fresh.token
+      }
       if (fresh.expiresAtMs !== undefined && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
         cache.set(key, fresh)
       } else {
@@ -196,11 +236,21 @@ export function createBrokerTokenCache(options: {
     },
     invalidate(alias, sessionID) {
       if (sessionID !== undefined && sessionID !== "") {
-        const key = brokerCacheKey(alias, sessionID)
-        cache.delete(key)
-        last.delete(key)
-        bumpGeneration(key)
-        invalidated.add(key)
+        const prefix = brokerSessionKey(alias, sessionID)
+        sessionGenerations.set(prefix, sessionGenerationOf(prefix) + 1)
+        for (const existing of [...cache.keys()]) {
+          if (existing.startsWith(prefix)) {
+            cache.delete(existing)
+            bumpGeneration(existing)
+          }
+        }
+        for (const existing of [...last.keys()]) {
+          if (existing.startsWith(prefix)) {
+            last.delete(existing)
+            bumpGeneration(existing)
+          }
+        }
+        invalidatedSessions.add(prefix)
         return
       }
       const prefix = `${alias}\0`
@@ -216,6 +266,9 @@ export function createBrokerTokenCache(options: {
       }
       for (const existing of [...invalidated]) {
         if (existing.startsWith(prefix)) invalidated.delete(existing)
+      }
+      for (const existing of [...invalidatedSessions]) {
+        if (existing.startsWith(prefix)) invalidatedSessions.delete(existing)
       }
       invalidatedAliases.add(alias)
     },

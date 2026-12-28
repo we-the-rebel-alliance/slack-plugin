@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.0-beta.11 (2026-12-28)
+
+- Requests only each source's minimal read-only Slack scopes (and never write scopes) from the host connector-token broker during `events_list`, `thread_read`, `mentions_list`, `direct_list`, `direct_thread_read`, `channels_list`, `channels_snapshot`, and `probe`, keeping `sessionID` attached and keying the in-memory broker token cache by `(alias, sessionID, scopes)`.
+
 ## 0.0.0-beta.10 (2026-12-28)
 
 - Updates `@we-the-rebel-alliance/plugin-contract` to `0.0.0-beta.7` (`3a916c63e9f3696ad9be5793f2ce54d6eda71444`).

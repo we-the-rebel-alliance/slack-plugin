@@ -6,7 +6,15 @@ import { statusOf } from "../../src/handlers/status.ts"
 import plugin from "../../src/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { effectiveAuthMode, isAutoBrokerAlias, readOptions } from "../../src/options.ts"
-import { CONNECTOR_TOKEN_SYMBOL, CONNECTOR_TOKEN_URL_ENV, hasHostConnectorToken } from "../../src/provider/broker.ts"
+import {
+  CHANNELS_READ_SCOPES,
+  DEFAULT_SCOPES,
+  DIRECT_READ_SCOPES,
+  MENTIONS_READ_SCOPES,
+  WORKSPACE_READ_SCOPES,
+  WRITE_SCOPES,
+} from "../../src/defaults.ts"
+import { createBrokerTokenCache, CONNECTOR_TOKEN_SYMBOL, CONNECTOR_TOKEN_URL_ENV, hasHostConnectorToken, withBrokerScopes } from "../../src/provider/broker.ts"
 
 const EMPTY_ENV: Readonly<Record<string, string | undefined>> = {}
 
@@ -429,4 +437,149 @@ test("setup detects OPENCODE_CONNECTOR_TOKEN_URL and omits orgId from broker HTT
     if (prevEnv === undefined) delete process.env[CONNECTOR_TOKEN_URL_ENV]
     else process.env[CONNECTOR_TOKEN_URL_ENV] = prevEnv
   }
+})
+
+test("source and read handlers ask the broker only for minimal read-only scopes while keeping sessionID", async () => {
+  const prevFetch = globalThis.fetch
+  const brokerCalls: Array<Record<string, unknown>> = []
+  let tokenSeq = 0
+  const issuedTokens = new Map<string, string>()
+
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+    if (url.endsWith("/auth.test")) {
+      return new Response(JSON.stringify({ ok: true, user_id: "U0123ABCD", user: "ada", team_id: "T0123ABCD", team: "Acme" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }
+    if (url.endsWith("/users.conversations")) {
+      return new Response(JSON.stringify({ ok: true, channels: [], response_metadata: { next_cursor: "" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }
+    if (url.endsWith("/assistant.search.context")) {
+      return new Response(JSON.stringify({ ok: true, results: { messages: [] }, response_metadata: { next_cursor: "" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    }
+    return new Response(JSON.stringify({ ok: true, messages: [], has_more: false }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })
+  }) as typeof globalThis.fetch
+
+  try {
+    await withSymbol(
+      async (_kind: string, opts: Record<string, unknown>) => {
+        brokerCalls.push(opts)
+        const key = String(opts["scope"] ?? "*")
+        let tok = issuedTokens.get(key)
+        if (tok === undefined) {
+          tok = ["fake", "tok", String(++tokenSeq)].join("-")
+          issuedTokens.set(key, tok)
+        }
+        return { accessToken: tok, expiresIn: 3600 }
+      },
+      async () => {
+        const { ctx, rpcMethods } = mockSetupCtx({}, () => undefined)
+        const dispose = await plugin.setup(ctx as never)
+        try {
+          const rpcCall = () => ({
+            signal: new AbortController().signal,
+            error: (_t: string, msg: string, data: unknown) => Object.assign(new Error(msg), { data }),
+          })
+          const writeSet = new Set(WRITE_SCOPES)
+          let callSeq = 0
+          const callMethod = async (name: string, input: Record<string, unknown>) => {
+            const fn = rpcMethods.get(name)
+            assert.ok(fn, `missing rpc method ${name}`)
+            const sid = `ses_bg_${++callSeq}`
+            brokerCalls.length = 0
+            await fn({ sessionID: sid, input }, rpcCall())
+            assert.ok(brokerCalls.length >= 1, `${name} should call broker`)
+            for (const call of brokerCalls) {
+              assert.equal(call["sessionID"], sid, `${name} must preserve sessionID`)
+              const scopes = (call["scopes"] as string[] | undefined) ?? []
+              for (const scope of scopes) {
+                assert.equal(writeSet.has(scope), false, `${name} must not request write scope ${scope}`)
+              }
+            }
+            return (brokerCalls[0]?.["scopes"] as string[] | undefined) ?? []
+          }
+
+          assert.deepEqual(await callMethod("probe", {}), [...WORKSPACE_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("probe", { source: "workspace" }), [...WORKSPACE_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("probe", { source: "mentions" }), [...MENTIONS_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("probe", { source: "direct" }), [...DIRECT_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("probe", { source: "channels" }), [...CHANNELS_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("channels_list", {}), [...CHANNELS_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("channels_snapshot", { source: "channels" }), [...CHANNELS_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("mentions_list", { since: "2026-12-01T00:00:00.000Z" }), [...MENTIONS_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("direct_list", { since: "2026-12-01T00:00:00.000Z" }), [...DIRECT_READ_SCOPES].sort())
+          assert.deepEqual(await callMethod("events_list", { since: "2026-12-01T00:00:00.000Z" }), [...WORKSPACE_READ_SCOPES].sort())
+
+          // Interactive status (no withBrokerScopes) keeps requesting the account's full policy scopes.
+          brokerCalls.length = 0
+          await rpcMethods.get("status")!({ sessionID: "ses_ui_1", input: {} }, rpcCall())
+          assert.equal(brokerCalls.length, 1)
+          assert.equal(brokerCalls[0]?.["sessionID"], "ses_ui_1")
+          assert.deepEqual(brokerCalls[0]?.["scopes"], DEFAULT_SCOPES)
+        } finally {
+          if (typeof dispose === "function") await dispose()
+        }
+      },
+    )
+  } finally {
+    globalThis.fetch = prevFetch
+  }
+})
+
+test("broker cache keys by scopes, invalidates all scopes for one session, and fails closed on empty scope set", async () => {
+  const seen: Array<Record<string, unknown>> = []
+  let seq = 0
+  await withSymbol(
+    async (_kind: string, opts: Record<string, unknown>) => {
+      seen.push(opts)
+      return { accessToken: ["fake", "cache", "tok", String(++seq)].join("-"), expiresIn: 3600 }
+    },
+    async () => {
+      const cache = createBrokerTokenCache({
+        env: {},
+        scopesFor: (_alias, requested) => requested ?? [...DEFAULT_SCOPES],
+      })
+      const a = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s1" }))
+      const b = await withBrokerScopes(["channels:read", "users:read"], () => cache.resolve("work", "users.conversations", undefined, { sessionID: "s1" }))
+      const c = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s2" }))
+      assert.notEqual(a, b, "different scope sets in one session must not share a cached token")
+      assert.notEqual(a, c, "different sessions must not share a cached token")
+      assert.equal(seen.length, 3)
+
+      // Cache hit for same (alias, sessionID, scopes), even with input order reversed.
+      const aAgain = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s1" }))
+      const bAgain = await withBrokerScopes(["users:read", "channels:read"], () => cache.resolve("work", "users.conversations", undefined, { sessionID: "s1" }))
+      assert.equal(aAgain, a)
+      assert.equal(bAgain, b)
+      assert.equal(seen.length, 3)
+
+      // Invalidating (work, s1) forces refresh for both scope sets on s1, leaving s2 cached.
+      cache.invalidate("work", "s1")
+      const aAfter = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s1" }))
+      const bAfter = await withBrokerScopes(["channels:read", "users:read"], () => cache.resolve("work", "users.conversations", undefined, { sessionID: "s1" }))
+      const cAfter = await withBrokerScopes(["users:read"], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s2" }))
+      assert.notEqual(aAfter, a)
+      assert.notEqual(bAfter, b)
+      assert.equal(cAfter, c)
+      assert.equal(seen.length, 5)
+
+      // Empty intersected scope list fails closed with SCOPE_MISSING without calling the broker.
+      await assert.rejects(
+        () => withBrokerScopes([], () => cache.resolve("work", "auth.test", undefined, { sessionID: "s3" })),
+        (error: unknown) => (error as { code?: string }).code === "SCOPE_MISSING",
+      )
+      assert.equal(seen.length, 5)
+    },
+  )
 })

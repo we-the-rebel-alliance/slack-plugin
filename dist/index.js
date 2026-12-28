@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.10. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.11. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -19757,9 +19757,9 @@ function scopeProblems(scope2, keys) {
 function parseEventsListInput(input, options = {}) {
   const value = input === void 0 || input === null ? {} : input;
   if (!plainObject3(value)) return { ok: false, problems: ["the input must be an object"] };
-  const scoped = (options.scopeKeys?.length ?? 0) > 0;
+  const scoped2 = (options.scopeKeys?.length ?? 0) > 0;
   const thumbnails = options.thumbnails === true;
-  const known = [...INPUT_KEYS, ...scoped ? ["scope"] : [], ...thumbnails ? ["thumbnails"] : []];
+  const known = [...INPUT_KEYS, ...scoped2 ? ["scope"] : [], ...thumbnails ? ["thumbnails"] : []];
   const problems = Object.keys(value).filter((key) => !known.includes(key)).map((key) => `"${key}" is not an input of events_list`);
   const { since, cursor, limit, account, source: source2, scope: scope2 } = value;
   let time3;
@@ -19780,7 +19780,7 @@ function parseEventsListInput(input, options = {}) {
     problems.push(`"source" must be a source's name, a lowercase word such as gmail`);
   }
   if (value["thumbnails"] !== void 0 && value["thumbnails"] !== true) problems.push(`"thumbnails" must be true, or left out`);
-  if (scoped && scope2 !== void 0) problems.push(...scopeProblems(scope2, options.scopeKeys));
+  if (scoped2 && scope2 !== void 0) problems.push(...scopeProblems(scope2, options.scopeKeys));
   if (problems.length > 0) return { ok: false, problems };
   return {
     ok: true,
@@ -19790,7 +19790,7 @@ function parseEventsListInput(input, options = {}) {
       limit: limit ?? PAGE.default,
       ...account === void 0 ? {} : { account },
       ...source2 === void 0 ? {} : { source: source2 },
-      ...scoped && scope2 !== void 0 ? { scope: canonicalScope(scope2) } : {},
+      ...scoped2 && scope2 !== void 0 ? { scope: canonicalScope(scope2) } : {},
       ...thumbnails && value["thumbnails"] === true ? { thumbnails: true } : {}
     }
   };
@@ -29752,6 +29752,40 @@ var DEFAULT_SCOPES = [
   "search:read.mpim",
   "users:read"
 ];
+var WORKSPACE_READ_SCOPES = [
+  "channels:history",
+  "channels:read",
+  "groups:history",
+  "groups:read",
+  "search:read.private",
+  "search:read.public",
+  "users:read"
+];
+var MENTIONS_READ_SCOPES = [
+  "search:read.im",
+  "search:read.mpim",
+  "search:read.private",
+  "search:read.public",
+  "users:read"
+];
+var DIRECT_READ_SCOPES = [
+  "channels:history",
+  "groups:history",
+  "im:history",
+  "mpim:history",
+  "search:read.im",
+  "search:read.mpim",
+  "search:read.private",
+  "search:read.public",
+  "users:read"
+];
+var CHANNELS_READ_SCOPES = [
+  "channels:read",
+  "groups:read",
+  "im:read",
+  "mpim:read",
+  "users:read"
+];
 var ACCESS_SCOPES = {
   read: READ_SCOPES,
   write: DEFAULT_SCOPES
@@ -29759,6 +29793,9 @@ var ACCESS_SCOPES = {
 var MAX_CHANNELS = 16;
 var MAX_DISCOVERED_CHANNELS = 1e3;
 var CHANNEL_ID = /^[CDGUW][A-Z0-9]{8,12}$/;
+
+// src/provider/broker.ts
+import { AsyncLocalStorage as AsyncLocalStorage3 } from "node:async_hooks";
 
 // src/errors.ts
 var RefusalError = class extends SourceError {
@@ -29813,6 +29850,13 @@ function scopeMissing(alias, scope2, shortfall) {
 }
 
 // src/provider/broker.ts
+var brokerScopeStorage = new AsyncLocalStorage3();
+function withBrokerScopes(scopes, run) {
+  return brokerScopeStorage.run(scopes, run);
+}
+function currentBrokerScopes() {
+  return brokerScopeStorage.getStore();
+}
 var CONNECTOR_TOKEN_SYMBOL = DEFAULT_CONNECTOR_TOKEN_SYMBOL;
 function hasHostConnectorToken(env = process.env) {
   const envUrl = env[CONNECTOR_TOKEN_URL_ENV];
@@ -29842,6 +29886,13 @@ function normalizeExpiryMs(expiresAt, expiresIn, nowMs) {
 async function resolveBrokerToken(alias, method, options = {}, signal) {
   const now = options.now ?? Date.now;
   const kind = options.kind ?? "slack";
+  if (options.scopes !== void 0 && options.scopes.length === 0) {
+    throw failure4(
+      "SCOPE_MISSING",
+      `${method} has no allowed Slack read scope for the account "${alias}"`,
+      `Allow at least one read scope required by ${method} in the account's scopes, then try again.`
+    );
+  }
   const scope2 = options.scopes !== void 0 && options.scopes.length > 0 ? options.scopes.join(" ") : void 0;
   const result = await connectorToken(kind, {
     account: alias,
@@ -29866,36 +29917,52 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
   const expiresAtMs = normalizeExpiryMs(result.value.expiresAt, result.value.expiresIn, now());
   return expiresAtMs === void 0 ? { token: result.value.accessToken } : { token: result.value.accessToken, expiresAtMs };
 }
-function brokerCacheKey(alias, sessionID) {
-  return `${alias}\0${sessionID ?? ""}`;
+function scopeKeyOf(scopes) {
+  return scopes === void 0 ? "*" : [...new Set(scopes)].sort().join(" ");
+}
+function brokerSessionKey(alias, sessionID) {
+  return `${alias}\0${sessionID ?? ""}\0`;
+}
+function brokerCacheKey(alias, sessionID, scopes) {
+  return `${brokerSessionKey(alias, sessionID)}${scopeKeyOf(scopes)}`;
 }
 function createBrokerTokenCache(options = {}) {
   const cache2 = /* @__PURE__ */ new Map();
   const last = /* @__PURE__ */ new Map();
   const invalidated = /* @__PURE__ */ new Set();
   const invalidatedAliases = /* @__PURE__ */ new Set();
+  const invalidatedSessions = /* @__PURE__ */ new Set();
   const generations = /* @__PURE__ */ new Map();
+  const sessionGenerations = /* @__PURE__ */ new Map();
   const aliasGenerations = /* @__PURE__ */ new Map();
   const now = options.now ?? Date.now;
   const generationOf = (key) => generations.get(key) ?? 0;
+  const sessionGenerationOf = (sessionKey2) => sessionGenerations.get(sessionKey2) ?? 0;
   const aliasGenerationOf = (alias) => aliasGenerations.get(alias) ?? 0;
   const bumpGeneration = (key) => generations.set(key, generationOf(key) + 1);
   return {
     current(alias, sessionID) {
-      const key = brokerCacheKey(alias, sessionID);
+      const requested = currentBrokerScopes();
+      const scopes = options.scopesFor !== void 0 ? options.scopesFor(alias, requested) : requested;
+      const key = brokerCacheKey(alias, sessionID, scopes);
       const cached2 = cache2.get(key);
       if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) return cached2.token;
       return last.get(key);
     },
     async resolve(alias, method, signal, callOptions) {
       const sessionID = callOptions?.sessionID !== void 0 && callOptions.sessionID !== "" ? callOptions.sessionID : void 0;
-      const key = brokerCacheKey(alias, sessionID);
+      const requested = currentBrokerScopes();
+      const scopes = options.scopesFor !== void 0 ? options.scopesFor(alias, requested) : requested;
+      const sessionKey2 = brokerSessionKey(alias, sessionID);
+      const key = brokerCacheKey(alias, sessionID, scopes);
       const generation = generationOf(key);
+      const sessionGeneration = sessionGenerationOf(sessionKey2);
       const aliasGeneration = aliasGenerationOf(alias);
-      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedAliases.has(alias);
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedSessions.has(sessionKey2) || invalidatedAliases.has(alias);
       if (forceRefresh) {
         cache2.delete(key);
         invalidated.delete(key);
+        invalidatedSessions.delete(sessionKey2);
         invalidatedAliases.delete(alias);
       } else {
         const cached2 = cache2.get(key);
@@ -29906,7 +29973,6 @@ function createBrokerTokenCache(options = {}) {
       const endpoint = options.endpointFor?.(alias);
       const orgId = options.orgIdFor?.(alias);
       const kind = options.kindFor?.(alias);
-      const scopes = options.scopesFor?.(alias);
       const fresh = await resolveBrokerToken(
         alias,
         method,
@@ -29923,7 +29989,9 @@ function createBrokerTokenCache(options = {}) {
         },
         signal
       );
-      if (generationOf(key) !== generation || aliasGenerationOf(alias) !== aliasGeneration) return fresh.token;
+      if (generationOf(key) !== generation || sessionGenerationOf(sessionKey2) !== sessionGeneration || aliasGenerationOf(alias) !== aliasGeneration) {
+        return fresh.token;
+      }
       if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
         cache2.set(key, fresh);
       } else {
@@ -29934,11 +30002,21 @@ function createBrokerTokenCache(options = {}) {
     },
     invalidate(alias, sessionID) {
       if (sessionID !== void 0 && sessionID !== "") {
-        const key = brokerCacheKey(alias, sessionID);
-        cache2.delete(key);
-        last.delete(key);
-        bumpGeneration(key);
-        invalidated.add(key);
+        const prefix2 = brokerSessionKey(alias, sessionID);
+        sessionGenerations.set(prefix2, sessionGenerationOf(prefix2) + 1);
+        for (const existing of [...cache2.keys()]) {
+          if (existing.startsWith(prefix2)) {
+            cache2.delete(existing);
+            bumpGeneration(existing);
+          }
+        }
+        for (const existing of [...last.keys()]) {
+          if (existing.startsWith(prefix2)) {
+            last.delete(existing);
+            bumpGeneration(existing);
+          }
+        }
+        invalidatedSessions.add(prefix2);
         return;
       }
       const prefix = `${alias}\0`;
@@ -29954,6 +30032,9 @@ function createBrokerTokenCache(options = {}) {
       }
       for (const existing of [...invalidated]) {
         if (existing.startsWith(prefix)) invalidated.delete(existing);
+      }
+      for (const existing of [...invalidatedSessions]) {
+        if (existing.startsWith(prefix)) invalidatedSessions.delete(existing);
       }
       invalidatedAliases.add(alias);
     }
@@ -32389,12 +32470,12 @@ function eventsListHandler(context, conversations = createConversationCache()) {
         throw failure4("SOURCE_UNKNOWN", `events_list lists only the source "${WORKSPACE_SOURCE}"`, `Leave source out, or pass "${WORKSPACE_SOURCE}".`);
       }
       const requestedScope = canonicalScopeOf(request.scope);
-      const scoped = scopeChannels(requestedScope);
-      for (const id of scoped ?? []) {
+      const scoped2 = scopeChannels(requestedScope);
+      for (const id of scoped2 ?? []) {
         if (id.startsWith("D")) await requireChannel(context, conversations, call, id, "events_list");
       }
-      const autoDiscover = context.options.channels.length === 0 && scoped === void 0;
-      const explicitChannels = autoDiscover ? [] : channelsToRead(context.options.channels, scoped);
+      const autoDiscover = context.options.channels.length === 0 && scoped2 === void 0;
+      const explicitChannels = autoDiscover ? [] : channelsToRead(context.options.channels, scoped2);
       const scope2 = requestedScope;
       const binding = bindingOf(WORKSPACE_SOURCE, call.account, scope2);
       const mustUseCompact = autoDiscover || explicitChannels.length > MAX_CHANNELS;
@@ -35130,19 +35211,37 @@ function fileUploadUrlHandler(context) {
 }
 
 // src/handlers/index.ts
+var PROBE_SOURCE_SCOPES = {
+  workspace: WORKSPACE_READ_SCOPES,
+  mentions: MENTIONS_READ_SCOPES,
+  direct: DIRECT_READ_SCOPES,
+  channels: CHANNELS_READ_SCOPES
+};
+function scoped(handler, scopesForInput) {
+  return {
+    ...handler,
+    run(input, call) {
+      const scopes = scopesForInput(input);
+      return scopes === void 0 ? handler.run(input, call) : withBrokerScopes(scopes, () => handler.run(input, call));
+    }
+  };
+}
 function createHandlers(context) {
   const directPages = createDirectPageStore(context.directNow);
   const conversations = context.conversations ?? createConversationCache();
   return {
     status: statusHandler(context),
     accounts_list: accountsHandler(context),
-    probe: probeHandler(context),
-    events_list: eventsListHandler(context, conversations),
-    thread_read: threadReadHandler(context, conversations),
-    channels_list: channelsListHandler(context),
-    mentions_list: mentionsListHandler(context),
-    direct_list: directListHandler(context, directPages),
-    direct_thread_read: directThreadReadHandler(context, directPages),
+    probe: scoped(probeHandler(context), (input) => {
+      const source2 = typeof input["source"] === "string" ? input["source"] : "workspace";
+      return PROBE_SOURCE_SCOPES[source2];
+    }),
+    events_list: scoped(eventsListHandler(context, conversations), () => WORKSPACE_READ_SCOPES),
+    thread_read: scoped(threadReadHandler(context, conversations), () => WORKSPACE_READ_SCOPES),
+    channels_list: scoped(channelsListHandler(context), () => CHANNELS_READ_SCOPES),
+    mentions_list: scoped(mentionsListHandler(context), () => MENTIONS_READ_SCOPES),
+    direct_list: scoped(directListHandler(context, directPages), () => DIRECT_READ_SCOPES),
+    direct_thread_read: scoped(directThreadReadHandler(context, directPages), () => DIRECT_READ_SCOPES),
     plan_reply: planReplyHandler(context),
     reply: replyHandler(context),
     plan_send: planSendHandler(context),
@@ -35179,7 +35278,7 @@ function createHandlers(context) {
     list_record_update: listRecordUpdateHandler(context),
     plan_file_upload_url: planFileUploadUrlHandler(context),
     file_upload_url: fileUploadUrlHandler(context),
-    channels_snapshot: channelsSnapshotHandler(context)
+    channels_snapshot: scoped(channelsSnapshotHandler(context), () => CHANNELS_READ_SCOPES)
   };
 }
 
@@ -36239,9 +36338,12 @@ var src_default = Plugin.define({
       endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
       orgIdFor: (alias) => options.aliasAuth[alias]?.brokerOrgId,
       kindFor: (alias) => options.aliasAuth[alias]?.brokerConnectorKind,
-      scopesFor: (alias) => {
+      scopesFor: (alias, requested) => {
         const policy = policyFor(alias);
-        return policy === void 0 ? void 0 : requestedScopes(policy);
+        if (policy === void 0) return void 0;
+        if (requested === void 0) return requestedScopes(policy);
+        const allowed = new Set(READ_SCOPES);
+        return [...new Set(requested)].filter((scope2) => allowed.has(scope2) && policy.offered.includes(scope2) && policy.ceiling.includes(scope2)).sort();
       }
     });
     const skillSurface = await createQuietSurface({
