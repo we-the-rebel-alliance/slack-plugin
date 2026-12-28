@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.0-beta.9 (2026-12-28)
+
+- Updates `@we-the-rebel-alliance/plugin-contract` to `0.0.0-beta.6`.
+
 ## 0.0.0-beta.8 (2026-12-27)
 
 - Updates `@we-the-rebel-alliance/plugin-contract` to `0.0.0-beta.5`.

@@ -28,14 +28,14 @@ version:
 - `conformance.json`, the conformance report from `plugin-kit check`;
 - `SHA256SUMS`, the SHA-256 of each file in the release.
 
-No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.8`. The beta line is
+No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.9`. The beta line is
 `0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json` names is the one the tag carries.
 
 ## Consumes
 
 | What | Pin |
 |---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `v0.0.0-beta.5` (commit `3081bcae078bbaa07cdee097e6dc96427004bce5`) in `package.json` and `package-lock.json`; bundled into `dist/index.js` |
+| `@we-the-rebel-alliance/plugin-contract` | `v0.0.0-beta.6` (commit `c8fbd1b6d9af4bdb8459ef82f6979051c16aed23`) in `package.json` and `package-lock.json`; bundled into `dist/index.js` |
 | OpenCode's plugin API | OpenCode `2.6.7`; `@opencode/plugin` and `@opencode/sdk` `2.6.7` |
 | Slack's hosted MCP server | `https://mcp.slack.com/mcp`; Slack versions it |
 | Slack's Web API | `https://slack.com/api/`; Slack versions it |

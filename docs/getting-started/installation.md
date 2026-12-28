@@ -14,10 +14,10 @@ service's own plugin instead.
 Install from a release tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.8
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.9
 ```
 
-The beta tag for this package version is `v0.0.0-beta.8`; a later beta pins its own tag. A Git install does not update by itself: remove the
+The beta tag for this package version is `v0.0.0-beta.9`; a later beta pins its own tag. A Git install does not update by itself: remove the
 exact tag you installed and add the next one. Start a new OpenCode session after the install.
 
 ## Create the Slack app
