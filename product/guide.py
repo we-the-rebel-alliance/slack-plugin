@@ -34,13 +34,13 @@ def fingerprint(caps, copy):
 
 
 def tag_of(version):
-    require(re.fullmatch(r"0\.0\.(?:0|[1-9][0-9]*)-beta(?:\.[1-9][0-9]*)?", version), "expected a beta version 0.0.N-beta or 0.0.N-beta.M")
+    require(re.fullmatch(r"0\.0\.(?:0|[1-9][0-9]*)(?:-beta(?:\.[1-9][0-9]*)?)?", version), "expected a version 0.0.N, 0.0.N-beta or 0.0.N-beta.M")
     return f"v{version}"
 
 
 def read_source(tag=None):
     if tag:
-        require(re.fullmatch(r"v0\.0\.(?:0|[1-9][0-9]*)-beta(?:\.[1-9][0-9]*)?", tag), "expected a beta version tag")
+        require(re.fullmatch(r"v0\.0\.(?:0|[1-9][0-9]*)(?:-beta(?:\.[1-9][0-9]*)?)?", tag), "expected a version tag")
     ref = f"refs/tags/{tag}" if tag else "HEAD"
     commit = git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
     require(re.fullmatch("[a-f0-9]{40}", commit), "expected a commit")

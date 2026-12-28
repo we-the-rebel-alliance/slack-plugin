@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.13. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.14. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29752,40 +29752,6 @@ var DEFAULT_SCOPES = [
   "search:read.mpim",
   "users:read"
 ];
-var WORKSPACE_READ_SCOPES = [
-  "channels:history",
-  "channels:read",
-  "groups:history",
-  "groups:read",
-  "search:read.private",
-  "search:read.public",
-  "users:read"
-];
-var MENTIONS_READ_SCOPES = [
-  "search:read.im",
-  "search:read.mpim",
-  "search:read.private",
-  "search:read.public",
-  "users:read"
-];
-var DIRECT_READ_SCOPES = [
-  "channels:history",
-  "groups:history",
-  "im:history",
-  "mpim:history",
-  "search:read.im",
-  "search:read.mpim",
-  "search:read.private",
-  "search:read.public",
-  "users:read"
-];
-var CHANNELS_READ_SCOPES = [
-  "channels:read",
-  "groups:read",
-  "im:read",
-  "mpim:read",
-  "users:read"
-];
 var ACCESS_SCOPES = {
   read: READ_SCOPES,
   write: DEFAULT_SCOPES
@@ -35240,12 +35206,7 @@ function fileUploadUrlHandler(context) {
 }
 
 // src/handlers/index.ts
-var PROBE_SOURCE_SCOPES = {
-  workspace: WORKSPACE_READ_SCOPES,
-  mentions: MENTIONS_READ_SCOPES,
-  direct: DIRECT_READ_SCOPES,
-  channels: CHANNELS_READ_SCOPES
-};
+var PROBE_SOURCES2 = /* @__PURE__ */ new Set(["workspace", "mentions", "direct", "channels"]);
 function scoped(handler, scopesForInput) {
   return {
     ...handler,
@@ -35310,15 +35271,15 @@ function createHandlers(context) {
     ...handlers,
     probe: scoped(handlers.probe, (input) => {
       const source2 = typeof input["source"] === "string" ? input["source"] : "workspace";
-      return Object.hasOwn(PROBE_SOURCE_SCOPES, source2) ? PROBE_SOURCE_SCOPES[source2] : void 0;
+      return PROBE_SOURCES2.has(source2) ? READ_SCOPES : void 0;
     }),
-    events_list: scoped(handlers.events_list, () => WORKSPACE_READ_SCOPES),
-    thread_read: scoped(handlers.thread_read, () => WORKSPACE_READ_SCOPES),
-    channels_list: scoped(handlers.channels_list, () => CHANNELS_READ_SCOPES),
-    mentions_list: scoped(handlers.mentions_list, () => MENTIONS_READ_SCOPES),
-    direct_list: scoped(handlers.direct_list, () => DIRECT_READ_SCOPES),
-    direct_thread_read: scoped(handlers.direct_thread_read, () => DIRECT_READ_SCOPES),
-    channels_snapshot: scoped(handlers.channels_snapshot, () => CHANNELS_READ_SCOPES)
+    events_list: scoped(handlers.events_list, () => READ_SCOPES),
+    thread_read: scoped(handlers.thread_read, () => READ_SCOPES),
+    channels_list: scoped(handlers.channels_list, () => READ_SCOPES),
+    mentions_list: scoped(handlers.mentions_list, () => READ_SCOPES),
+    direct_list: scoped(handlers.direct_list, () => READ_SCOPES),
+    direct_thread_read: scoped(handlers.direct_thread_read, () => READ_SCOPES),
+    channels_snapshot: scoped(handlers.channels_snapshot, () => READ_SCOPES)
   };
 }
 

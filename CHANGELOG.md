@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.14 (2026-12-28)
+
+- Requests the full read-only scope set (`READ_SCOPES`, 13 scopes, no write scopes) for brokered background reads (`probe`, `events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`, `direct_list`, and `direct_thread_read`) so read-only Slack apps match the host's returned grant and share a single cached read token per session.
+
 ## 0.0.0-beta.13 (2026-12-28)
 
 - Maps HTTP 429 and rate-limit connector-token broker refusals (`RATE_LIMITED`, `overloaded`, `slow_down`, `rate_limited`, `too many requests`, `token ceiling reached`) to `RATE_LIMITED` with a wait-and-retry next step, preserving optional `retryAfterSec` when supplied.

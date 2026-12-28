@@ -28,7 +28,7 @@ version:
 - `conformance.json`, the conformance report from `plugin-kit check`;
 - `SHA256SUMS`, the SHA-256 of each file in the release.
 
-No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.13`. The beta line is
+No npm package is published. A consumer installs `github:we-the-rebel-alliance/slack-plugin#v0.0.14`. The beta line is
 `0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json` names is the one the tag carries.
 
 ## Consumes
