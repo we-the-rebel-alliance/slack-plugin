@@ -14,7 +14,8 @@ import {
   WORKSPACE_READ_SCOPES,
   WRITE_SCOPES,
 } from "../../src/defaults.ts"
-import { createBrokerTokenCache, CONNECTOR_TOKEN_SYMBOL, CONNECTOR_TOKEN_URL_ENV, hasHostConnectorToken, withBrokerScopes } from "../../src/provider/broker.ts"
+import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
+import { createBrokerTokenCache, CONNECTOR_TOKEN_SYMBOL, CONNECTOR_TOKEN_URL_ENV, hasHostConnectorToken, resolveBrokerToken, withBrokerScopes } from "../../src/provider/broker.ts"
 
 const EMPTY_ENV: Readonly<Record<string, string | undefined>> = {}
 
@@ -156,8 +157,10 @@ test("statusOf reports plain sentences and stays disconnected when auto-broker o
       makeContext(failure("PERMISSION_DENIED", "Slack refused auth.test for this user (not_allowed_token_type)", "Check the token.", { providerCode: "not_allowed_token_type" }), slackDeniedSeen),
       { ok: true, agents: [] },
     )
+    assert.equal(slackDenied.state, "error")
     assert.equal(slackDenied.accounts[0]?.state, "error")
     assert.notEqual(slackDenied.accounts[0]?.reason, "Slack is not set up for this organisation.")
+    assert.ok(slackDenied.nextStep !== null && slackDenied.nextStep.includes("default"))
     assert.deepEqual(slackDeniedSeen, [])
 
     // Broker policy refusals must also stay errors, never missing org setup.
@@ -174,11 +177,161 @@ test("statusOf reports plain sentences and stays disconnected when auto-broker o
         makeContext(failure("PERMISSION_DENIED", reason, "Ask your admin."), policyDeniedSeen),
         { ok: true, agents: [] },
       )
+      assert.equal(policyDenied.state, "error", reason)
       assert.equal(policyDenied.accounts[0]?.state, "error", reason)
       assert.notEqual(policyDenied.accounts[0]?.reason, "Slack is not set up for this organisation.", reason)
+      assert.ok(policyDenied.nextStep !== null && policyDenied.nextStep.includes("default"), reason)
       assert.deepEqual(policyDeniedSeen, [], reason)
     }
+
+    // Broker HTTP 429 / RATE_LIMITED must set top-level state to "error" and surface the reset next step.
+    const rateLimitedSeen: boolean[] = []
+    const rateLimited = await statusOf(
+      makeContext(
+        failure(
+          "RATE_LIMITED",
+          "host connector token request refused (unavailable, HTTP 429): identity host connector token rate limit reached",
+          "Wait for the rate limit window to reset and try again.",
+        ),
+        rateLimitedSeen,
+      ),
+      { ok: true, agents: [] },
+    )
+    assert.equal(rateLimited.state, "error")
+    assert.equal(rateLimited.accounts[0]?.state, "error")
+    assert.match(rateLimited.accounts[0]?.reason ?? "", /^RATE_LIMITED:.*HTTP 429/)
+    assert.equal(rateLimited.nextStep, 'Account "default": Wait for the rate limit window to reset and try again.')
+    assert.deepEqual(rateLimitedSeen, [])
+
+    // An account error must still win top-level state and nextStep even when another account needs sign-in.
+    const mixedStatus = await statusOf(
+      {
+        ...makeContext(failure("UNAVAILABLE", "broker down", "Try again later."), []),
+        profiles: [
+          { alias: "work", profile: {} },
+          { alias: "personal", profile: {} },
+        ],
+        provider: {
+          identity: async (alias: string) => {
+            if (alias === "work") throw failure("UNAVAILABLE", "broker down", "Try again later.")
+            throw failure("NEEDS_SIGN_IN", "signed out", "Sign in.")
+          },
+        } as never,
+      },
+      { ok: true, agents: [] },
+    )
+    assert.equal(mixedStatus.state, "error")
+    assert.equal(mixedStatus.accounts[0]?.state, "error")
+    assert.equal(mixedStatus.accounts[1]?.state, "needs_sign_in")
+    assert.match(mixedStatus.nextStep ?? "", /^Account "work": UNAVAILABLE: broker down/)
   })
+})
+
+test("resolveBrokerToken maps HTTP 429 and rate-limit connector refusals to RATE_LIMITED", async () => {
+  const rateLimitNext = "Wait for the rate limit window to reset and try again."
+
+  const cases: readonly { readonly label: string; readonly response: Record<string, unknown> }[] = [
+    {
+      label: "bridge UNAVAILABLE HTTP 429",
+      response: {
+        ok: false,
+        code: "UNAVAILABLE",
+        what: "host connector token request refused (unavailable, HTTP 429): identity host connector token rate limit reached",
+        next: "Try again; if it keeps failing, check the host connector broker.",
+      },
+    },
+    {
+      label: "bridge bare overloaded (plugin-contract beta.7 fallback)",
+      response: {
+        ok: false,
+        code: "NEEDS_SIGN_IN",
+        what: "overloaded",
+        next: "Try again.",
+      },
+    },
+    {
+      label: "bridge slow_down",
+      response: {
+        ok: false,
+        code: "UNAVAILABLE",
+        what: "slow_down: hourly host token ceiling reached",
+        next: "Try again.",
+      },
+    },
+    {
+      label: "bridge rate_limited with invalid retryAfterSec ignored",
+      response: {
+        ok: false,
+        code: "UNAVAILABLE",
+        what: "rate_limited",
+        next: "Old hint",
+        retryAfterSec: -5,
+      },
+    },
+  ]
+
+  for (const item of cases) {
+    await withSymbol(
+      async () => item.response,
+      async () => {
+        await assert.rejects(
+          () => resolveBrokerToken("default", "events_list", { env: EMPTY_ENV }),
+          (error: unknown) => {
+            assert.ok(error instanceof SourceError, item.label)
+            assert.equal(error.code, "RATE_LIMITED", item.label)
+            assert.equal(error.next, rateLimitNext, item.label)
+            assert.equal(error.retryAfterSec, undefined, item.label)
+            return true
+          },
+        )
+      },
+    )
+  }
+
+  // HTTP endpoint returning 429 must also surface RATE_LIMITED.
+  await withSymbol(undefined, async () => {
+    const endpointFetch: typeof globalThis.fetch = async () =>
+      new Response(JSON.stringify({ error: "slow_down", message: "hourly host token ceiling reached" }), {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      })
+    await assert.rejects(
+      () =>
+        resolveBrokerToken("default", "events_list", {
+          endpoint: "http://127.0.0.1:8787/v1/auth/connector-tokens",
+          env: EMPTY_ENV,
+          fetch: endpointFetch,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof SourceError)
+        assert.equal(error.code, "RATE_LIMITED")
+        assert.equal(error.next, rateLimitNext)
+        return true
+      },
+    )
+  })
+
+  // Non-rate-limit errors, request IDs containing 429, and 403/400 codes must NOT be remapped to RATE_LIMITED.
+  const unchangedCases: readonly { readonly code: string; readonly what: string }[] = [
+    { code: "UNAVAILABLE", what: "host connector broker refused connection (req_429abc)" },
+    { code: "PERMISSION_DENIED", what: "denied: rate limit policy forbidden" },
+    { code: "INPUT_INVALID", what: "invalid request mentioning rate limit" },
+  ]
+  for (const item of unchangedCases) {
+    await withSymbol(
+      async () => ({ ok: false, code: item.code, what: item.what, next: "Original next." }),
+      async () => {
+        await assert.rejects(
+          () => resolveBrokerToken("default", "events_list", { env: EMPTY_ENV }),
+          (error: unknown) => {
+            assert.ok(error instanceof SourceError, item.what)
+            assert.equal(error.code, item.code, item.what)
+            return true
+          },
+        )
+      },
+    )
+  }
 })
 
 function mockSetupCtx(options: Record<string, unknown>, onEvent: (name: string, detail?: unknown) => void) {
