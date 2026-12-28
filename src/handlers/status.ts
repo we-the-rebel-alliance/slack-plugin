@@ -50,6 +50,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
   const pendingAliases = new Set<string>()
   const notConfiguredAliases = new Set<string>()
   const serverProblems: string[] = []
+  const accountProblems: string[] = []
   const isBroker = (alias: string): boolean => effectiveAuthMode(context.options, alias) === "broker"
   for (const profile of context.profiles) {
     const server = serverName(profile.alias)
@@ -96,7 +97,13 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
         notConfiguredAliases.add(profile.alias)
         signals[profile.alias] = { state: "needs_sign_in", reason: "Slack is not set up for this organisation." }
       } else {
-        signals[profile.alias] = { state: "error", reason: redactReason(error instanceof Error ? error.message : String(error)) }
+        const reason = redactReason(error instanceof Error ? error.message : String(error))
+        signals[profile.alias] = { state: "error", reason }
+        accountProblems.push(
+          error instanceof SourceError && error.code === "RATE_LIMITED"
+            ? `Account "${profile.alias}": ${error.next}`
+            : `Account "${profile.alias}": ${reason}`,
+        )
       }
     }
   }
@@ -107,7 +114,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
   const recordable = accounts.filter((account) => !pendingAliases.has(account.alias))
   if (recordable.length > 0) context.accountEvents.record(recordable, options.trace)
   const connecting = pendingAliases.size > 0
-  const problems = [...context.problems, ...(connecting ? ["the server is still connecting"] : []), ...serverProblems]
+  const problems = [...context.problems, ...(connecting ? ["the server is still connecting"] : []), ...serverProblems, ...accountProblems]
   const answer = statusAnswer({
     manifest: context.manifest,
     version: context.version,
@@ -120,7 +127,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     if (connecting) {
       return { ...answer, nextStep: "Ask again in a few seconds." }
     }
-    if (serverProblems.length > 0) return answer
+    if (serverProblems.length > 0 || accountProblems.length > 0) return answer
     const needingSignIn = accounts.find((account) => account.state === "needs_sign_in")
     if (needingSignIn !== undefined && isBroker(needingSignIn.alias)) {
       const notConfigured = notConfiguredAliases.has(needingSignIn.alias)

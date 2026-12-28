@@ -77,6 +77,15 @@ function normalizeExpiryMs(expiresAt: number | undefined, expiresIn: number | un
   return undefined
 }
 
+const BROKER_RATE_LIMIT_RE =
+  /(?:\bHTTP\s*429\b|\banswered\s+429\b|\bstatus\s*[:=]?\s*429\b|\b429\s+too\s+many\s+requests\b|\btoo\s+many\s+requests\b|\brate[\s_-]*limit(?:ed|ing)?\b|\bslow[\s_-]*down\b|\boverloaded\b|\btoken\s+ceiling\s+reached\b|^\s*429\s*$)/i
+
+function retryAfterFromResult(result: unknown): number | undefined {
+  if (typeof result !== "object" || result === null) return undefined
+  const raw = (result as { readonly retryAfterSec?: unknown }).retryAfterSec
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : undefined
+}
+
 /** Resolve a short-lived Slack access token for `alias` through `plugin-contract`'s `connectorToken`. */
 export async function resolveBrokerToken(
   alias: string,
@@ -109,6 +118,20 @@ export async function resolveBrokerToken(
   })
 
   if (!result.ok) {
+    const resultCode = result.code as string
+    const isRateLimited =
+      resultCode === "RATE_LIMITED" ||
+      ((resultCode === "UNAVAILABLE" || resultCode === "NEEDS_SIGN_IN") && BROKER_RATE_LIMIT_RE.test(result.what))
+    if (isRateLimited) {
+      const what = result.what.trim() !== "" ? result.what : `The host rate-limited connector token requests for ${kind}`
+      const retryAfterSec = retryAfterFromResult(result)
+      throw failure(
+        "RATE_LIMITED",
+        what,
+        "Wait for the rate limit window to reset and try again.",
+        retryAfterSec === undefined ? {} : { retryAfterSec },
+      )
+    }
     if (result.code === "NEEDS_SIGN_IN") {
       const what = result.what.trim() !== "" ? result.what : `${method} has no usable Slack sign-in for the account "${alias}"`
       const next =

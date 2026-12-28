@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.12. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.13. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29883,6 +29883,12 @@ function normalizeExpiryMs(expiresAt, expiresIn, nowMs) {
   }
   return void 0;
 }
+var BROKER_RATE_LIMIT_RE = /(?:\bHTTP\s*429\b|\banswered\s+429\b|\bstatus\s*[:=]?\s*429\b|\b429\s+too\s+many\s+requests\b|\btoo\s+many\s+requests\b|\brate[\s_-]*limit(?:ed|ing)?\b|\bslow[\s_-]*down\b|\boverloaded\b|\btoken\s+ceiling\s+reached\b|^\s*429\s*$)/i;
+function retryAfterFromResult(result) {
+  if (typeof result !== "object" || result === null) return void 0;
+  const raw = result.retryAfterSec;
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : void 0;
+}
 async function resolveBrokerToken(alias, method, options = {}, signal) {
   const now = options.now ?? Date.now;
   const kind = options.kind ?? "slack";
@@ -29907,6 +29913,18 @@ async function resolveBrokerToken(alias, method, options = {}, signal) {
     ...signal === void 0 ? {} : { signal }
   });
   if (!result.ok) {
+    const resultCode = result.code;
+    const isRateLimited = resultCode === "RATE_LIMITED" || (resultCode === "UNAVAILABLE" || resultCode === "NEEDS_SIGN_IN") && BROKER_RATE_LIMIT_RE.test(result.what);
+    if (isRateLimited) {
+      const what = result.what.trim() !== "" ? result.what : `The host rate-limited connector token requests for ${kind}`;
+      const retryAfterSec = retryAfterFromResult(result);
+      throw failure4(
+        "RATE_LIMITED",
+        what,
+        "Wait for the rate limit window to reset and try again.",
+        retryAfterSec === void 0 ? {} : { retryAfterSec }
+      );
+    }
     if (result.code === "NEEDS_SIGN_IN") {
       const what = result.what.trim() !== "" ? result.what : `${method} has no usable Slack sign-in for the account "${alias}"`;
       const next = result.next.trim() !== "" ? result.next : `Authorise Slack for the account "${alias}" in your workspace connector settings, then try again.`;
@@ -33448,6 +33466,7 @@ async function statusOf(context, unguardedAgents2, options = {}) {
   const pendingAliases = /* @__PURE__ */ new Set();
   const notConfiguredAliases = /* @__PURE__ */ new Set();
   const serverProblems = [];
+  const accountProblems = [];
   const isBroker = (alias) => effectiveAuthMode(context.options, alias) === "broker";
   for (const profile of context.profiles) {
     const server = serverName(profile.alias);
@@ -33491,7 +33510,11 @@ async function statusOf(context, unguardedAgents2, options = {}) {
         notConfiguredAliases.add(profile.alias);
         signals[profile.alias] = { state: "needs_sign_in", reason: "Slack is not set up for this organisation." };
       } else {
-        signals[profile.alias] = { state: "error", reason: redactReason(error2 instanceof Error ? error2.message : String(error2)) };
+        const reason = redactReason(error2 instanceof Error ? error2.message : String(error2));
+        signals[profile.alias] = { state: "error", reason };
+        accountProblems.push(
+          error2 instanceof SourceError && error2.code === "RATE_LIMITED" ? `Account "${profile.alias}": ${error2.next}` : `Account "${profile.alias}": ${reason}`
+        );
       }
     }
   }
@@ -33502,7 +33525,7 @@ async function statusOf(context, unguardedAgents2, options = {}) {
   const recordable = accounts.filter((account) => !pendingAliases.has(account.alias));
   if (recordable.length > 0) context.accountEvents.record(recordable, options.trace);
   const connecting = pendingAliases.size > 0;
-  const problems = [...context.problems, ...connecting ? ["the server is still connecting"] : [], ...serverProblems];
+  const problems = [...context.problems, ...connecting ? ["the server is still connecting"] : [], ...serverProblems, ...accountProblems];
   const answer = statusAnswer({
     manifest: context.manifest,
     version: context.version,
@@ -33515,7 +33538,7 @@ async function statusOf(context, unguardedAgents2, options = {}) {
     if (connecting) {
       return { ...answer, nextStep: "Ask again in a few seconds." };
     }
-    if (serverProblems.length > 0) return answer;
+    if (serverProblems.length > 0 || accountProblems.length > 0) return answer;
     const needingSignIn = accounts.find((account) => account.state === "needs_sign_in");
     if (needingSignIn !== void 0 && isBroker(needingSignIn.alias)) {
       const notConfigured = notConfiguredAliases.has(needingSignIn.alias);

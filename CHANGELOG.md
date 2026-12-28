@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.13 (2026-12-28)
+
+- Maps HTTP 429 and rate-limit connector-token broker refusals (`RATE_LIMITED`, `overloaded`, `slow_down`, `rate_limited`, `too many requests`, `token ceiling reached`) to `RATE_LIMITED` with a wait-and-retry next step, preserving optional `retryAfterSec` when supplied.
+- Reflects account-level errors in top-level `status` `state` (`"error"`) and `nextStep` (including surfacing the rate-limit reset instruction without truncation) instead of reporting `"ready"` with `nextStep: null`.
+
 ## 0.0.0-beta.12 (2026-12-28)
 
 - Treats broker policy denials (`unattended_ship_floor`, `access_denied`, `authority_denied`, including prefixed variants) as errors in `status` instead of reporting missing workspace setup.
