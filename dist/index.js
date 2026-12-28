@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.11. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.0-beta.12. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29930,8 +29930,8 @@ function createBrokerTokenCache(options = {}) {
   const cache2 = /* @__PURE__ */ new Map();
   const last = /* @__PURE__ */ new Map();
   const invalidated = /* @__PURE__ */ new Set();
-  const invalidatedAliases = /* @__PURE__ */ new Set();
-  const invalidatedSessions = /* @__PURE__ */ new Set();
+  const refreshedSessionGen = /* @__PURE__ */ new Map();
+  const refreshedAliasGen = /* @__PURE__ */ new Map();
   const generations = /* @__PURE__ */ new Map();
   const sessionGenerations = /* @__PURE__ */ new Map();
   const aliasGenerations = /* @__PURE__ */ new Map();
@@ -29958,12 +29958,9 @@ function createBrokerTokenCache(options = {}) {
       const generation = generationOf(key);
       const sessionGeneration = sessionGenerationOf(sessionKey2);
       const aliasGeneration = aliasGenerationOf(alias);
-      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || invalidatedSessions.has(sessionKey2) || invalidatedAliases.has(alias);
+      const forceRefresh = callOptions?.forceRefresh === true || invalidated.has(key) || (refreshedSessionGen.get(key) ?? 0) < sessionGeneration || (refreshedAliasGen.get(key) ?? 0) < aliasGeneration;
       if (forceRefresh) {
         cache2.delete(key);
-        invalidated.delete(key);
-        invalidatedSessions.delete(sessionKey2);
-        invalidatedAliases.delete(alias);
       } else {
         const cached2 = cache2.get(key);
         if (cached2 !== void 0 && (cached2.expiresAtMs === void 0 || now() + REFRESH_MARGIN_MS < cached2.expiresAtMs)) {
@@ -29992,6 +29989,11 @@ function createBrokerTokenCache(options = {}) {
       if (generationOf(key) !== generation || sessionGenerationOf(sessionKey2) !== sessionGeneration || aliasGenerationOf(alias) !== aliasGeneration) {
         return fresh.token;
       }
+      if (forceRefresh) {
+        invalidated.delete(key);
+        refreshedSessionGen.set(key, sessionGeneration);
+        refreshedAliasGen.set(key, aliasGeneration);
+      }
       if (fresh.expiresAtMs !== void 0 && now() + REFRESH_MARGIN_MS < fresh.expiresAtMs) {
         cache2.set(key, fresh);
       } else {
@@ -30016,16 +30018,18 @@ function createBrokerTokenCache(options = {}) {
             bumpGeneration(existing);
           }
         }
-        invalidatedSessions.add(prefix2);
+        for (const existing of [...invalidated]) {
+          if (existing.startsWith(prefix2)) invalidated.delete(existing);
+        }
+        for (const existing of [...refreshedSessionGen.keys()]) {
+          if (existing.startsWith(prefix2)) refreshedSessionGen.delete(existing);
+        }
         return;
       }
       const prefix = `${alias}\0`;
       aliasGenerations.set(alias, aliasGenerationOf(alias) + 1);
       for (const existing of [...cache2.keys()]) {
-        if (existing.startsWith(prefix)) {
-          cache2.delete(existing);
-          last.delete(existing);
-        }
+        if (existing.startsWith(prefix)) cache2.delete(existing);
       }
       for (const existing of [...last.keys()]) {
         if (existing.startsWith(prefix)) last.delete(existing);
@@ -30033,10 +30037,12 @@ function createBrokerTokenCache(options = {}) {
       for (const existing of [...invalidated]) {
         if (existing.startsWith(prefix)) invalidated.delete(existing);
       }
-      for (const existing of [...invalidatedSessions]) {
-        if (existing.startsWith(prefix)) invalidatedSessions.delete(existing);
+      for (const existing of [...refreshedSessionGen.keys()]) {
+        if (existing.startsWith(prefix)) refreshedSessionGen.delete(existing);
       }
-      invalidatedAliases.add(alias);
+      for (const existing of [...refreshedAliasGen.keys()]) {
+        if (existing.startsWith(prefix)) refreshedAliasGen.delete(existing);
+      }
     }
   };
 }
@@ -33478,7 +33484,7 @@ async function statusOf(context, unguardedAgents2, options = {}) {
       };
     } catch (error2) {
       const isSlackRefusal = error2 instanceof RefusalError && error2.providerCode !== void 0;
-      const isPolicyDenial = error2 instanceof Error && /\b(principal_disabled|scope_not_allowed)\b/i.test(error2.message);
+      const isPolicyDenial = error2 instanceof Error && /(?:^|[^a-z])(principal_disabled|scope_not_allowed|unattended_ship_floor|access_denied|authority_denied)(?:$|[^a-z])/i.test(error2.message);
       if (error2 instanceof SourceError && error2.code === "NEEDS_SIGN_IN") {
         signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` };
       } else if (error2 instanceof SourceError && error2.code === "PERMISSION_DENIED" && isBroker(profile.alias) && !isSlackRefusal && !isPolicyDenial) {
@@ -36351,7 +36357,7 @@ var src_default = Plugin.define({
       kindFor: (alias) => options.aliasAuth[alias]?.brokerConnectorKind,
       scopesFor: (alias, requested) => {
         const policy = policyFor(alias);
-        if (policy === void 0) return void 0;
+        if (policy === void 0) return requested === void 0 ? void 0 : [];
         if (requested === void 0) return requestedScopes(policy);
         const allowed = new Set(READ_SCOPES);
         return [...new Set(requested)].filter((scope2) => allowed.has(scope2) && policy.offered.includes(scope2) && policy.ceiling.includes(scope2)).sort();

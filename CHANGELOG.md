@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.12 (2026-12-28)
+
+- Treats broker policy denials (`unattended_ship_floor`, `access_denied`, `authority_denied`, including prefixed variants) as errors in `status` instead of reporting missing workspace setup.
+- Keeps `forceRefresh` set for every scope set after a session or alias broker cache invalidation until each key refreshes, and fails closed with an empty scope list when a narrow read scope request has no account policy.
+
 ## 0.0.0-beta.11 (2026-12-28)
 
 - Requests only each source's minimal read-only Slack scopes (and never write scopes) from the host connector-token broker during `events_list`, `thread_read`, `mentions_list`, `direct_list`, `direct_thread_read`, `channels_list`, `channels_snapshot`, and `probe`, keeping `sessionID` attached and keying the in-memory broker token cache by `(alias, sessionID, scopes)`.
