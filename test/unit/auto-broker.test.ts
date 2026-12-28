@@ -7,11 +7,8 @@ import plugin from "../../src/index.ts"
 import { manifest, version } from "../../src/manifest.ts"
 import { effectiveAuthMode, isAutoBrokerAlias, readOptions } from "../../src/options.ts"
 import {
-  CHANNELS_READ_SCOPES,
   DEFAULT_SCOPES,
-  DIRECT_READ_SCOPES,
-  MENTIONS_READ_SCOPES,
-  WORKSPACE_READ_SCOPES,
+  READ_SCOPES,
   WRITE_SCOPES,
 } from "../../src/defaults.ts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
@@ -672,16 +669,17 @@ test("source and read handlers ask the broker only for minimal read-only scopes 
             return (brokerCalls[0]?.["scopes"] as string[] | undefined) ?? []
           }
 
-          assert.deepEqual(await callMethod("probe", {}), [...WORKSPACE_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("probe", { source: "workspace" }), [...WORKSPACE_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("probe", { source: "mentions" }), [...MENTIONS_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("probe", { source: "direct" }), [...DIRECT_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("probe", { source: "channels" }), [...CHANNELS_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("channels_list", {}), [...CHANNELS_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("channels_snapshot", { source: "channels" }), [...CHANNELS_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("mentions_list", { since: "2026-12-01T00:00:00.000Z" }), [...MENTIONS_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("direct_list", { since: "2026-12-01T00:00:00.000Z" }), [...DIRECT_READ_SCOPES].sort())
-          assert.deepEqual(await callMethod("events_list", { since: "2026-12-01T00:00:00.000Z" }), [...WORKSPACE_READ_SCOPES].sort())
+          const expectedReadScopes = [...READ_SCOPES].sort()
+          assert.deepEqual(await callMethod("probe", {}), expectedReadScopes)
+          assert.deepEqual(await callMethod("probe", { source: "workspace" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("probe", { source: "mentions" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("probe", { source: "direct" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("probe", { source: "channels" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("channels_list", {}), expectedReadScopes)
+          assert.deepEqual(await callMethod("channels_snapshot", { source: "channels" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("mentions_list", { since: "2026-12-01T00:00:00.000Z" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("direct_list", { since: "2026-12-01T00:00:00.000Z" }), expectedReadScopes)
+          assert.deepEqual(await callMethod("events_list", { since: "2026-12-01T00:00:00.000Z" }), expectedReadScopes)
 
           // Interactive status (no withBrokerScopes) keeps requesting the account's full policy scopes.
           brokerCalls.length = 0
@@ -689,6 +687,15 @@ test("source and read handlers ask the broker only for minimal read-only scopes 
           assert.equal(brokerCalls.length, 1)
           assert.equal(brokerCalls[0]?.["sessionID"], "ses_ui_1")
           assert.deepEqual(brokerCalls[0]?.["scopes"], DEFAULT_SCOPES)
+
+          // All brokered reads in one session reuse a single cached token.
+          brokerCalls.length = 0
+          await rpcMethods.get("events_list")!({ sessionID: "ses_shared_1", input: { since: "2026-12-01T00:00:00.000Z" } }, rpcCall())
+          await rpcMethods.get("mentions_list")!({ sessionID: "ses_shared_1", input: { since: "2026-12-01T00:00:00.000Z" } }, rpcCall())
+          await rpcMethods.get("direct_list")!({ sessionID: "ses_shared_1", input: { since: "2026-12-01T00:00:00.000Z" } }, rpcCall())
+          await rpcMethods.get("channels_list")!({ sessionID: "ses_shared_1", input: {} }, rpcCall())
+          assert.equal(brokerCalls.length, 1, "brokered reads in one session must share one READ_SCOPES cache entry")
+          assert.deepEqual(brokerCalls[0]?.["scopes"], expectedReadScopes)
         } finally {
           if (typeof dispose === "function") await dispose()
         }
@@ -759,4 +766,31 @@ test("broker cache keys by scopes, invalidates all scopes for one session, and f
       assert.equal(seen.length, 8)
     },
   )
+})
+
+test("resolveBrokerToken refuses HTTP 403 policy denials with PERMISSION_DENIED in one call", async () => {
+  let calls = 0
+  const fakeFetch: typeof globalThis.fetch = async (_url, init) => {
+    calls += 1
+    const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+    assert.equal(body["forceRefresh"], undefined)
+    return new Response(
+      JSON.stringify({
+        error: "unattended_ship_floor",
+        message: "unattended_ship_floor: collector token exceeded allowlisted read-only scopes",
+      }),
+      { status: 403, headers: { "content-type": "application/json" } },
+    )
+  }
+  await assert.rejects(
+    () =>
+      resolveBrokerToken("work", "auth.test", {
+        endpoint: "http://127.0.0.1:8787/connector-tokens",
+        env: { [CONNECTOR_TOKEN_URL_ENV]: "http://127.0.0.1:8787/connector-tokens" },
+        fetch: fakeFetch,
+        scopes: [...READ_SCOPES],
+      }),
+    (error: unknown) => error instanceof SourceError && error.code === "PERMISSION_DENIED" && /unattended_ship_floor/.test(error.message),
+  )
+  assert.equal(calls, 1)
 })

@@ -8,10 +8,7 @@ import type { AccountProfile, AccountStatus, AccountTelemetry } from "@we-the-re
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import {
-  CHANNELS_READ_SCOPES,
-  DIRECT_READ_SCOPES,
-  MENTIONS_READ_SCOPES,
-  WORKSPACE_READ_SCOPES,
+  READ_SCOPES,
 } from "../defaults.ts"
 import type { SlackOptions } from "../options.ts"
 import { withBrokerScopes } from "../provider/broker.ts"
@@ -81,12 +78,7 @@ export interface HandlerContext {
   readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
 
-const PROBE_SOURCE_SCOPES: Readonly<Record<string, readonly string[]>> = {
-  workspace: WORKSPACE_READ_SCOPES,
-  mentions: MENTIONS_READ_SCOPES,
-  direct: DIRECT_READ_SCOPES,
-  channels: CHANNELS_READ_SCOPES,
-}
+const PROBE_SOURCES = new Set(["workspace", "mentions", "direct", "channels"])
 
 function scoped(handler: MethodHandler, scopesForInput: (input: Readonly<Record<string, unknown>>) => readonly string[] | undefined): MethodHandler {
   return {
@@ -154,14 +146,14 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     ...handlers,
     probe: scoped(handlers.probe, (input) => {
       const source = typeof input["source"] === "string" ? input["source"] : "workspace"
-      return Object.hasOwn(PROBE_SOURCE_SCOPES, source) ? PROBE_SOURCE_SCOPES[source] : undefined
+      return PROBE_SOURCES.has(source) ? READ_SCOPES : undefined
     }),
-    events_list: scoped(handlers.events_list, () => WORKSPACE_READ_SCOPES),
-    thread_read: scoped(handlers.thread_read, () => WORKSPACE_READ_SCOPES),
-    channels_list: scoped(handlers.channels_list, () => CHANNELS_READ_SCOPES),
-    mentions_list: scoped(handlers.mentions_list, () => MENTIONS_READ_SCOPES),
-    direct_list: scoped(handlers.direct_list, () => DIRECT_READ_SCOPES),
-    direct_thread_read: scoped(handlers.direct_thread_read, () => DIRECT_READ_SCOPES),
-    channels_snapshot: scoped(handlers.channels_snapshot, () => CHANNELS_READ_SCOPES),
+    events_list: scoped(handlers.events_list, () => READ_SCOPES),
+    thread_read: scoped(handlers.thread_read, () => READ_SCOPES),
+    channels_list: scoped(handlers.channels_list, () => READ_SCOPES),
+    mentions_list: scoped(handlers.mentions_list, () => READ_SCOPES),
+    direct_list: scoped(handlers.direct_list, () => READ_SCOPES),
+    direct_thread_read: scoped(handlers.direct_thread_read, () => READ_SCOPES),
+    channels_snapshot: scoped(handlers.channels_snapshot, () => READ_SCOPES),
   }
 }
