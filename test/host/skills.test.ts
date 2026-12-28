@@ -12,6 +12,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import type { Plugin } from "@opencode/plugin"
 import { OpenCode } from "@opencode/sdk"
+import { evaluate, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { parse } from "yaml"
 
 const PKG_VERSION = (JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version
@@ -78,18 +79,30 @@ test("the plugin keeps skills quiet until an account is ready on the real 2.6.7 
     const servers = (await host.mcp.list({ location })).data.map((server: { readonly name: string }) => server.name).sort()
     assert.deepEqual(servers, ["slack", "slack-work"], `MCP servers registered: ${servers.join(", ")}`)
 
-    const agents = (await host.agent.list({ location })).data as readonly { readonly id: string; readonly permissions?: readonly { readonly action: string }[] }[]
+    const agents = (await host.agent.list({ location })).data as readonly {
+      readonly id: string
+      readonly permissions?: readonly PermissionRule[]
+    }[]
     assert.deepEqual(
-      agents.filter((agent) => !(agent.permissions ?? []).some((rule) => rule.action === "slack.status")).map((agent) => agent.id),
+      agents
+        .filter((agent) => {
+          const rules = agent.permissions ?? []
+          const hasSlackRule = rules.some((rule) => rule.action.startsWith("slack."))
+          const hasDenyAll = rules.some((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "deny")
+          const statusEffect = evaluate(rules, "slack.status", "*")
+          return !hasSlackRule || (hasDenyAll ? statusEffect !== "deny" : statusEffect !== "allow")
+        })
+        .map((agent) => agent.id),
       [],
-      "every agent carries the generated slack.status rule",
+      "every agent carries generated slack rules and evaluates slack.status to allow unless the agent denies everything",
     )
 
     const status = await host.rpc.call({ rpcID: "slack", method: "status", input: { sessionID: session.id, input: {} }, location })
-    const answer = status.output as { readonly name?: string; readonly version?: string; readonly state?: string }
+    const answer = status.output as { readonly name?: string; readonly version?: string; readonly state?: string; readonly unguardedAgents?: readonly string[] }
     assert.equal(answer.name, "slack")
     assert.equal(answer.version, PKG_VERSION)
     assert.ok(typeof answer.state === "string" && answer.state.length > 0)
+    assert.deepEqual(answer.unguardedAgents, [], "every agent keeps the generated rules unguarded")
   } finally {
     await host.close()
     rmSync(project, { recursive: true, force: true })
