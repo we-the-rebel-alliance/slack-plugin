@@ -8,6 +8,7 @@
  */
 import { DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, MAX_DISCOVERED_CHANNELS, CHANNEL_ID } from "./defaults.ts"
 import { hasHostConnectorToken } from "./provider/broker.ts"
+import { hasHostServiceRead } from "./provider/service-read.ts"
 
 /** The Slack app an alias signs in with. */
 export interface OAuthOptions {
@@ -426,7 +427,7 @@ export function readOptions(raw: unknown, env: Readonly<Record<string, string | 
   if (new Set(excludeChannels).size !== excludeChannels.length) throw invalid("events.excludeChannels", "lists an id twice", "Remove the duplicate id.")
   if (excludeChannels.length > MAX_DISCOVERED_CHANNELS) throw invalid("events.excludeChannels", `lists more than ${MAX_DISCOVERED_CHANNELS} ids`, `Keep at most ${MAX_DISCOVERED_CHANNELS} channel ids.`)
 
-  const autoBroker = connectorTokenEndpoint !== undefined || hasHostConnectorToken(env)
+  const autoBroker = connectorTokenEndpoint !== undefined || hasHostConnectorToken(env) || hasHostServiceRead(env)
 
   return {
     oauth: globalOAuth,

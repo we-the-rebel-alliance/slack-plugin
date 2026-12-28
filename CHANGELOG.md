@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.15 (2026-12-28)
+
+- Routes background source reads (`events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`, `direct_list`, `direct_thread_read`, and `probe` for the four sources) and `status` through the host's optional `serviceRead` capability when available, keeping interactive conversation calls on the existing path.
+- Keeps the existing path when no `serviceRead` endpoint or bridge is configured, and treats any refusal or failure from a configured `serviceRead` endpoint or bridge as final (no fallback to raw credentials or connector tokens, no automatic retry).
+- Maps `serviceRead` policy denials (`method_not_allowed`, `service_read_disabled`, `policy_denied`, `not_allowed`) to `error` in `status`, preserves `retryAfterSeconds` as `retryAfterSec`, and forwards host-supplied `credentialID`, `credentialRevision`, and `auth.test` `scopes`.
+- Updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.2` (`93da62e3542d38674257fe7ce23a1ff10a3ec85c`).
+
 ## 0.0.14 (2026-12-28)
 
 - Requests the full read-only scope set (`READ_SCOPES`, 13 scopes, no write scopes) for brokered background reads (`probe`, `events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`, `direct_list`, and `direct_thread_read`) so read-only Slack apps match the host's returned grant and share a single cached read token per session.

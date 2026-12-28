@@ -11,6 +11,7 @@ import { failure, needsSignIn } from "../errors.ts"
 import { channelOptions, channelPage, CONVERSATION_ID, extractCursorFromText, isTs, validateCursor } from "../handlers/messages.ts"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { callTool } from "./mcp.ts"
+import { isServiceReadActive, type ServiceReadAccess } from "./service-read.ts"
 import { credentials, currentCredential, webCall, webCallWithToken, type SlackApiMethod, type StoredCredential, type WebAnswer, type WebCallOptions } from "./web.ts"
 import type { ScopePolicy } from "../scopes.ts"
 import type {
@@ -187,8 +188,11 @@ export function createSlackProvider(
   broker?: BrokerAccess,
   mcpAllowance?: McpActionAllowance,
   onConversation?: (alias: string, sessionID: string | undefined, conversation: SlackConversation) => void,
+  serviceRead?: ServiceReadAccess,
 ): SlackProvider {
   const server = (alias: string) => serverName(alias)
+  const useServiceRead = (alias: string): boolean =>
+    broker?.isBroker(alias) === true && isServiceReadActive() && serviceRead?.isAvailable() === true
   const callBrokerWithToken = async (
     alias: string,
     method: SlackApiMethod,
@@ -258,6 +262,9 @@ export function createSlackProvider(
     options?: WebCallOptions,
     sessionID?: string,
   ) => {
+    if (useServiceRead(alias)) {
+      return (await serviceRead!.call(alias, method, params, signal, options, sessionID, policyFor?.(alias))).answer
+    }
     if (broker?.isBroker(alias) === true) {
       return callBroker(alias, method, params, signal, options, sessionID)
     }
@@ -355,6 +362,11 @@ export function createSlackProvider(
     asOf: () => new Date().toISOString(),
 
     async identity(alias, signal, sessionID) {
+      if (useServiceRead(alias)) {
+        const result = await serviceRead!.call(alias, "auth.test", {}, signal, undefined, sessionID, policyFor?.(alias))
+        const identity = identityOf(result.answer.body, alias, result.answer.scopes)
+        return result.credentialRevision === undefined ? identity : { ...identity, credentialRevision: result.credentialRevision }
+      }
       if (broker?.isBroker(alias) === true) {
         const result = await callBrokerWithToken(alias, "auth.test", {}, signal, undefined, sessionID)
         await recheckBrokerToken(alias, result.token, signal, sessionID)
@@ -378,6 +390,17 @@ export function createSlackProvider(
     },
 
     async accounts(alias, signal, sessionID): Promise<readonly SignedInAccount[]> {
+      if (useServiceRead(alias)) {
+        const result = await serviceRead!.call(alias, "auth.test", {}, signal, undefined, sessionID, policyFor?.(alias))
+        const identity = identityOf(result.answer.body, alias, result.answer.scopes)
+        const revision = result.credentialRevision
+        return [{
+          credentialID: result.credentialID ?? `broker:${alias}`,
+          ...(revision === undefined ? {} : { credentialRevision: revision }),
+          active: true,
+          identity: revision === undefined ? identity : { ...identity, credentialRevision: revision },
+        }]
+      }
       if (broker?.isBroker(alias) === true) {
         const result = await callBrokerWithToken(alias, "auth.test", {}, signal, undefined, sessionID)
         await recheckBrokerToken(alias, result.token, signal, sessionID)

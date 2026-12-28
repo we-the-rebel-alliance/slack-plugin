@@ -18,6 +18,7 @@ import type { SlackIdentity } from "../provider/types.ts"
 import { serverName } from "../accounts.ts"
 import { RefusalError } from "../errors.ts"
 import { effectiveAuthMode, effectiveOAuth } from "../options.ts"
+import { withServiceRead } from "../provider/service-read.ts"
 import { policyOf, shortfallsFor } from "../scopes.ts"
 import type { HandlerContext } from "./index.ts"
 
@@ -46,6 +47,7 @@ export interface StatusOptions {
 
 /** The status answer from the context and the unguarded-agent result, for the method and the command. */
 export async function statusOf(context: HandlerContext, unguardedAgents: UnguardedAgentsResult, options: StatusOptions = {}): Promise<StatusAnswer> {
+  return withServiceRead(async () => {
   const signals: Record<string, AccountSignal> = {}
   const pendingAliases = new Set<string>()
   const notConfiguredAliases = new Set<string>()
@@ -90,7 +92,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
       const isSlackRefusal = error instanceof RefusalError && error.providerCode !== undefined
       const isPolicyDenial =
         error instanceof Error &&
-        /(?:^|[^a-z])(principal_disabled|scope_not_allowed|unattended_ship_floor|access_denied|authority_denied)(?:$|[^a-z])/i.test(error.message)
+        /(?:^|[^a-z])(principal_disabled|scope_not_allowed|unattended_ship_floor|access_denied|authority_denied|method_not_allowed|service_read_disabled|policy_denied|not_allowed)(?:$|[^a-z])/i.test(error.message)
       if (error instanceof SourceError && error.code === "NEEDS_SIGN_IN") {
         signals[profile.alias] = { state: "needs_sign_in", reason: isBroker(profile.alias) ? "Slack is not authorised for this account." : `${server} needs a sign-in.` }
       } else if (error instanceof SourceError && error.code === "PERMISSION_DENIED" && isBroker(profile.alias) && !isSlackRefusal && !isPolicyDenial) {
@@ -144,6 +146,7 @@ export async function statusOf(context: HandlerContext, unguardedAgents: Unguard
     }
   }
   return answer
+  })
 }
 
 /** What a shortfall's fix means for the `/slack` text. */

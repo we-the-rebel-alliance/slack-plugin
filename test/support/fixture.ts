@@ -136,6 +136,14 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
     handlers[method]!.run(input, callFor(account, plan === undefined ? {} : { plan }))
 
   const workPage = await run("events_list", { source: "workspace", since: SINCE, scope: WORK_SCOPE })
+  const realDateNow = Date.now
+  Date.now = () => Date.parse(AS_OF)
+  let workUnscopedPage: unknown
+  try {
+    workUnscopedPage = await run("events_list", { source: "workspace", since: SINCE })
+  } finally {
+    Date.now = realDateNow
+  }
   const workCursor = (workPage as { cursor: string }).cursor
   const workMentions = await run("mentions_list", { source: "mentions", since: SINCE })
   const personalMentions = await run("mentions_list", { source: "mentions", since: SINCE }, "personal")
@@ -227,6 +235,7 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       "slack.workspace": {
         cases: [
           { name: "the confirmed channel of the work account", input: { source: "workspace", since: SINCE, scope: WORK_SCOPE }, expect: "page", answer: workPage },
+          { name: "omitted scope discovers joined channels of the work account", input: { source: "workspace", since: SINCE }, expect: "page", answer: workUnscopedPage },
           { name: "the page after the work cursor", input: { source: "workspace", since: SINCE, scope: WORK_SCOPE, cursor: workCursor }, expect: "empty", answer: await run("events_list", { source: "workspace", since: SINCE, scope: WORK_SCOPE, cursor: workCursor }) },
           {
             name: "a direct message is refused by events_list and points to direct_list",

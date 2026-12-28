@@ -74,6 +74,7 @@ coverage, fragment links, reproducibility, audience separation and release archi
 | `test/unit/repository-style.test.ts` | the README's sections, the docs site, the workflows, every relative link and the standard's legacy words |
 | `test/unit/scopes.test.ts` | the read and write scope sets, both sign-in choices, and the sign-in, settings and provider-admin shortfalls |
 | `test/unit/send.test.ts` | the `slack.send` declaration, a person's direct message resolved from their user id, a `D…` id refused at every door, and a commit that posts only the plan, once |
+| `test/unit/service-read.test.ts` | optional host-side `serviceRead` routing for background sources and `status`, fallback preservation when absent, final refusals with `retryAfterSeconds` and policy denials, non-allowlisted method refusal, and interactive calls staying on the existing path |
 | `test/unit/slack-standin.test.ts` | end-to-end checks against a Slack Web API stand-in: zero-config channel discovery beyond 16 channels, `events.excludeChannels`, private-channel history scopes, broker credential revisions, broker Web API reads and manifest scope parity |
 | `test/unit/source-category.test.ts` | every declared source resolves to the `chat` category through `sourceCategoryOf` |
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
