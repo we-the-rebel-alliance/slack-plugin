@@ -338,11 +338,11 @@ test("the repository names the release it carries: the package, the contract and
     readonly devDependencies?: Readonly<Record<string, string>>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
   }
-  assert.equal(pkg.version, "0.0.0-beta.9")
+  assert.equal(pkg.version, "0.0.0-beta.10")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.6",
-    "package.json does not pin plugin-contract v0.0.0-beta.6",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.7",
+    "package.json does not pin plugin-contract v0.0.0-beta.7",
   )
   assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.7", "package.json does not pin the OpenCode plugin at 2.6.7")
   assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.7", "package.json does not pin the OpenCode sdk at 2.6.7")
@@ -351,7 +351,7 @@ test("the repository names the release it carries: the package, the contract and
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "c8fbd1b6d9af4bdb8459ef82f6979051c16aed23",
+      "3a916c63e9f3696ad9be5793f2ce54d6eda71444",
     ),
     "package-lock.json does not resolve plugin-contract to the pinned commit",
   )
