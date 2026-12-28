@@ -11,6 +11,7 @@ import { accessLevel, rulesFor, unguardedAgents, type UnguardedAgentsResult } fr
 import { accountsOf, createAccountTelemetry, createQuietSurface, hasConnectedAccount, redactReason, type AccountProfile, type AccountStorage, type DynamicAccountsManager } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { createSlackAccountsManager, registerAppIntegration, registerSlackAccounts, resolveClient, serverName, type ClientState } from "./accounts.ts"
+import { READ_SCOPES } from "./defaults.ts"
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
 import { classifySlackMcpCall, createConversationCache } from "./handlers/conversations.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
@@ -91,9 +92,14 @@ export default Plugin.define({
       endpointFor: (alias) => options.aliasAuth[alias]?.brokerEndpoint ?? options.connectorTokenEndpoint,
       orgIdFor: (alias) => options.aliasAuth[alias]?.brokerOrgId,
       kindFor: (alias) => options.aliasAuth[alias]?.brokerConnectorKind,
-      scopesFor: (alias) => {
+      scopesFor: (alias, requested) => {
         const policy = policyFor(alias)
-        return policy === undefined ? undefined : requestedScopes(policy)
+        if (policy === undefined) return undefined
+        if (requested === undefined) return requestedScopes(policy)
+        const allowed = new Set(READ_SCOPES)
+        return [...new Set(requested)]
+          .filter((scope) => allowed.has(scope) && policy.offered.includes(scope) && policy.ceiling.includes(scope))
+          .sort()
       },
     })
     const skillSurface = await createQuietSurface({

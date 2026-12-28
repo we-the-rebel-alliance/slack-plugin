@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.10",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.0-beta.11",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
