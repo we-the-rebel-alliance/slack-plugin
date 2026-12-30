@@ -40,17 +40,18 @@ its Web API. Each account alias is one workspace with its own sign-in, so an age
 once without one alias's credential reaching another's tools. It is for a person who works in Slack from OpenCode, and
 for the teams whose agents read and change their Slack content.
 
-On stock OpenCode, every declared method works through the contract's own permission ask and plugin-local execution
-journal: previews answer a plan, commits ask freshly once in total with required metadata and no saved answer, the four
-raw send, draft, schedule and file-share tools stay denied (`effect: "deny"`), and the eight action-backed raw tools ask
-every time on direct calls.
+On stock OpenCode, every declared method works through the contract's own permission gate and plugin-local execution
+journal: previews answer a plan, `access: "all"` allows every non-denied method by default, `ask-changes` asks for
+mutating methods, `read-only` refuses them, user OpenCode rules always apply, and the four raw send, draft, schedule and
+file-share tools stay denied (`effect: "deny"`).
 
 ## What it does
 
 - Searches Slack and reads a channel, a thread, a person, a canvas or a list through Slack's own MCP tools.
-- Reads the workspace feed, a thread detail, the conversation list a person confirms, the user's mentions and the user's
-  direct feed (direct messages, group messages, mentions and own replies) as pages with a cursor. Each item carries its
-  sender, its conversation, its thread and its Slack permalink, so it can open the thread and be answered.
+- Reads the workspace feed, a thread detail, the conversation list a person confirms, the workspace people directory,
+  the user's mentions and the user's direct feed (direct messages, group messages, mentions and own replies) as pages
+  with a cursor. Each item carries its sender, its conversation, its thread and its Slack permalink, so it can open the
+  thread and be answered.
 - Sends a message to one person, by their user id, or to one channel, with files if it has any. The send action
   resolves the conversation, shows who the message reaches and the exact text, and posts only after the person confirms.
   Every posted message ends with a line saying an agent sent it, which an alias turns off for itself alone with
@@ -58,10 +59,10 @@ every time on direct calls.
 - Replies to a message from its permalink behind one confirmation: the reply action shows the conversation, the thread
   and the exact text, and posts them only after the person confirms. It carries the same line saying an agent sent it.
 - Deletes a message the account itself posted, behind one confirmation.
-- Edits the account's own message and schedules a message for a later time.
+- Edits the account's own message, schedules a message for a later time and deletes a scheduled message before it posts.
 - Reacts to a message, takes its own reaction off, and requests an upload address.
-- Creates a channel and invites named people to it, invites people to a channel that already exists, and creates and
-  updates canvases and lists and their records.
+- Creates a channel and invites named people to it, invites people to a channel that already exists, sets a channel
+  topic, archives a channel, and creates and updates canvases and lists and their records.
 - Marks a conversation read and tells an app that the workspace changed.
 - Works in several workspaces at once, one account alias for each.
 
@@ -76,7 +77,7 @@ every time on direct calls.
   icons and the OpenCode plugin entry),
   `conformance.json` and `SHA256SUMS`; no npm package. The beta line is `0.0.N-beta`, then `0.0.N-beta.1` and so on, and the version `package.json`
   names is the one the tag carries.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.2`, pinned in `package.json`; OpenCode,
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` `v0.8.3`, pinned in `package.json`; OpenCode,
   with `@opencode/plugin` and `@opencode/sdk` supplied for the beta target build; and Slack's hosted MCP server at
   `https://mcp.slack.com/mcp` and its Web API at `https://slack.com/api/`.
 - **Run by:** the OpenCode hosts that install it: a managed host or a person's own OpenCode.
@@ -87,38 +88,38 @@ every time on direct calls.
   plugin classifies them for access and does not proxy them.
 - **One workspace, one server.** Each alias gets its own Slack MCP server, `slack` or `slack-<alias>`, with its own
   sign-in, cursors and tool rules.
-- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`,
-  `direct_list`, `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
-- **Eighteen declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
+- **Reads Slack's server lacks.** `events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `users_snapshot`,
+  `mentions_list`, `direct_list`, `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
+- **Twenty-one declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
   who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.edit` replaces the
-  account's own text; `slack.schedule` posts a message later; `slack.react` and
-  `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own message; `slack.mark-read`
-  marks a conversation read; `slack.channel-invite` adds people to an existing channel; `slack.channel-create` creates
-  one with named people; the canvas, list and upload actions change canvases and lists and request an upload address; and
-  `slack.revoke` disconnects one alias. Each previews and binds the exact verified Slack workspace and signed-in user,
-  then commits only that plan after checking both still match, including after a same-workspace reauthorisation. All
-  eighteen actions, including the eight that run Slack's own MCP tools, preview and commit on stock OpenCode through
-  the contract's forced permission question and plugin-local journal; each commit asks once in total and runs its
-  declared vendor tool.
+  account's own text; `slack.schedule` posts a message later and `slack.schedule-delete` deletes one before it posts;
+  `slack.react` and `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own
+  message; `slack.mark-read` marks a conversation read; `slack.channel-invite` adds people to an existing channel;
+  `slack.channel-create` creates one with named people; `slack.channel-topic` sets a channel topic and
+  `slack.channel-archive` archives one; the canvas, list and upload actions change canvases and lists and request an
+  upload address; and `slack.revoke` disconnects one alias. Each previews and binds the exact verified Slack workspace
+  and signed-in user, then commits only that plan after checking both still match, including after a same-workspace
+  reauthorisation. All twenty-one actions, including the eight that run Slack's own MCP tools, preview and commit on
+  stock OpenCode through the contract's permission gate and plugin-local journal.
 - **Every door from one manifest.** Each method is a tool, a Code Mode call and an RPC method, all generated from
   `package.json`.
-- **Confirmed writes.** Every action commit asks freshly with `metadata: { required: true, input }` and no saved answer
-  even under `access: all`; an allow rule alone is not a confirmation, and a non-local send, share, delete or
-  irreversible action keeps its forced ask. A `PLAN_USED` or other unresolved write outcome is never retried
-  automatically: check status and reconcile Slack's state first.
+- **Confirmed writes.** Every action previews a plan, and its commit runs through the host permission gate. Under
+  `access: "all"` every non-denied method follows the person's OpenCode rules; `ask-changes` asks for mutating methods;
+  `read-only` refuses them; a method marked `deny` is always off. A `PLAN_USED` or other unresolved write outcome is
+  never retried automatically: check status and reconcile Slack's state first.
 - **Raw mutations.** Slack's four raw send, draft, schedule and file-share tools stay denied at every access level.
-  The eight raw canvas, list, channel-creation and upload-address tools back declared actions, carry `effect: "ask"`,
-  and ask every time on direct calls; prefer the declared actions, which show more before the person decides and ask
-  once per commit. The raw reaction tool is class `write` and
-  follows the access level. Slack's text, permissions and raw tools stay outside the confirmed plan.
-- **What works on stock OpenCode.** All 73 methods, including the eight tool-backed actions, preview and commit on
+  The eight raw canvas, list, channel-creation and upload-address tools back declared actions and follow the access
+  setting and OpenCode rules; prefer the declared actions, which show more before the person decides and bind the
+  reviewed plan. The raw reaction tool is class `write` and follows the access level. Slack's text, permissions and raw
+  tools stay outside the confirmed plan.
+- **What works on stock OpenCode.** All 80 methods, including the eight tool-backed actions, preview and commit on
   stock OpenCode.
-- **Four private reads ask.** Slack's private search (`slack_search_public_and_private`), file read (`slack_read_file`),
-  canvas read (`slack_read_canvas`) and list read (`slack_read_list`) carry `effect: "ask"`, so they ask freshly every
-  time with `metadata.required: true` and no saved answer at every access level, under `all` too. `mentions_list`,
-  `direct_list` and `direct_thread_read` follow the person's access rules. `events_list` and `thread_read` refuse direct
-  and group direct messages (pointing to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and
-  `slack_read_thread` force a question unless the id is already known as a channel. `direct_thread_read` takes the
+- **Sensitive reads follow rules.** Slack's private search (`slack_search_public_and_private`), file read
+  (`slack_read_file`), canvas read (`slack_read_canvas`) and list read (`slack_read_list`) are raw MCP tools that follow
+  the person's access setting and OpenCode rules, as do `mentions_list`, `direct_list` and `direct_thread_read`.
+  `events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
+  `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` follow the person's rules for every
+  conversation id. `direct_thread_read` takes the
   stable `slack-thread:<channel>:<ts>` field from a selected `direct_list` event, pins its live bounded in-memory page
   snapshot(s) at entry, and requires the same account, workspace, user, session, scopes and trusted credential revision.
   It revalidates the binding, revocation and pinned snapshots after async work before delivery, refuses paths without a
@@ -135,7 +136,7 @@ every time on direct calls.
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.15
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.16
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -282,12 +283,20 @@ MIT. See [LICENSE](LICENSE).
 | `plan_file_upload_url` | read | optional | `auth.test` |
 | `file_upload_url` | write | optional | `auth.test`, `slack_get_file_upload_url` |
 | `channels_snapshot` | read | optional | `users.conversations`, `slack_list_user_channels` |
+| `users_snapshot` | read | optional | `users.list` |
+| `plan_schedule_delete` | read | optional | `auth.test`, `conversations.info` |
+| `schedule_delete` | delete | optional | `auth.test`, `chat.deleteScheduledMessage` |
+| `plan_channel_topic` | read | optional | `auth.test`, `conversations.info` |
+| `channel_topic` | write | optional | `auth.test`, `conversations.setTopic` |
+| `plan_channel_archive` | read | optional | `auth.test`, `conversations.info` |
+| `channel_archive` | write | optional | `auth.test`, `conversations.archive` |
 
 ### Sources
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
 | `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `users.conversations`, `slack_list_user_channels` | free |
+| `slack.users` | snapshot | `table` | `users_snapshot` | chat | true | `users.list` | free |
 | `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `assistant.search.context`, `conversations.info`, `conversations.history`, `slack_read_channel` | free |
 | `slack.mentions` | events | `message` | `mentions_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 | `slack.direct` | events | `message` | `direct_list` | chat | true | `auth.test`, `assistant.search.context` | free |
@@ -314,6 +323,9 @@ MIT. See [LICENSE](LICENSE).
 | `slack.list-record-add` | local | `plan_list_record_add` | `list_record_add` |
 | `slack.list-record-update` | local | `plan_list_record_update` | `list_record_update` |
 | `slack.file-upload-url` | local | `plan_file_upload_url` | `file_upload_url` |
+| `slack.schedule-delete` | local | `plan_schedule_delete` | `schedule_delete` |
+| `slack.channel-topic` | local | `plan_channel_topic` | `channel_topic` |
+| `slack.channel-archive` | local | `plan_channel_archive` | `channel_archive` |
 
 ### Bus events
 

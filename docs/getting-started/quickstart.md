@@ -57,8 +57,8 @@ const direct = await tools.slack.direct_list({ account: "work" })
 ## Search
 
 Use Slack's own search tools: `slack_slack_search_public`, `slack_slack_search_channels` and
-`slack_slack_search_users`. For private channels and direct messages, `slack_slack_search_public_and_private` carries
-`effect: ask` and asks freshly every time. The `slack-search` skill covers the full read workflow.
+`slack_slack_search_users`. For private channels and direct messages, `slack_slack_search_public_and_private` follows
+the person's access setting and OpenCode rules. The `slack-search` skill covers the full read workflow.
 
 ## Where the account goes
 

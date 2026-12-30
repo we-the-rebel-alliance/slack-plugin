@@ -25,6 +25,7 @@ import type {
   SlackUser,
   ThreadRead,
   ToolCall,
+  UserListing,
 } from "../../src/provider/types.ts"
 
 /** The answer's time, fixed so a recorded fixture is deterministic. */
@@ -281,6 +282,26 @@ export interface Reaction {
   readonly name: string
 }
 
+/** One channel topic the fake set. */
+export interface TopicSet {
+  readonly alias: string
+  readonly channel: string
+  readonly topic: string
+}
+
+/** One channel the fake archived. */
+export interface Archived {
+  readonly alias: string
+  readonly channel: string
+}
+
+/** One scheduled message the fake deleted. */
+export interface DeletedScheduled {
+  readonly alias: string
+  readonly channel: string
+  readonly scheduledId: string
+}
+
 /** One of Slack's own MCP tools the fake ran. */
 export interface Invoked {
   readonly alias: string
@@ -301,6 +322,9 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
   readonly edits: Edited[]
   readonly scheduled: Scheduled[]
   readonly reactions: Reaction[]
+  readonly topics: TopicSet[]
+  readonly archived: Archived[]
+  readonly deletedScheduled: DeletedScheduled[]
   readonly invoked: Invoked[]
   readonly opened: { readonly alias: string; readonly user: string }[]
 } {
@@ -312,6 +336,9 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
   const edits: Edited[] = []
   const scheduled: Scheduled[] = []
   const reactions: Reaction[] = []
+  const topics: TopicSet[] = []
+  const archived: Archived[] = []
+  const deletedScheduled: DeletedScheduled[] = []
   const invoked: Invoked[] = []
   const opened: { alias: string; user: string }[] = []
   const workspace = (alias: string): FakeWorkspace => {
@@ -353,6 +380,9 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
     edits,
     scheduled,
     reactions,
+    topics,
+    archived,
+    deletedScheduled,
     invoked,
     opened,
     asOf: () => options.asOf ?? AS_OF,
@@ -448,6 +478,25 @@ export function createFakeProvider(options: { readonly asOf?: string; readonly s
       const found = workspace(alias).people[id]
       if (found === undefined) throw failure("INPUT_INVALID", "Slack's users.info refused the input (user_not_found)", "Check the ids and the timestamp, then try again.")
       return found
+    },
+
+    async listUsers(alias): Promise<UserListing> {
+      return { users: Object.values(workspace(alias).people), truncated: false }
+    },
+
+    async setTopic(alias, input: { readonly channel: string; readonly topic: string }) {
+      described(alias, input.channel)
+      topics.push({ alias, channel: input.channel, topic: input.topic })
+    },
+
+    async archiveChannel(alias, input: { readonly channel: string }) {
+      described(alias, input.channel)
+      archived.push({ alias, channel: input.channel })
+    },
+
+    async deleteScheduledMessage(alias, input: { readonly channel: string; readonly scheduledMessageId: string }) {
+      described(alias, input.channel)
+      deletedScheduled.push({ alias, channel: input.channel, scheduledId: input.scheduledMessageId })
     },
 
     async conversation(alias, id: string): Promise<SlackConversation> {

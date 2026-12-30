@@ -13,7 +13,7 @@ import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-al
 import { createSlackAccountsManager, registerAppIntegration, registerSlackAccounts, resolveClient, serverName, type ClientState } from "./accounts.ts"
 import { READ_SCOPES } from "./defaults.ts"
 import { createHandlers, type HandlerContext } from "./handlers/index.ts"
-import { classifySlackMcpCall, createConversationCache } from "./handlers/conversations.ts"
+import { createConversationCache } from "./handlers/conversations.ts"
 import { statusOf, statusText } from "./handlers/status.ts"
 import { manifest, version } from "./manifest.ts"
 import { readOptions, effectiveAuthMode, effectiveOAuth, isAutoBrokerAlias } from "./options.ts"
@@ -173,7 +173,6 @@ export default Plugin.define({
     registration = await register(ctx, manifest, createHandlers(context), {
       telemetry: { version },
       mcpGuard: mcpAllowance,
-      classifyMcpCall: classifySlackMcpCall(conversations),
       getAccounts: liveProfiles,
       connected: !startQuiet,
     })

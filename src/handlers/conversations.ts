@@ -1,14 +1,10 @@
 /**
- * Session-scoped memory of Slack conversation kinds from `conversations.info`, and the per-call MCP classifier for
- * `slack_read_channel` and `slack_read_thread`.
+ * Session-scoped memory of Slack conversation kinds from `conversations.info`.
  *
  * `events_list` and `thread_read` read channels only; direct messages and group direct messages go through `direct_list`
  * and `direct_thread_read`. An id starting with `D` is refused at once; every other id is checked against Slack's
- * `is_im` and `is_mpim` flags in `conversations.info`, remembered for the session. Unknown kinds fail closed. Raw
- * `slack_read_channel` and `slack_read_thread` calls go by the person's rules only for an id already known as a
- * channel; every other id is forced to ask.
+ * `is_im` and `is_mpim` flags in `conversations.info`, remembered for the session. Unknown kinds fail closed.
  */
-import type { McpCallClassifier } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { failure } from "../errors.ts"
@@ -18,11 +14,10 @@ import type { HandlerContext } from "./index.ts"
 /** What `conversations.info` established for one conversation in a session. */
 export type KnownConversationKind = ConversationKind | "unknown"
 
-/** Session-scoped cache of conversation kinds, plus the conservative map read by the synchronous MCP classifier. */
+/** Session-scoped cache of conversation kinds. */
 export interface ConversationCache {
   remember(alias: string, sessionID: string | undefined, conversation: SlackConversation): void
   lookup(alias: string, sessionID: string | undefined, id: string): KnownConversationKind | undefined
-  isKnownChannel(id: string): boolean
 }
 
 const sessionKey = (alias: string, sessionID: string | undefined, id: string): string => `${alias}\u0000${sessionID ?? ""}\u0000${id}`
@@ -30,43 +25,14 @@ const sessionKey = (alias: string, sessionID: string | undefined, id: string): s
 /** Create a fresh conversation-kind cache. */
 export function createConversationCache(): ConversationCache {
   const bySession = new Map<string, KnownConversationKind>()
-  // `classifyMcpCall` receives only `(toolName, input)` without alias or session. An id is treated as a channel only
-  // when every observed answer said public or private; any direct, group-direct or unknown answer sticks permanently.
-  const byToolId = new Map<string, "channel" | "direct">()
   return {
     remember(alias, sessionID, conversation) {
       const kind: KnownConversationKind = conversation.kindUnknown === true ? "unknown" : conversation.kind
       bySession.set(sessionKey(alias, sessionID, conversation.id), kind)
-      const isChannel = (kind === "public" || kind === "private") && !conversation.id.startsWith("D")
-      if (!isChannel) {
-        byToolId.set(conversation.id, "direct")
-      } else if (!byToolId.has(conversation.id)) {
-        byToolId.set(conversation.id, "channel")
-      }
     },
     lookup(alias, sessionID, id) {
       return bySession.get(sessionKey(alias, sessionID, id))
     },
-    isKnownChannel(id) {
-      return id !== "" && !id.startsWith("D") && byToolId.get(id) === "channel"
-    },
-  }
-}
-
-/**
- * Per-call classifier for `register`: only `slack_read_channel` and `slack_read_thread` are classified. An id already
- * known as a channel follows the person's rules; every other id (including `D…`, direct/group-direct, missing or
- * unknown ids) forces a fresh question. Other tools return `undefined` and keep their manifest rule.
- */
-export function classifySlackMcpCall(cache: ConversationCache): McpCallClassifier {
-  return (toolName, input) => {
-    if (toolName !== "slack_read_channel" && toolName !== "slack_read_thread") return undefined
-    const record = typeof input === "object" && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : undefined
-    const channelId = typeof record?.["channel_id"] === "string" ? record["channel_id"].trim() : ""
-    if (channelId === "" || channelId.startsWith("D") || !cache.isKnownChannel(channelId)) {
-      return { class: "read", forced: true }
-    }
-    return { class: "read", forced: false }
   }
 }
 

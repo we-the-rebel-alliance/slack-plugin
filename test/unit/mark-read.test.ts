@@ -49,7 +49,7 @@ test("the manifest declares slack.mark-read, previewed by plan_mark_read and com
   const mark = manifest.methods["mark_read"]
   assert.equal(mark?.class, "write")
   assert.equal(mark?.commits, "plan_mark_read")
-  assert.equal(mark?.effect, "ask", "the commit asks at every access level")
+  assert.equal(mark?.effect, undefined, "the commit follows the access setting and rules")
   assert.deepEqual(mark?.operations, ["auth.test", "conversations.mark"])
 })
 
@@ -131,7 +131,7 @@ test("a person who rejects the ask marks nothing", async () => {
 
 test("mark_read asks at every access level but read-only, where it is off", () => {
   const rule = (level: "all" | "ask-changes" | "read-only") => evaluate(rulesFor(manifest, level, ["work", "personal"]), "slack.mark_read")
-  assert.equal(rule("all"), "ask", "even a local write asks before it runs")
+  assert.equal(rule("all"), "allow", "a local write runs by default under all")
   assert.equal(rule("ask-changes"), "ask")
   assert.equal(rule("read-only"), "deny", "read-only refuses every write")
 })

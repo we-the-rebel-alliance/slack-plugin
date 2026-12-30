@@ -43,6 +43,9 @@ const ACTION_INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   plan_list_record_add: { list_id: "F0AALIST001", fields: { task: "Watch the lag", owner: "U0AAKAI001" } },
   plan_list_record_update: { list_id: "F0AALIST001", record_id: "Rec0AARECORD1", fields: { task: "Watch the lag after the switch" } },
   plan_file_upload_url: { filename: "runbook.md", length: 2048 },
+  plan_schedule_delete: { channel_id: "C0AAWORK01", scheduled_id: "Q0AASCHED01" },
+  plan_channel_topic: { channel: "C0AAWORK01", topic: "Queue migration in progress" },
+  plan_channel_archive: { channel: "C0AAWORK01" },
 }
 
 const EXPECTED_EFFECTS: Readonly<Record<string, readonly string[]>> = {
@@ -64,6 +67,9 @@ const EXPECTED_EFFECTS: Readonly<Record<string, readonly string[]>> = {
   "slack.list-record-add": ["local"],
   "slack.list-record-update": ["local"],
   "slack.file-upload-url": ["local"],
+  "slack.schedule-delete": ["local"],
+  "slack.channel-topic": ["local"],
+  "slack.channel-archive": ["local"],
 }
 
 const SEND_DENIALS = [
@@ -110,12 +116,12 @@ test("the manifest is v2, targets exact OpenCode 2.6.7 with tested empty, and ke
   assert.equal(checked.ok, true, checked.ok ? "" : checked.problems.join("\n"))
   assert.equal(manifest.version, 2)
   assert.equal(packageName, "@we-the-rebel-alliance/slack-plugin")
-  assert.equal(version, "0.0.15")
+  assert.equal(version, "0.0.16")
   assert.deepEqual(manifest.plugin.host, { opencode: "2.6.7", tested: [] })
-  assert.equal(Object.keys(manifest.methods).length, 73)
+  assert.equal(Object.keys(manifest.methods).length, 80)
   assert.equal(Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:")).length, 27)
-  assert.equal(manifest.sources.length, 4)
-  assert.equal(manifest.actions.length, 18)
+  assert.equal(manifest.sources.length, 5)
+  assert.equal(manifest.actions.length, 21)
   assert.deepEqual(Object.keys(manifest.events), ["changed"])
 })
 
@@ -178,7 +184,7 @@ test("own tool descriptions are Slack-routed within 300 characters and the names
 
 test("every source declares its classification, operations, cost, bounds and privacy; each advertised signal has a real emitter", async () => {
   const ids = manifest.sources.map((source) => source.id).sort()
-  assert.deepEqual(ids, ["slack.channels", "slack.direct", "slack.mentions", "slack.workspace"])
+  assert.deepEqual(ids, ["slack.channels", "slack.direct", "slack.mentions", "slack.users", "slack.workspace"])
   for (const source of manifest.sources) {
     assert.equal(source.category, "chat", `${source.id} category`)
     assert.equal(source.private, true, `${source.id} is personal because it can carry direct or mixed content`)
@@ -198,6 +204,7 @@ test("every source declares its classification, operations, cost, bounds and pri
   assert.deepEqual(byId["slack.direct"]!.signals, ["bus"])
   assert.deepEqual(byId["slack.channels"]!.signals, ["bus"])
   assert.equal(byId["slack.mentions"]!.signals, undefined, "mentions is pull only")
+  assert.equal(byId["slack.users"]!.signals, undefined, "the people directory is a pull snapshot")
   assert.equal(manifest.sources.some((source) => source.signals?.some((signal) => signal !== "bus")), false, "no unproven MCP Events or webhook signal is advertised")
 
   const emittedCapabilities = new Set<string>()
@@ -217,8 +224,8 @@ test("every source declares its classification, operations, cost, bounds and pri
     assert.ok(preview.output !== undefined && Array.isArray(preview.changes) && preview.changes.length > 0, `${action.id} preview shows output and changes`)
     assert.ok(typeof preview.cost === "string" && preview.cost.length > 0, `${action.id} preview names its cost`)
     assert.deepEqual(
-      { marks: fake.marks, posts: fake.posts, invites: fake.invites, shares: fake.shares, deletes: fake.deletes, edits: fake.edits, scheduled: fake.scheduled, reactions: fake.reactions, invoked: fake.invoked, opened: fake.opened },
-      { marks: [], posts: [], invites: [], shares: [], deletes: [], edits: [], scheduled: [], reactions: [], invoked: [], opened: [] },
+      { marks: fake.marks, posts: fake.posts, invites: fake.invites, shares: fake.shares, deletes: fake.deletes, edits: fake.edits, scheduled: fake.scheduled, reactions: fake.reactions, topics: fake.topics, archived: fake.archived, deletedScheduled: fake.deletedScheduled, invoked: fake.invoked, opened: fake.opened },
+      { marks: [], posts: [], invites: [], shares: [], deletes: [], edits: [], scheduled: [], reactions: [], topics: [], archived: [], deletedScheduled: [], invoked: [], opened: [] },
       `${action.id} preview writes and opens nothing`,
     )
     assert.equal(emitted.length, 0, `${action.id} preview emits no bus signal`)
@@ -241,7 +248,7 @@ test("every source declares its classification, operations, cost, bounds and pri
   assert.equal(emittedCapabilities.has("slack.mentions"), false)
 })
 
-test("all eighteen actions carry meaningful titles, descriptions, effects, reversibility, undo references and titled forms", () => {
+test("all twenty-one actions carry meaningful titles, descriptions, effects, reversibility, undo references and titled forms", () => {
   const titles = new Set<string>()
   const descriptions = new Set<string>()
   for (const action of manifest.actions) {
@@ -273,7 +280,7 @@ test("all eighteen actions carry meaningful titles, descriptions, effects, rever
     assert.equal(manifest.methods[action.preview]?.class, "read")
     assert.equal(manifest.methods[action.preview]?.plans, true)
     assert.equal(manifest.methods[action.commit]?.commits, action.preview)
-    assert.equal(manifest.methods[action.commit]?.effect, "ask")
+    assert.equal(manifest.methods[action.commit]?.effect, undefined)
   }
   assert.equal(manifest.actions.filter((action) => action.reversible).length, 0)
   for (const id of ["slack.react", "slack.unreact"]) {
@@ -301,8 +308,9 @@ test("the four raw send denials stay off at every access level and every alias",
   }
 })
 
-test("the four sensitive reads ask at every level with required metadata and no saved answer", async () => {
+test("sensitive reads carry no effect override and follow the access setting and user rules", async () => {
   const aliases = ["default", "work", "personal"]
+  for (const method of SENSITIVE_READS) assert.equal(manifest.methods[method]?.effect, undefined, `${method} has no effect override`)
   for (const level of ACCESS_LEVELS) {
     const rules = rulesFor(manifest, level, aliases)
     for (const alias of aliases) {
@@ -310,12 +318,12 @@ test("the four sensitive reads ask at every level with required metadata and no 
         const action = method.startsWith("mcp:")
           ? toolAction(serverName(alias), method.slice("mcp:".length))
           : `slack.${method}`
-        assert.equal(evaluate(rules, action, "*"), "ask", `${method} on ${alias} at ${level}`)
+        assert.equal(evaluate(rules, action, "*"), "allow", `${method} on ${alias} at ${level}`)
       }
     }
   }
 
-  // An allow rule lets own-account reads run without a forced prompt, while raw sensitive MCP reads keep asking freshly.
+  // An allow rule lets own-account reads run without a required prompt; the guard does not force a prompt over it.
   const fake = createFakeProvider()
   const plugin = await registered(fake, "allow", { rules: [{ action: "*", resource: "*", effect: "allow" }] })
   try {
@@ -347,60 +355,25 @@ test("the four sensitive reads ask at every level with required metadata and no 
         effect: "allow" as const,
       }
       await plugin.evaluate(event)
-      assert.equal(event.effect, "ask", `${tool} asks under the guard`)
-      assert.equal((event.metadata as { readonly required?: unknown }).required, true, `${tool} asks with metadata.required`)
+      assert.equal(event.effect, "allow", `${tool} follows the person's rules`)
     }
-    // Raw slack_read_channel and slack_read_thread force ask for unknown, D… and DM/MPIM ids, and follow rules for known channels.
-    const unknownRead = {
-      sessionID: "ses_unit",
-      agent: "build",
-      action: toolAction(serverName("work"), "slack_read_channel"),
-      resources: ["*"],
-      metadata: { input: { channel_id: "C0AAWORK01" } },
-      source: { type: "tool" as const, messageID: "msg_unit", id: "call_unknown" },
-      effect: "allow" as const,
-    }
-    await plugin.evaluate(unknownRead)
-    assert.equal(unknownRead.effect, "ask", "unknown channel id forces ask before conversations.info confirms it")
-    // Verify C0AAWORK01 through events_list so the session knows it is a channel.
-    await plugin.call("events_list", { account: "work", source: "workspace", since: SINCE, scope: WORK_SCOPE })
-    for (const tool of ["slack_read_channel", "slack_read_thread"]) {
-      const knownRead = {
-        sessionID: "ses_unit",
-        agent: "build",
-        action: toolAction(serverName("work"), tool),
-        resources: ["*"],
-        metadata: { input: { channel_id: "C0AAWORK01" } },
-        source: { type: "tool" as const, messageID: "msg_unit", id: "call_known" },
-        effect: "allow" as const,
+    // Raw slack_read_channel and slack_read_thread follow the person's rules for every channel id, including D…
+    // and group direct messages; direct feeds use direct_list and direct_thread_read for channel-only guarantees.
+    for (const channel of ["C0AAWORK01", "D0AAKAI001", "G0AAGRP001"]) {
+      for (const tool of ["slack_read_channel", "slack_read_thread"]) {
+        const event = {
+          sessionID: "ses_unit",
+          agent: "build",
+          action: toolAction(serverName("work"), tool),
+          resources: ["*"],
+          metadata: { input: { channel_id: channel } },
+          source: { type: "tool" as const, messageID: "msg_unit", id: `call_${channel}` },
+          effect: "allow" as const,
+        }
+        await plugin.evaluate(event)
+        assert.equal(event.effect, "allow", `${tool} on ${channel} follows the person's rules`)
       }
-      await plugin.evaluate(knownRead)
-      assert.equal(knownRead.effect, "allow", `${tool} follows the person's rules for a known channel`)
-      const directRead = {
-        sessionID: "ses_unit",
-        agent: "build",
-        action: toolAction(serverName("work"), tool),
-        resources: ["*"],
-        metadata: { input: { channel_id: "D0AAKAI001" } },
-        source: { type: "tool" as const, messageID: "msg_unit", id: "call_dm" },
-        effect: "allow" as const,
-      }
-      await plugin.evaluate(directRead)
-      assert.equal(directRead.effect, "ask", `${tool} forces ask for a direct message`)
     }
-    // Group DM discovered via conversations.info forces ask even with a G… id.
-    plugin.conversations.remember("work", "ses_unit", { id: "G0AAGRP001", kind: "mpim", name: "mpdm-ana--kai--lee-1", archived: false })
-    const mpimRead = {
-      sessionID: "ses_unit",
-      agent: "build",
-      action: toolAction(serverName("work"), "slack_read_channel"),
-      resources: ["*"],
-      metadata: { input: { channel_id: "G0AAGRP001" } },
-      source: { type: "tool" as const, messageID: "msg_unit", id: "call_mpim" },
-      effect: "allow" as const,
-    }
-    await plugin.evaluate(mpimRead)
-    assert.equal(mpimRead.effect, "ask", "group DM forces ask")
   } finally {
     await plugin.dispose()
   }
@@ -483,7 +456,7 @@ test("workspace switching resolves aliases explicitly, refuses an implicit defau
   }
 })
 
-test("delete, edit, schedule and send refuse an allow-only or declined commit with a valid synthetic plan and run only on approval", async () => {
+test("delete, edit, schedule and send run under an allow rule, refuse a declined ask, and replay their plan", async () => {
   const cases = [
     { action: "slack.delete", plan: "plan_delete", commit: "delete", input: ACTION_INPUTS["plan_delete"]! },
     { action: "slack.edit", plan: "plan_edit", commit: "edit", input: ACTION_INPUTS["plan_edit"]! },
@@ -505,12 +478,10 @@ test("delete, edit, schedule and send refuse an allow-only or declined commit wi
       const committed = await allowOnly.callRpc(entry.commit, { planId: preview.planId })
       assert.ok(committed !== undefined, `${entry.commit} ran after its fresh ask`)
       const question = allowOnly.asked.slice(before).find((ask) => ask.action === `slack.${entry.commit}`)
-      assert.ok(question !== undefined, `${entry.commit} asked the person freshly despite the allow rule`)
-      assert.equal(question.save, undefined, "a forced RPC question offers no saved answer")
-      const metadata = question.metadata as { readonly required?: unknown; readonly input?: unknown } | undefined
-      assert.equal(metadata?.required, true, `${entry.commit} question carries metadata.required`)
-      assert.equal(typeof metadata?.input, "object", `${entry.commit} question carries its input summary`)
-      assert.equal(mutations(allowFake).reduce((sum, count) => sum + count, 0), 1, `${entry.commit} wrote once after the ask`)
+      assert.ok(question !== undefined, `${entry.commit} passes the host gate under the allow rule`)
+      assert.notEqual((question.metadata as { readonly required?: unknown } | undefined)?.required, true, `${entry.commit} is allowed by default under all`)
+      assert.equal(typeof (question.metadata as { readonly input?: unknown } | undefined)?.input, "object", `${entry.commit} gate carries its input summary`)
+      assert.equal(mutations(allowFake).reduce((sum, count) => sum + count, 0), 1, `${entry.commit} wrote once`)
     } finally {
       await allowOnly.dispose()
     }
@@ -580,8 +551,8 @@ test("every action plan binds the verified workspace and Slack user, and a same-
       `${action.id} refuses a same-workspace reauth before writing`,
     )
     assert.deepEqual(
-      [fake.marks.length, fake.posts.length, fake.invites.length, fake.shares.length, fake.deletes.length, fake.edits.length, fake.scheduled.length, fake.reactions.length, fake.invoked.length, revoked],
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      [fake.marks.length, fake.posts.length, fake.invites.length, fake.shares.length, fake.deletes.length, fake.edits.length, fake.scheduled.length, fake.reactions.length, fake.topics.length, fake.archived.length, fake.deletedScheduled.length, fake.invoked.length, revoked],
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       `${action.id} wrote nothing after the reauth`,
     )
   }
@@ -660,7 +631,7 @@ test("the shipped skills name only declared tools and actions, and the sign-in a
   assert.match(accounts, /_Sent by an agent on your behalf\._/)
   assert.match(accounts, /registration guidance only to an administrator/)
   const security = read("docs/security.md")
-  assert.match(security, /A non-read call over RPC needs a confirmation/)
+  assert.match(security, /A non-read call over RPC passes the host permission gate/)
   assert.match(security, /https:\/\/mcp\.slack\.com\/mcp/)
   assert.match(security, /https:\/\/slack\.com\/api\//)
   const slackSkill = read("skills/slack/SKILL.md")

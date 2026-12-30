@@ -32,12 +32,13 @@ Two ways into Slack, both with the account's own sign-in:
   revision or resolved credential value, rechecked after async resolution and `auth.test`; broker mode derives an opaque
   `access:<sha256>` revision from the broker token and rechecks it after `auth.test`. The eight tool-backed actions run
   Slack's own tool after their commit has asked once. The guard lets exactly that inner call through without a second
-  question, and a direct call to such a tool asks every time.
+  question when the access setting or the person's rules ask for one.
 - **Slack's Web API.** `probe`, `mentions_list`, `direct_list`, the reactions, the edit, the schedule, broker-mode
   channel listing/history reads and the plans and commits of the actions that have no vendor tool use `auth.test`,
   `assistant.search.context`, `conversations.history`, `conversations.mark`, `conversations.invite`,
-  `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `reactions.add`, `reactions.remove`, `chat.delete`,
-  `conversations.open`, `conversations.info`, `conversations.replies`, `users.conversations`, `users.info` and
+  `conversations.setTopic`, `conversations.archive`, `chat.postMessage`, `chat.update`, `chat.scheduleMessage`,
+  `chat.deleteScheduledMessage`, `reactions.add`, `reactions.remove`, `chat.delete`, `conversations.open`,
+  `conversations.info`, `conversations.replies`, `users.conversations`, `users.info`, `users.list` and
   `files.completeUploadExternal` at `https://slack.com/api/`. They resolve the alias's MCP sign-in through
   `ctx.integration.connection` (OpenCode refreshes it near expiry) and put the access token in one `Authorization`
   header. `src/provider/web.ts` is the only module that reads it; it is never returned, stored, logged or put in an

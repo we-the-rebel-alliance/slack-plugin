@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.16 (2026-12-30)
+
+- Updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (`cccf84a31421717b335bde9f7d06bf86e5a863ec`): permissions are allowed by default under `options.access: "all"`, `ask-changes` asks for mutating methods, `read-only` refuses them, and `effect: "deny"` and user OpenCode rules always apply.
+- Removes the per-method `effect: "ask"` overrides and the MCP conversation-kind classifier; sensitive reads and raw action-backed tools now follow the person's access setting and OpenCode rules.
+- Adds the `slack.users` snapshot source (`users_snapshot`, via `users.list` with `users:read`) so a reader can list a workspace's people without messages.
+- Adds three previewed actions: `slack.schedule-delete` (`chat.deleteScheduledMessage`), `slack.channel-topic` (`conversations.setTopic`) and `slack.channel-archive` (`conversations.archive`), each using scopes the plugin already requests.
+
 ## 0.0.15 (2026-12-28)
 
 - Routes background source reads (`events_list`, `thread_read`, `channels_list`, `channels_snapshot`, `mentions_list`, `direct_list`, `direct_thread_read`, and `probe` for the four sources) and `status` through the host's optional `serviceRead` capability when available, keeping interactive conversation calls on the existing path.

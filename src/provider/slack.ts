@@ -30,6 +30,7 @@ import type {
   SlackProvider,
   SlackUser,
   ThreadRead,
+  UserListing,
   ToolAnswer,
   ToolCall,
 } from "./types.ts"
@@ -47,6 +48,10 @@ const WORKSPACE_CHANNEL_TYPES = "public_channel,private_channel"
 const LIST_PAGES = 5
 const MAX_OPTIONS = 64
 const DISCOVER_PAGES = 10
+/** The most pages and people one `users.list` directory read follows and answers. */
+const USER_LIST_PAGES = 5
+const USER_LIST_PAGE = 200
+const MAX_USERS = 500
 
 /** Opaque digest of the current broker access token, matching `web.ts`'s `access:<sha256>` revision format. */
 function brokerRevision(token: string): string {
@@ -92,6 +97,16 @@ function userOf(body: Readonly<Record<string, unknown>>, id: string): SlackUser 
   const profile = isRecord(user["profile"]) ? user["profile"] : {}
   const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(user["real_name"]) ?? nameOf(user["name"])
   return { id, deleted: user["deleted"] === true, ...(name === undefined ? {} : { name }) }
+}
+
+/** One person in a `users.list` member entry, or undefined when the entry carries no usable user id. */
+function listedUserOf(entry: unknown): SlackUser | undefined {
+  if (!isRecord(entry)) return undefined
+  const id = entry["id"]
+  if (typeof id !== "string" || !USER_ID.test(id)) return undefined
+  const profile = isRecord(entry["profile"]) ? entry["profile"] : {}
+  const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(entry["real_name"]) ?? nameOf(entry["name"])
+  return { id, deleted: entry["deleted"] === true, ...(name === undefined ? {} : { name }) }
 }
 
 /** The conversation in a `conversations.info` answer, or a refusal when Slack described another one. */
@@ -546,6 +561,55 @@ export function createSlackProvider(
 
     async user(alias, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackUser> {
       return userOf((await web(alias, "users.info", { user: id }, signal, undefined, sessionID)).body, id)
+    },
+
+    async listUsers(alias, signal, sessionID): Promise<UserListing> {
+      const seen = new Map<string, SlackUser>()
+      const used = new Set<string>()
+      let cursor: string | undefined
+      let truncated = false
+      for (let page = 0; page < USER_LIST_PAGES; page++) {
+        const params: Record<string, string> = {
+          limit: String(USER_LIST_PAGE),
+          ...(cursor === undefined ? {} : { cursor }),
+        }
+        const { body } = await web(alias, "users.list", params, signal, undefined, sessionID)
+        if (!Array.isArray(body["members"])) {
+          throw failure("UNAVAILABLE", `Slack's users.list returned no members list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.")
+        }
+        for (const entry of body["members"]) {
+          const person = listedUserOf(entry)
+          if (person === undefined || seen.has(person.id)) continue
+          if (seen.size >= MAX_USERS) {
+            truncated = true
+            break
+          }
+          seen.set(person.id, person)
+        }
+        if (truncated) break
+        const rawMeta = isRecord(body["response_metadata"]) ? body["response_metadata"] : {}
+        const next = text(rawMeta["next_cursor"]) ?? text(body["next_cursor"])
+        if (next === undefined) break
+        if (used.has(next) || page === USER_LIST_PAGES - 1) {
+          truncated = true
+          break
+        }
+        cursor = next
+        used.add(cursor)
+      }
+      return { users: [...seen.values()], truncated }
+    },
+
+    async setTopic(alias, input: { readonly channel: string; readonly topic: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      await web(alias, "conversations.setTopic", { channel: input.channel, topic: input.topic }, signal, undefined, sessionID)
+    },
+
+    async archiveChannel(alias, input: { readonly channel: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      await web(alias, "conversations.archive", { channel: input.channel }, signal, { accept: ["already_archived"] }, sessionID)
+    },
+
+    async deleteScheduledMessage(alias, input: { readonly channel: string; readonly scheduledMessageId: string }, signal?: AbortSignal, sessionID?: string): Promise<void> {
+      await web(alias, "chat.deleteScheduledMessage", { channel: input.channel, scheduled_message_id: input.scheduledMessageId }, signal, undefined, sessionID)
     },
 
     async conversation(alias, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackConversation> {

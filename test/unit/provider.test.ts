@@ -244,6 +244,64 @@ test("a scope the app does not offer is a provider-admin shortfall, never a sign
   }
 })
 
+test("listUsers reads users.list pages, keeps valid people and reports the next page", async () => {
+  const seen: { url: string; body: Record<string, string> }[] = []
+  let page = 0
+  const stub = (async (url: string, init: RequestInit) => {
+    seen.push({ url, body: Object.fromEntries(new URLSearchParams(String(init.body))) })
+    page += 1
+    const body =
+      page === 1
+        ? { ok: true, members: [{ id: "U0AAKAI001", name: "kai", profile: { display_name: "Kai Mensah" }, deleted: false }, { id: "bad" }], response_metadata: { next_cursor: "next_page" } }
+        : { ok: true, members: [{ id: "U0AAOLD001", name: "old", deleted: true }], response_metadata: { next_cursor: "" } }
+    return { status: 200, headers: { get: () => null }, json: async () => body }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  const listed = await withFetch(stub, () => provider.listUsers("work"))
+  assert.deepEqual(listed, {
+    users: [
+      { id: "U0AAKAI001", name: "Kai Mensah", deleted: false },
+      { id: "U0AAOLD001", name: "old", deleted: true },
+    ],
+    truncated: false,
+  })
+  assert.equal(seen.length, 2)
+  assert.equal(seen[0]?.url, "https://slack.com/api/users.list")
+  assert.equal(seen[0]?.body["limit"], "200")
+  assert.equal(seen[1]?.body["cursor"], "next_page")
+})
+
+test("listUsers refuses a page without a members list", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await assert.rejects(() => withFetch(stub, () => provider.listUsers("work")), /UNAVAILABLE: Slack's users\.list returned no members list/)
+})
+
+test("setTopic, archiveChannel and deleteScheduledMessage call their Web API methods with Slack's parameter names", async () => {
+  const seen: { url: string; body: Record<string, string> }[] = []
+  const stub = (async (url: string, init: RequestInit) => {
+    seen.push({ url, body: Object.fromEntries(new URLSearchParams(String(init.body))) })
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true }) }
+  }) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, async () => {
+    await provider.setTopic("work", { channel: "C0AAWORK01", topic: "Queue migration in progress" })
+    await provider.archiveChannel("work", { channel: "C0AAWORK01" })
+    await provider.deleteScheduledMessage("work", { channel: "C0AAWORK01", scheduledMessageId: "Q0AASCHED01" })
+  })
+  assert.deepEqual(seen, [
+    { url: "https://slack.com/api/conversations.setTopic", body: { channel: "C0AAWORK01", topic: "Queue migration in progress" } },
+    { url: "https://slack.com/api/conversations.archive", body: { channel: "C0AAWORK01" } },
+    { url: "https://slack.com/api/chat.deleteScheduledMessage", body: { channel: "C0AAWORK01", scheduled_message_id: "Q0AASCHED01" } },
+  ])
+})
+
+test("archiveChannel treats already_archived as its answer", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "already_archived" }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await withFetch(stub, () => provider.archiveChannel("work", { channel: "C0AAWORK01" }))
+})
+
 test("webCall maps a network failure to UNAVAILABLE", async () => {
   const stub = (async () => {
     throw new Error("connect ECONNREFUSED")

@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/slack-plugin",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "private": true,
   "description": "OpenCode plugin for Slack: search and read messages, threads, channels, people, canvases, lists and files, with several workspaces at once",
   "keywords": [
@@ -97,7 +97,7 @@
             "read-only"
           ],
           "default": "all",
-          "description": "How much the plugin's methods may do: everything, ask before changes, or reads only."
+          "description": "How much Slack may do without asking: everything, ask before changes, or reads only. Every non-denied tool follows the person's OpenCode permission rules; a method marked deny is always off."
         },
         "accounts": {
           "type": "object",
@@ -358,8 +358,7 @@
           "auth.test",
           "chat.postMessage"
         ],
-        "commits": "plan_reply",
-        "effect": "ask"
+        "commits": "plan_reply"
       },
       "plan_send": {
         "class": "read",
@@ -382,8 +381,7 @@
           "chat.postMessage",
           "files.completeUploadExternal"
         ],
-        "commits": "plan_send",
-        "effect": "ask"
+        "commits": "plan_send"
       },
       "plan_delete": {
         "class": "read",
@@ -404,8 +402,7 @@
           "conversations.replies",
           "chat.delete"
         ],
-        "commits": "plan_delete",
-        "effect": "ask"
+        "commits": "plan_delete"
       },
       "plan_mark_read": {
         "class": "read",
@@ -422,8 +419,7 @@
           "auth.test",
           "conversations.mark"
         ],
-        "commits": "plan_mark_read",
-        "effect": "ask"
+        "commits": "plan_mark_read"
       },
       "plan_channel_invite": {
         "class": "read",
@@ -442,8 +438,7 @@
           "auth.test",
           "conversations.invite"
         ],
-        "commits": "plan_channel_invite",
-        "effect": "ask"
+        "commits": "plan_channel_invite"
       },
       "plan_revoke": {
         "class": "read",
@@ -459,13 +454,11 @@
         "operations": [
           "auth.test"
         ],
-        "commits": "plan_revoke",
-        "effect": "ask"
+        "commits": "plan_revoke"
       },
       "mcp:slack_add_list_record": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_add_reaction": {
         "class": "write",
@@ -478,23 +471,19 @@
       },
       "mcp:slack_create_canvas": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_create_conversation": {
         "class": "share",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_create_list": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_get_file_upload_url": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_get_reactions": {
         "class": "read",
@@ -510,8 +499,7 @@
       },
       "mcp:slack_read_canvas": {
         "class": "read",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_read_channel": {
         "class": "read",
@@ -519,13 +507,11 @@
       },
       "mcp:slack_read_file": {
         "class": "read",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_read_list": {
         "class": "read",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_read_thread": {
         "class": "read",
@@ -554,8 +540,7 @@
       },
       "mcp:slack_search_public_and_private": {
         "class": "read",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_search_users": {
         "class": "read",
@@ -573,18 +558,15 @@
       },
       "mcp:slack_update_canvas": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_update_list": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "mcp:slack_update_list_record": {
         "class": "write",
-        "accounts": "optional",
-        "effect": "ask"
+        "accounts": "optional"
       },
       "plan_react": {
         "class": "read",
@@ -601,8 +583,7 @@
           "auth.test",
           "reactions.add"
         ],
-        "commits": "plan_react",
-        "effect": "ask"
+        "commits": "plan_react"
       },
       "plan_unreact": {
         "class": "read",
@@ -619,8 +600,7 @@
           "auth.test",
           "reactions.remove"
         ],
-        "commits": "plan_unreact",
-        "effect": "ask"
+        "commits": "plan_unreact"
       },
       "plan_edit": {
         "class": "read",
@@ -641,8 +621,7 @@
           "conversations.replies",
           "chat.update"
         ],
-        "commits": "plan_edit",
-        "effect": "ask"
+        "commits": "plan_edit"
       },
       "plan_schedule": {
         "class": "read",
@@ -663,8 +642,7 @@
           "conversations.info",
           "chat.scheduleMessage"
         ],
-        "commits": "plan_schedule",
-        "effect": "ask"
+        "commits": "plan_schedule"
       },
       "plan_channel_create": {
         "class": "read",
@@ -682,8 +660,7 @@
           "auth.test",
           "slack_create_conversation"
         ],
-        "commits": "plan_channel_create",
-        "effect": "ask"
+        "commits": "plan_channel_create"
       },
       "plan_canvas_create": {
         "class": "read",
@@ -700,8 +677,7 @@
           "auth.test",
           "slack_create_canvas"
         ],
-        "commits": "plan_canvas_create",
-        "effect": "ask"
+        "commits": "plan_canvas_create"
       },
       "plan_canvas_update": {
         "class": "read",
@@ -719,8 +695,7 @@
           "auth.test",
           "slack_update_canvas"
         ],
-        "commits": "plan_canvas_update",
-        "effect": "ask"
+        "commits": "plan_canvas_update"
       },
       "plan_list_create": {
         "class": "read",
@@ -737,8 +712,7 @@
           "auth.test",
           "slack_create_list"
         ],
-        "commits": "plan_list_create",
-        "effect": "ask"
+        "commits": "plan_list_create"
       },
       "plan_list_update": {
         "class": "read",
@@ -756,8 +730,7 @@
           "auth.test",
           "slack_update_list"
         ],
-        "commits": "plan_list_update",
-        "effect": "ask"
+        "commits": "plan_list_update"
       },
       "plan_list_record_add": {
         "class": "read",
@@ -775,8 +748,7 @@
           "auth.test",
           "slack_add_list_record"
         ],
-        "commits": "plan_list_record_add",
-        "effect": "ask"
+        "commits": "plan_list_record_add"
       },
       "plan_list_record_update": {
         "class": "read",
@@ -794,8 +766,7 @@
           "auth.test",
           "slack_update_list_record"
         ],
-        "commits": "plan_list_record_update",
-        "effect": "ask"
+        "commits": "plan_list_record_update"
       },
       "plan_file_upload_url": {
         "class": "read",
@@ -812,8 +783,7 @@
           "auth.test",
           "slack_get_file_upload_url"
         ],
-        "commits": "plan_file_upload_url",
-        "effect": "ask"
+        "commits": "plan_file_upload_url"
       },
       "channels_snapshot": {
         "class": "read",
@@ -822,6 +792,67 @@
           "users.conversations",
           "slack_list_user_channels"
         ]
+      },
+      "users_snapshot": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "users.list"
+        ]
+      },
+      "plan_schedule_delete": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.info"
+        ],
+        "plans": true
+      },
+      "schedule_delete": {
+        "class": "delete",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "chat.deleteScheduledMessage"
+        ],
+        "commits": "plan_schedule_delete"
+      },
+      "plan_channel_topic": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.info"
+        ],
+        "plans": true
+      },
+      "channel_topic": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.setTopic"
+        ],
+        "commits": "plan_channel_topic"
+      },
+      "plan_channel_archive": {
+        "class": "read",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.info"
+        ],
+        "plans": true
+      },
+      "channel_archive": {
+        "class": "write",
+        "accounts": "optional",
+        "operations": [
+          "auth.test",
+          "conversations.archive"
+        ],
+        "commits": "plan_channel_archive"
       }
     },
     "sources": [
@@ -844,6 +875,28 @@
         ],
         "signals": [
           "bus"
+        ],
+        "private": true,
+        "cost": {
+          "class": "free"
+        },
+        "maxBytes": 65536
+      },
+      {
+        "id": "slack.users",
+        "kind": "snapshot",
+        "category": "chat",
+        "output": "table",
+        "method": "users_snapshot",
+        "input": {
+          "source": "users"
+        },
+        "service": {
+          "id": "slack.messages",
+          "label": "Slack"
+        },
+        "operations": [
+          "users.list"
         ],
         "private": true,
         "cost": {
@@ -2659,6 +2712,219 @@
           ],
           "additionalProperties": false
         }
+      },
+      {
+        "id": "slack.schedule-delete",
+        "title": "Delete scheduled message",
+        "description": "Delete a scheduled message before Slack posts it.",
+        "reversible": false,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace",
+            "slack.direct"
+          ]
+        },
+        "effects": [
+          "local"
+        ],
+        "preview": "plan_schedule_delete",
+        "commit": "schedule_delete",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            },
+            "channel_id": {
+              "type": "string",
+              "title": "Conversation",
+              "pattern": "^[CDG][A-Z0-9]{8,12}$",
+              "description": "The channel (C…, G…) or direct message (D…) the message was scheduled in"
+            },
+            "scheduled_id": {
+              "type": "string",
+              "title": "Scheduled message",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "The scheduled message id that plan_schedule or schedule answered as scheduled_id"
+            }
+          },
+          "required": [
+            "channel_id",
+            "scheduled_id"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "scheduled_id": {
+              "type": "string"
+            },
+            "deleted": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "scheduled_id",
+            "deleted",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.channel-topic",
+        "title": "Set channel topic",
+        "description": "Change the topic of an existing public or private Slack channel.",
+        "reversible": false,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "effects": [
+          "local"
+        ],
+        "preview": "plan_channel_topic",
+        "commit": "channel_topic",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            },
+            "channel": {
+              "type": "string",
+              "title": "Channel",
+              "pattern": "^[CG][A-Z0-9]{8,12}$",
+              "description": "An existing public (C…) or private (G…) channel id"
+            },
+            "topic": {
+              "type": "string",
+              "title": "Topic",
+              "minLength": 1,
+              "maxLength": 250,
+              "description": "The channel's new topic"
+            }
+          },
+          "required": [
+            "channel",
+            "topic"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "topic": {
+              "type": "string"
+            },
+            "updated": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "topic",
+            "updated",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "slack.channel-archive",
+        "title": "Archive channel",
+        "description": "Archive an existing public or private Slack channel.",
+        "reversible": false,
+        "appliesTo": {
+          "sources": [
+            "slack.workspace"
+          ]
+        },
+        "effects": [
+          "local"
+        ],
+        "preview": "plan_channel_archive",
+        "commit": "channel_archive",
+        "input": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "title": "Account",
+              "description": "The account alias, such as work; omit it when the plugin has one account."
+            },
+            "channel": {
+              "type": "string",
+              "title": "Channel",
+              "pattern": "^[CG][A-Z0-9]{8,12}$",
+              "description": "An existing public (C…) or private (G…) channel id"
+            }
+          },
+          "required": [
+            "channel"
+          ],
+          "additionalProperties": false
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "channel_id": {
+              "type": "string"
+            },
+            "archived": {
+              "type": "boolean"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          },
+          "required": [
+            "account",
+            "channel_id",
+            "archived",
+            "trust"
+          ],
+          "additionalProperties": false
+        }
       }
     ],
     "events": {
@@ -2672,7 +2938,7 @@
     "@opencode/plugin": "2.6.7",
     "@opencode/sdk": "2.6.7",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.2",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

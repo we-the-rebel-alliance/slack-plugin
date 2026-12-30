@@ -9,6 +9,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import {
   READ_SCOPES,
+  USERS_READ_SCOPES,
 } from "../defaults.ts"
 import type { SlackOptions } from "../options.ts"
 import { withBrokerScopes } from "../provider/broker.ts"
@@ -20,6 +21,8 @@ import { accountsHandler } from "./accounts.ts"
 import { channelInviteHandler, planChannelInviteHandler } from "./channel-invite.ts"
 import { channelsListHandler } from "./channels-list.ts"
 import { channelsSnapshotHandler } from "./channels-snapshot.ts"
+import { channelArchiveHandler, planChannelArchiveHandler } from "./channel-archive.ts"
+import { channelTopicHandler, planChannelTopicHandler } from "./channel-topic.ts"
 import { deleteHandler, planDeleteHandler } from "./delete.ts"
 import { directListHandler } from "./direct-list.ts"
 import { editHandler, planEditHandler } from "./edit.ts"
@@ -31,9 +34,11 @@ import { planReactHandler, planUnreactHandler, reactHandler, unreactHandler } fr
 import { planReplyHandler, replyHandler } from "./reply.ts"
 import { planRevokeHandler, revokeHandler } from "./revoke.ts"
 import { planScheduleHandler, scheduleHandler } from "./schedule.ts"
+import { planScheduleDeleteHandler, scheduleDeleteHandler } from "./schedule-delete.ts"
 import { planSendHandler, sendHandler } from "./send.ts"
 import { statusHandler } from "./status.ts"
 import { directThreadReadHandler, threadReadHandler } from "./thread-read.ts"
+import { usersSnapshotHandler } from "./users-snapshot.ts"
 import {
   canvasCreateHandler,
   canvasUpdateHandler,
@@ -79,7 +84,7 @@ export interface HandlerContext {
   readonly onStatuses?: ((accounts: readonly AccountStatus[]) => void | Promise<void>) | undefined
 }
 
-const PROBE_SOURCES = new Set(["workspace", "mentions", "direct", "channels"])
+const PROBE_SOURCES = new Set(["workspace", "mentions", "direct", "channels", "users"])
 
 function background(handler: MethodHandler, scopesForInput: (input: Readonly<Record<string, unknown>>) => readonly string[] | undefined): MethodHandler {
   return {
@@ -143,7 +148,14 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     list_record_update: listRecordUpdateHandler(context),
     plan_file_upload_url: planFileUploadUrlHandler(context),
     file_upload_url: fileUploadUrlHandler(context),
+    plan_schedule_delete: planScheduleDeleteHandler(context),
+    schedule_delete: scheduleDeleteHandler(context),
+    plan_channel_topic: planChannelTopicHandler(context),
+    channel_topic: channelTopicHandler(context),
+    plan_channel_archive: planChannelArchiveHandler(context),
+    channel_archive: channelArchiveHandler(context),
     channels_snapshot: channelsSnapshotHandler(context),
+    users_snapshot: usersSnapshotHandler(context),
   }
   return {
     ...handlers,
@@ -158,5 +170,6 @@ export function createHandlers(context: HandlerContext): HandlerTable {
     direct_list: background(handlers.direct_list, () => READ_SCOPES),
     direct_thread_read: background(handlers.direct_thread_read, () => READ_SCOPES),
     channels_snapshot: background(handlers.channels_snapshot, () => READ_SCOPES),
+    users_snapshot: background(handlers.users_snapshot, () => USERS_READ_SCOPES),
   }
 }

@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.15",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.16",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -21,7 +21,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 <!-- generated:configuration -->
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do: everything, ask before changes, or reads only. |
+| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much Slack may do without asking: everything, ask before changes, or reads only. Every non-denied tool follows the person's OpenCode permission rules; a method marked deny is always off. |
 | `accounts` | object | none | One profile per account alias. Each alias is one Slack workspace with its own sign-in. |
 | `oauth` | object | none | The Slack app the sign-ins use. Set client_id here, or paste it in /connect under "Slack app client ID". |
 | `events` | object | none | What the workspace source reads when a call names no channels. When empty, all joined public and private channels are read except excludeChannels. |
@@ -118,13 +118,13 @@ narrowed to `events.channels` when it is set. `groups:history` is a default scop
 the box; an older sign-in without it receives `SCOPE_MISSING` and a shortfall. `channels:write` and `groups:write` are default: the `slack.channel-create`
 commit runs Slack's `slack_create_conversation` tool with them to create a channel and invite people to it, the
 `channel_invite` commit uses them to invite people to a channel that already exists, and the `mark_read` commit uses them
-for a channel. The four raw send tools stay denied and the action-backed raw mutation tools ask every time on direct calls; these scopes serve their declared actions. `im:write` and `mpim:write` are default scopes too.
+for a channel. The four raw send tools stay denied and the action-backed raw mutation tools follow the access setting and OpenCode rules; these scopes serve their declared actions. `im:write` and `mpim:write` are default scopes too.
 
 ## Access
 
 The plugin's `access` is `all` (the default), `ask-changes` or `read-only`. It is the ceiling; no option widens it. A
 method's `effect: deny` is denied at every level, `all` included, until a later allow rule names it for one agent or
-tool; an `effect: ask` read asks freshly every time with `metadata.required: true` and no saved answer. `allowUntestedHost` is accepted and has no effect. Another OpenCode release starts and is reported as untested by status; only a missing required host function refuses, and names it.
+tool; under `all` every non-denied method follows the person's OpenCode rules, `ask-changes` asks for mutating methods, and `read-only` refuses them. `allowUntestedHost` is accepted and has no effect. Another OpenCode release starts and is reported as untested by status; only a missing required host function refuses, and names it.
 
 An account's `access` is the person's sign-in choice, separate from the plugin's access: `read` asks Slack for the read
 scopes only, and `write` (the default) asks for the read and write scopes. A host shows the choice and may preselect it;

@@ -1206,6 +1206,106 @@
           "trust": "untrusted"
         }
       }
+    },
+    "slack.users": {
+      "snapshot": {
+        "input": {
+          "source": "users",
+          "account": "work"
+        },
+        "answer": {
+          "account": "work",
+          "data": {
+            "columns": [
+              {
+                "key": "id",
+                "label": "<redacted:personal>"
+              },
+              {
+                "key": "name",
+                "label": "<redacted:personal>"
+              },
+              {
+                "key": "deleted",
+                "label": "<redacted:personal>"
+              }
+            ],
+            "rows": [
+              {
+                "id": "U0AAANA001",
+                "name": "<redacted:personal>",
+                "deleted": false
+              },
+              {
+                "id": "U0AAKAI001",
+                "name": "<redacted:personal>",
+                "deleted": false
+              },
+              {
+                "id": "U0AAJOR003",
+                "name": "<redacted:personal>",
+                "deleted": false
+              },
+              {
+                "id": "U0AALEE001",
+                "name": "<redacted:personal>",
+                "deleted": false
+              },
+              {
+                "id": "U0AAOLD001",
+                "name": "<redacted:personal>",
+                "deleted": true
+              }
+            ],
+            "truncated": false
+          },
+          "asOf": "2026-11-20T09:00:00.000Z",
+          "trust": "untrusted"
+        }
+      },
+      "probe": {
+        "input": {
+          "source": "users",
+          "account": "work"
+        },
+        "answer": {
+          "source": "users",
+          "account": "work",
+          "owner": {
+            "id": "slack:U0AAANA001",
+            "label": "<redacted:personal>",
+            "orgs": [
+              {
+                "id": "slack-team:T0AAWORK01",
+                "label": "<redacted:personal>"
+              }
+            ]
+          },
+          "scopes": [
+            "channels:history",
+            "channels:read",
+            "channels:write",
+            "chat:write",
+            "files:write",
+            "groups:history",
+            "groups:read",
+            "groups:write",
+            "im:history",
+            "im:read",
+            "im:write",
+            "mpim:history",
+            "mpim:read",
+            "mpim:write",
+            "reactions:write",
+            "search:read.public",
+            "search:read.private",
+            "search:read.im",
+            "search:read.mpim",
+            "users:read"
+          ],
+          "trust": "untrusted"
+        }
+      }
     }
   },
   "events": {
@@ -1214,7 +1314,7 @@
     ],
     "status": {
       "name": "slack",
-      "version": "0.0.15",
+      "version": "0.0.16",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",
@@ -1912,6 +2012,92 @@
           "trust": "untrusted"
         }
       }
+    },
+    {
+      "id": "slack.schedule-delete",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "scheduled_id": "Q0AASCHED01",
+            "deleted": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Delete the scheduled message Q0AASCHED01 in #research, 3 members, as the account's own Slack user.",
+            "Slack will not post it, and nobody is notified."
+          ],
+          "cost": "Deleting a scheduled message is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "scheduled_id": "Q0AASCHED01",
+          "deleted": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.channel-topic",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "topic": "Queue migration in progress",
+            "updated": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Set the topic of #research, 3 members as the account's own Slack user.",
+            "Topic (27 chars): Queue migration in progress",
+            "Everyone in #research, 3 members sees the new topic."
+          ],
+          "cost": "Setting a topic is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "topic": "Queue migration in progress",
+          "updated": true,
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "slack.channel-archive",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "channel_id": "C0AAWORK01",
+            "archived": true,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Archive #research, 3 members as the account's own Slack user.",
+            "An archived channel leaves the channel list for its members, and its history stays readable in Slack."
+          ],
+          "cost": "Archiving a channel is free; Slack's own rate limits apply.",
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "channel_id": "C0AAWORK01",
+          "archived": true,
+          "trust": "untrusted"
+        }
+      }
     }
   ],
   "rpc": {
@@ -1998,6 +2184,17 @@
       "plan_file_upload_url": {
         "filename": "runbook.md",
         "length": 2048
+      },
+      "plan_schedule_delete": {
+        "channel_id": "C0AAWORK01",
+        "scheduled_id": "Q0AASCHED01"
+      },
+      "plan_channel_topic": {
+        "channel": "C0AAWORK01",
+        "topic": "Queue migration in progress"
+      },
+      "plan_channel_archive": {
+        "channel": "C0AAWORK01"
       }
     },
     "calls": [

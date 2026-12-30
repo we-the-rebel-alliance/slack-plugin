@@ -80,12 +80,20 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `plan_file_upload_url` | read | optional | `auth.test` |
 | `file_upload_url` | write | optional | `auth.test`, `slack_get_file_upload_url` |
 | `channels_snapshot` | read | optional | `users.conversations`, `slack_list_user_channels` |
+| `users_snapshot` | read | optional | `users.list` |
+| `plan_schedule_delete` | read | optional | `auth.test`, `conversations.info` |
+| `schedule_delete` | delete | optional | `auth.test`, `chat.deleteScheduledMessage` |
+| `plan_channel_topic` | read | optional | `auth.test`, `conversations.info` |
+| `channel_topic` | write | optional | `auth.test`, `conversations.setTopic` |
+| `plan_channel_archive` | read | optional | `auth.test`, `conversations.info` |
+| `channel_archive` | write | optional | `auth.test`, `conversations.archive` |
 
 ### Sources
 
 | Source | Kind | Reads or output | Method | Category | Private | Operations | Cost |
 |---|---|---|---|---|---|---|---|
 | `slack.channels` | snapshot | `table` | `channels_snapshot` | chat | true | `users.conversations`, `slack_list_user_channels` | free |
+| `slack.users` | snapshot | `table` | `users_snapshot` | chat | true | `users.list` | free |
 | `slack.workspace` | events | `message` | `events_list` | chat | true | `auth.test`, `assistant.search.context`, `conversations.info`, `conversations.history`, `slack_read_channel` | free |
 | `slack.mentions` | events | `message` | `mentions_list` | chat | true | `auth.test`, `assistant.search.context` | free |
 | `slack.direct` | events | `message` | `direct_list` | chat | true | `auth.test`, `assistant.search.context` | free |
@@ -112,13 +120,16 @@ The manifest in `package.json` is the source of truth; this page adds what each 
 | `slack.list-record-add` | local | `plan_list_record_add` | `list_record_add` |
 | `slack.list-record-update` | local | `plan_list_record_update` | `list_record_update` |
 | `slack.file-upload-url` | local | `plan_file_upload_url` | `file_upload_url` |
+| `slack.schedule-delete` | local | `plan_schedule_delete` | `schedule_delete` |
+| `slack.channel-topic` | local | `plan_channel_topic` | `channel_topic` |
+| `slack.channel-archive` | local | `plan_channel_archive` | `channel_archive` |
 
 ### Bus events
 
 `rpc.slack.changed`
 <!-- /generated:capabilities -->
 
-## The four sources
+## The five sources
 
 `slack.workspace` is the messages around a person: the configured channels, or every joined public and private channel
 when `events.channels` is empty (omitting `events.excludeChannels`). Its scope key is `channels`; `channels_list` suggests the values a person can
@@ -160,7 +171,12 @@ it is the snapshot a dashboard binds to when it needs the list of conversations 
 follows at most five pages and keeps at most 64 conversations, the most a scope confirm screen takes; when Slack still
 had more, the table's `truncated` is true, and it is never a guess at how many rows were left unread.
 
-All four sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor
+`slack.users` is the signed-in workspace's people directory, read with `users.list` and answered as the contract's
+`table` output: one row per person with their id, their display name (or id when Slack gave none) and whether Slack
+marks the account deactivated. The read follows at most five pages and keeps at most 500 people; when Slack still had
+more, the table's `truncated` is true. It reads no message and no profile field beyond the display name.
+
+All five sources are private and free. A message that holds a secret is refused for good (`refused[]`) and the cursor
 moves past it.
 
 ## The plugin's own methods
@@ -187,12 +203,19 @@ moves past it.
 | `plan_channel_invite` | `auth.test` | The preview of the `slack.channel-invite` action: it verifies the signed-in workspace and Slack user and shows the channel and the people it will invite. It invites nobody. |
 | `channel_invite` | `auth.test`; writes | `conversations.invite` for the planned one to 100 people in an existing public or private channel after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` after the write. |
 | `channels_snapshot` | the account's conversations | The `slack.channels` snapshot: one table row per conversation, with no message read. |
+| `users_snapshot` | `users.list` | The `slack.users` snapshot: one table row per person with id, name and deactivated flag, with no message read. |
 | `plan_react` and `react` | `auth.test` | The preview and commit of the `slack.react` action: the preview binds the verified workspace and Slack user and the commit checks them again before adding one emoji on one message with `reactions.add`. An already-given reaction is not an error, and is not claimed reversible. Emits `changed` for `slack.workspace` and `slack.direct`. |
 | `plan_unreact` and `unreact` | `auth.test` | The preview and commit of the `slack.unreact` action: the preview binds the verified workspace and Slack user and the commit checks them again before removing the account's own reaction with `reactions.remove`. An absent reaction is not an error, and is not claimed reversible. Emits `changed` for `slack.workspace` and `slack.direct`. |
 | `plan_edit` | `auth.test`, `conversations.replies`, `conversations.info`, `users.info` | The preview of the `slack.edit` action: the account's own message, its current and new text, and who can read it, bound to the verified workspace and Slack user. It changes nothing. |
 | `edit` | `auth.test`, `conversations.replies`; writes | `chat.update` for one of the account's own messages, after checking the same verified workspace and Slack user and reading it again. Emits `changed` for `slack.workspace` and `slack.direct`. |
 | `plan_schedule` | `auth.test`, `users.info`, `conversations.open`, `conversations.info` | The preview of the `slack.schedule` action: it resolves the conversation, binds the verified workspace and Slack user, names who it reaches, and shows the text and the time. It schedules nothing. |
 | `schedule` | `auth.test`; writes | `chat.scheduleMessage` for the planned text at the planned time, in the planned conversation only, after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_schedule_delete` | `auth.test`, `conversations.info` | The preview of the `slack.schedule-delete` action: it resolves the conversation, binds the verified workspace and Slack user, and shows the scheduled message id. It deletes nothing. |
+| `schedule_delete` | `auth.test`; writes | `chat.deleteScheduledMessage` for the planned scheduled message after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` and `slack.direct`. |
+| `plan_channel_topic` | `auth.test`, `conversations.info` | The preview of the `slack.channel-topic` action: it resolves the channel, binds the verified workspace and Slack user, and shows the exact new topic. It changes nothing. |
+| `channel_topic` | `auth.test`; writes | `conversations.setTopic` for the planned channel and topic after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace`. |
+| `plan_channel_archive` | `auth.test`, `conversations.info` | The preview of the `slack.channel-archive` action: it resolves the channel, binds the verified workspace and Slack user, and shows what archiving changes. It archives nothing. |
+| `channel_archive` | `auth.test`; writes | `conversations.archive` for the planned channel after checking the same verified workspace and Slack user. Emits `changed` for `slack.workspace` and `slack.channels`. |
 | `plan_channel_create` and `channel_create` | `auth.test` | The preview binds the verified workspace and Slack user; the commit checks them again and creates a channel and the people invited to it with Slack's create-conversation tool. Emits `changed` for `slack.workspace`. |
 | `plan_canvas_create`, `canvas_create`, `plan_canvas_update`, `canvas_update` | `auth.test` | The previews bind the verified workspace and Slack user; the commits check them again and use Slack's create-canvas and update-canvas tools. Each emits `changed` for `slack.workspace`. |
 | `plan_list_create`, `list_create`, `plan_list_update`, `list_update`, `plan_list_record_add`, `list_record_add`, `plan_list_record_update`, `list_record_update` | `auth.test` | The previews bind the verified workspace and Slack user; the commits check them again and use Slack's create-list, update-list, add-list-record and update-list-record tools. Each emits `changed` for `slack.workspace`. |
@@ -200,8 +223,8 @@ moves past it.
 
 ## The actions
 
-The plugin declares eighteen actions. Each is previewed by a read that writes nothing and answers a `planId`, then
-committed by a method that takes only that `planId` after the person confirms. The conversation, the words, the files
+The plugin declares twenty-one actions. Each is previewed by a read that writes nothing and answers a `planId`, then
+committed by a method that takes only that `planId` through the host permission gate. The conversation, the words, the files
 and the people a person confirms are the ones the commit uses: nothing an agent passes later can change them. Every
 preview verifies the exact Slack workspace and signed-in Slack user with `auth.test`, and stores both privately in the
 plan; every commit reads `auth.test` again and refuses unless both still match, including when the same alias is
@@ -219,7 +242,7 @@ with `"attribution": false` turns that line off for its alias alone. The person 
 same words with `chat.postMessage` as the account's own Slack user after rechecking the exact verified workspace and
 principal. The commit refuses a permalink from another workspace, and it answers the reply's ts and permalink.
 
-The action is `notify`, because a reply reaches other people, and its commit asks at every access level. The
+The action is `notify`, because a reply reaches other people, and its commit follows the access setting and OpenCode rules. The
 `chat:write` scope is a default, so a sign-in can post.
 
 ### Send
@@ -246,7 +269,7 @@ posts exactly the planned text with `chat.postMessage`, or shares the planned fi
 with `files.completeUploadExternal`, after checking the same exact verified Slack workspace and user the preview bound
 still hold. It answers the message's ts and permalink when Slack gives them.
 
-The action is `notify`, and its commit asks at every access level. It needs `chat:write`, `im:write` for a person and
+The action is `notify`, and its commit follows the access setting and OpenCode rules. It needs `chat:write`, `im:write` for a person and
 `files:write` for files; all three are default scopes.
 
 ### Delete
@@ -258,7 +281,7 @@ conversation, who it reached and the text. The commit, `delete`, takes only `{ p
 checks the same author and the exact previous text, refuses a message that changed since the preview, and deletes it
 with `chat.delete`.
 
-The action is `irreversible`, and its commit asks at every access level. Reading a message in a private channel uses
+The action is `irreversible`, and its commit follows the access setting and OpenCode rules. Reading a message in a private channel uses
 `groups:history`, which is a default scope; an older sign-in without it answers `SCOPE_MISSING`.
 
 ### Mark read
@@ -269,8 +292,8 @@ both and shows the conversation and ts, with nothing written. The commit, `mark_
 the same verified workspace and user, marks that same conversation read with `conversations.mark`, and answers the
 account, the channel, the ts, `marked_read: true` and `trust: "untrusted"`.
 
-The action is `local`, because it changes only the signed-in user's read state, and its commit asks at every access
-level. A public channel needs `channels:write`, a private one `groups:write`, and a direct or group message `im:write` or
+The action is `local`, because it changes only the signed-in user's read state, and its commit follows the access
+setting and OpenCode rules. A public channel needs `channels:write`, a private one `groups:write`, and a direct or group message `im:write` or
 `mpim:write`; all four are default scopes.
 
 ### Channel invite
@@ -282,8 +305,8 @@ only `{ planId }`, checks the same verified workspace and user, and invites exac
 `conversations.invite`. Slack refuses the whole list when any named person cannot join; a list of one person already in
 the channel is its answer, because that person is already there.
 
-The action is `notify`, because the people it names gain access and are notified, and its commit asks at every access
-level. A public channel needs `channels:write`, a private one `groups:write`; both are default scopes for a Read and
+The action is `notify`, because the people it names gain access and are notified, and its commit follows the access
+setting and OpenCode rules. A public channel needs `channels:write`, a private one `groups:write`; both are default scopes for a Read and
 write sign-in.
 
 ### React and unreact
@@ -319,15 +342,28 @@ takes only `{ planId }`, checks the same verified workspace and user, and schedu
 
 ### Channel, canvas and list changes
 
+`slack.schedule-delete` deletes a scheduled message before Slack posts it. Its input is the conversation id and the
+`scheduled_id` that `plan_schedule` or `schedule` answered. The preview, `plan_schedule_delete`, resolves the
+conversation, binds the verified workspace and Slack user, and shows the scheduled message; the commit,
+`schedule_delete`, checks the same verified workspace and user and calls `chat.deleteScheduledMessage`. It is `local`,
+and it needs `chat:write`.
+
 `slack.channel-create` creates a channel or group direct message and invites named people to it with Slack's
 create-conversation tool. Its input is the optional channel name, whether it is private, the people to invite (`U…` or
 `W…`), and optional `extra` vendor fields (for example group direct message options). It is `notify`: everyone invited
 gains access and is notified.
 
+`slack.channel-topic` sets an existing public or private channel's topic. Its input is the channel id and the new
+`topic` (at most 250 characters); `plan_channel_topic` resolves the channel, binds the verified workspace and Slack user
+and shows the exact topic, and `channel_topic` calls `conversations.setTopic`. It is `local`, and it needs
+`channels:write` for a public channel or `groups:write` for a private one. `slack.channel-archive` archives an existing
+channel; its input is the channel id, `plan_channel_archive` resolves it and explains the change, and `channel_archive`
+calls `conversations.archive`. It is `local` and needs the same write scopes.
+
 `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add` and
 `slack.list-record-update` change a canvas or a list through Slack's own tools. Each previews with a read that writes
 nothing and shows what changes (including content, field values, sections, columns, any `extra` vendor fields, and what
-is replaced or lost); each commit asks once in total and runs the alias's own tool. The commit carries exactly the parameter names the tool declares, and a plugin-side name maps to it once:
+is replaced or lost); each commit follows the access setting and OpenCode rules and runs the alias's own tool. The commit carries exactly the parameter names the tool declares, and a plugin-side name maps to it once:
 `slack_create_canvas` takes `{ title, content }`, `slack_update_canvas` takes `canvas_id` with `action` (`append`,
 `prepend` or `replace`) and `content`, `sections` and/or `extra`, `slack_create_list` takes `name` with optional
 `description` and `columns`, `slack_update_list` takes `list_id` with optional `name`, `description`, `columns` and
@@ -356,44 +392,44 @@ one so access can be decided per alias and per tool, and never registers or prox
 does: `slack_complete_file_upload` is `send` (with a channel it shares the file there), `slack_create_conversation` is
 `share` (it can grant up to 1000 people membership), `slack_send_message`, `slack_send_message_draft` and
 `slack_schedule_message` are `send`, and the rest are `read` or `write` as their names say. The raw reads pass
-through; the eight action-backed raw mutation tools carry `effect: "ask"` and ask every time on direct calls, the four
-raw send tools carry `effect: deny`, and the raw reaction tool follows its `write` class. Prefer the declared action for
+through; the eight action-backed raw mutation tools follow the access setting and the person's rules, the four raw
+send tools carry `effect: deny`, and the raw reaction tool follows its `write` class. Prefer the declared action for
 a mutation that has one: the commit runs the alias's own tool, so the tool's behaviour is Slack's and
-the confirmation and plan binding are the plugin's.
+the plan binding and single-use commit protection are the plugin's.
 
 The plugin's own `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`,
 `slack.list-update`, `slack.list-record-add`, `slack.list-record-update` and `slack.file-upload-url`
 actions are the confirmation in front of the tools those same entries declare. Each previews with a read that writes
-nothing, and its commit asks once in total and runs the alias's own tool. Slack's four raw send
-tools stay `effect: deny` (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and
+nothing, and its commit follows the access setting and OpenCode rules and runs the alias's own tool. Slack's four raw
+send tools stay `effect: deny` (`slack_send_message`, `slack_send_message_draft`, `slack_schedule_message` and
 `slack_complete_file_upload`); the eight action-backed raw mutation tools (`slack_create_canvas`, `slack_update_canvas`,
 `slack_create_list`, `slack_update_list`, `slack_add_list_record`, `slack_update_list_record`,
-`slack_create_conversation` and `slack_get_file_upload_url`) carry `effect: "ask"` and ask every time on
-direct calls; and `slack_add_reaction` is class `write` and follows the access level.
+`slack_create_conversation` and `slack_get_file_upload_url`) follow the access setting and user rules; and
+`slack_add_reaction` is class `write` and follows the access level.
 
 ### The raw mutation tools
 
 The four raw send, draft, schedule and file-share tools carry `effect: deny`, so they are denied at every access level,
-`all` included. The eight action-backed raw canvas, list, channel-creation and upload-address tools carry `effect: ask`
-and ask every time on direct calls. The send tools take any conversation id the model supplies, and
-their ask would show the words but not who receives them. The other eight bypass their typed action's preview and plan
-binding, so the same confirmation and single-use safety cannot be applied. The raw reaction tool follows its `write`
-class. For example `slack.send` resolves the conversation and names who the message reaches before the person confirms,
-and `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`, `slack.list-create`, `slack.list-update`,
-`slack.list-record-add`, `slack.list-record-update`, `slack.react` and `slack.file-upload-url` each preview then commit
-the exact plan.
+`all` included. The eight action-backed raw canvas, list, channel-creation and upload-address tools follow the access
+setting and OpenCode rules: `all` allows them, `ask-changes` asks for them and `read-only` refuses them. The send tools
+take any conversation id the model supplies, and a direct call would show the words but not who receives them. The
+other eight bypass their typed action's preview and plan binding, so the same single-use safety cannot be applied. The
+raw reaction tool follows its `write` class. For example `slack.send` resolves the conversation and names who the
+message reaches before the person confirms, and `slack.channel-create`, `slack.canvas-create`, `slack.canvas-update`,
+`slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update`, `slack.react` and
+`slack.file-upload-url` each preview then commit the exact plan.
 
 ### Creating a channel and inviting people
 
-The raw `slack_create_conversation` tool carries `effect: ask` and asks every time; to see more before deciding, use the plugin's own
+The raw `slack_create_conversation` tool follows the access setting and user rules; to see more before deciding, use the plugin's own
 `slack.channel-create` action. It previews the channel name, privacy, people and any extra vendor fields with
 `plan_channel_create`, then commits with `channel_create`, which runs the alias's own `slack_create_conversation` tool
 with the planned input. It is a
-`share`, so a person approves it as they do every change. The default sign-in scopes include `channels:write` for a
+`share`; it runs under the access setting and OpenCode rules. The default sign-in scopes include `channels:write` for a
 public channel and `groups:write` for a private one, which are the scopes Slack's MCP server needs to offer the tool.
 For a channel that already exists, the plugin's own `slack.channel-invite` action previews the channel and the people
-with `plan_channel_invite`, then invites them with `channel_invite` and `conversations.invite`. It is a `share` too: it
-asks at every access level and is off at `read-only`. Its commit answers the account, the channel id, the ids it invited
+with `plan_channel_invite`, then invites them with `channel_invite` and `conversations.invite`. It is a `share` too:
+it follows the access setting and OpenCode rules, and it is off at `read-only`. Its commit answers the account, the channel id, the ids it invited
 and `trust: "untrusted"`. Slack refuses the whole list when any named person cannot join, and the plugin reports that
 refusal; a call that names one person already in the channel is its answer, because that person is already there. If a
 tool is missing, call `status`: it lists a shortfall for each default scope the sign-in lacks, with what the account
@@ -403,17 +439,17 @@ does not offer, which its administrator adds from [`docs/slack-app-manifest.json
 ## The sensitive reads
 
 `slack_search_public_and_private`, `slack_read_file`, `slack_read_canvas` and `slack_read_list` are raw MCP tools that
-reach private content, files or documents. The plugin's table gives them `effect: ask`, so they ask freshly every time
-with `metadata.required: true` and no saved answer at every level, `all` included. A declined ask runs nothing.
-The own-account reads `mentions_list`, `direct_list` and `direct_thread_read` carry no `effect: ask` override so
-they read without prompting once connected, while keeping secret screening and binding checks. `events_list` and
-`thread_read` refuse direct and group direct messages (pointing to `direct_list` and `direct_thread_read`), and raw
-`slack_read_channel` and `slack_read_thread` force a question unless the id is already known as a channel.
+reach private content, files or documents. They follow the person's access setting and OpenCode rules, as do the
+own-account reads `mentions_list`, `direct_list` and `direct_thread_read`, while keeping secret screening and binding
+checks. `events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
+`direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` follow the person's rules for every
+conversation id.
 
 ## The bus
 
 The plugin emits `rpc.slack.changed` with `{ capability, account, reason }` for both `slack.workspace` and `slack.direct`
-after `mark_read`, `reply`, `send`, `delete`, `react`, `unreact`, `edit` or `schedule` writes, and for `slack.workspace`
-after `channel_invite`, `channel_create`, `canvas_create`, `canvas_update`, `list_create`, `list_update`,
-`list_record_add`, `list_record_update` or `file_upload_url` writes. It
-carries no content: an app re-reads the changed source for that account.
+after `mark_read`, `reply`, `send`, `delete`, `react`, `unreact`, `edit`, `schedule` or `schedule_delete` writes, for
+`slack.workspace` after `channel_invite`, `channel_create`, `channel_topic`, `channel_archive`, `canvas_create`,
+`canvas_update`, `list_create`, `list_update`, `list_record_add`, `list_record_update` or `file_upload_url` writes, and
+for `slack.channels` after `channel_archive` writes. It carries no content: an app re-reads the changed source for that
+account.

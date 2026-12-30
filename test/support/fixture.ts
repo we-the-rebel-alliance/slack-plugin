@@ -55,6 +55,9 @@ const LIST_UPDATE = { list_id: "F0AALIST001", name: "Rollout tasks and owners" }
 const LIST_RECORD_ADD = { list_id: "F0AALIST001", fields: { task: "Watch the lag", owner: "U0AAKAI001" } }
 const LIST_RECORD_UPDATE = { list_id: "F0AALIST001", record_id: "Rec0AARECORD1", fields: { task: "Watch the lag after the switch" } }
 const FILE_UPLOAD_URL = { filename: "runbook.md", length: 2048 }
+const SCHEDULE_DELETE = { channel_id: "C0AAWORK01", scheduled_id: "Q0AASCHED01" }
+const CHANNEL_TOPIC = { channel: "C0AAWORK01", topic: "Queue migration in progress" }
+const CHANNEL_ARCHIVE = { channel: "C0AAWORK01" }
 
 /** A valid synthetic preview followed by a declined RPC commit, for the four provider-reading confirmation paths. */
 async function declinedRpc(planMethod: string, commitMethod: string, input: Readonly<Record<string, unknown>>): Promise<{ method: string; ask: "denied"; expect: { code: string } }> {
@@ -197,7 +200,14 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
   const listRecordUpdateCommit = await run("list_record_update", { planId: "plan_fixture_list_record_update_1" }, "work", listRecordUpdatePreview)
   const fileUploadUrlPreview = await run("plan_file_upload_url", FILE_UPLOAD_URL)
   const fileUploadUrlCommit = await run("file_upload_url", { planId: "plan_fixture_file_upload_url_1" }, "work", fileUploadUrlPreview)
+  const scheduleDeletePreview = await run("plan_schedule_delete", SCHEDULE_DELETE)
+  const scheduleDeleteCommit = await run("schedule_delete", { planId: "plan_fixture_schedule_delete_1" }, "work", scheduleDeletePreview)
+  const channelTopicPreview = await run("plan_channel_topic", CHANNEL_TOPIC)
+  const channelTopicCommit = await run("channel_topic", { planId: "plan_fixture_channel_topic_1" }, "work", channelTopicPreview)
+  const channelArchivePreview = await run("plan_channel_archive", CHANNEL_ARCHIVE)
+  const channelArchiveCommit = await run("channel_archive", { planId: "plan_fixture_channel_archive_1" }, "work", channelArchivePreview)
   const channelsSnapshot = await run("channels_snapshot", { source: "channels" })
+  const usersSnapshot = await run("users_snapshot", { source: "users" })
   // The personal sign-in holds only the read scopes, so its status shows what a Read and write sign-in would add.
   const statusTable = handlersWith(createFakeProvider({ asOf: AS_OF, scopes: { personal: READ_SCOPES } }))
   const status = await statusTable["status"]!.run({}, callFor("default"))
@@ -291,6 +301,10 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         snapshot: { input: { source: "channels", account: "work" }, answer: channelsSnapshot },
         probe: { input: { source: "channels", account: "work" }, answer: await run("probe", { source: "channels" }) },
       },
+      "slack.users": {
+        snapshot: { input: { source: "users", account: "work" }, answer: usersSnapshot },
+        probe: { input: { source: "users", account: "work" }, answer: await run("probe", { source: "users" }) },
+      },
     },
     events: {
       emitted: ["changed"],
@@ -328,6 +342,9 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
       { id: "slack.list-record-add", preview: { answer: previewOf(listRecordAddPreview) }, commit: { answer: listRecordAddCommit } },
       { id: "slack.list-record-update", preview: { answer: previewOf(listRecordUpdatePreview) }, commit: { answer: listRecordUpdateCommit } },
       { id: "slack.file-upload-url", preview: { answer: previewOf(fileUploadUrlPreview) }, commit: { answer: fileUploadUrlCommit } },
+      { id: "slack.schedule-delete", preview: { answer: previewOf(scheduleDeletePreview) }, commit: { answer: scheduleDeleteCommit } },
+      { id: "slack.channel-topic", preview: { answer: previewOf(channelTopicPreview) }, commit: { answer: channelTopicCommit } },
+      { id: "slack.channel-archive", preview: { answer: previewOf(channelArchivePreview) }, commit: { answer: channelArchiveCommit } },
     ],
     rpc: {
       inputs: {
@@ -349,6 +366,9 @@ export async function recordFixture(): Promise<Record<string, unknown>> {
         plan_list_record_add: LIST_RECORD_ADD,
         plan_list_record_update: LIST_RECORD_UPDATE,
         plan_file_upload_url: FILE_UPLOAD_URL,
+        plan_schedule_delete: SCHEDULE_DELETE,
+        plan_channel_topic: CHANNEL_TOPIC,
+        plan_channel_archive: CHANNEL_ARCHIVE,
       },
       calls: [
         { method: "mark_read", ask: "denied", expect: { code: "PERMISSION_DENIED" } },

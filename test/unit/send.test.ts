@@ -38,7 +38,7 @@ const plan = async (table: ReturnType<typeof handlersWith>, input: Readonly<Reco
 const commit = (table: ReturnType<typeof handlersWith>, preview: unknown, options: { readonly account?: string; readonly bus?: ReturnType<typeof recordingBus>["bus"] } = {}) =>
   table["send"]!.run({ planId: "plan_fixture_send_1" }, callFor(options.account ?? "work", { plan: preview, ...(options.bus === undefined ? {} : { bus: options.bus }) }))
 
-test("the manifest declares slack.send, previewed by plan_send and committed by send, asking at every level", () => {
+test("the manifest declares slack.send, previewed by plan_send and committed by send", () => {
   const action = manifest.actions.find((entry) => entry.id === "slack.send")
   assert.ok(action !== undefined, "slack.send is declared")
   assert.deepEqual(action.effects, ["notify"])
@@ -57,7 +57,7 @@ test("the manifest declares slack.send, previewed by plan_send and committed by 
   const send = manifest.methods["send"]
   assert.equal(send?.class, "send", "a message reaches other people")
   assert.equal(send?.commits, "plan_send")
-  assert.equal(send?.effect, "ask", "the commit asks at every access level")
+  assert.equal(send?.effect, undefined, "the commit follows the access setting and rules")
   assert.deepEqual(send?.operations, ["auth.test", "conversations.open", "conversations.info", "chat.postMessage", "files.completeUploadExternal"])
 })
 

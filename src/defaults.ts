@@ -114,6 +114,11 @@ export const CHANNELS_READ_SCOPES: readonly string[] = [
   "users:read",
 ]
 
+/** Minimal read-only scopes for `slack.users` (`users_snapshot`). */
+export const USERS_READ_SCOPES: readonly string[] = [
+  "users:read",
+]
+
 /** The scopes a sign-in asks for at each choice. */
 export const ACCESS_SCOPES: Readonly<Record<SlackAccess, readonly string[]>> = {
   read: READ_SCOPES,

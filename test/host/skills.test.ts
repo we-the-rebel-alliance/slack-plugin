@@ -87,14 +87,13 @@ test("the plugin keeps skills quiet until an account is ready on the real 2.6.7 
       agents
         .filter((agent) => {
           const rules = agent.permissions ?? []
-          const hasSlackRule = rules.some((rule) => rule.action.startsWith("slack."))
           const hasDenyAll = rules.some((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "deny")
           const statusEffect = evaluate(rules, "slack.status", "*")
-          return !hasSlackRule || (hasDenyAll ? statusEffect !== "deny" : statusEffect !== "allow")
+          return hasDenyAll ? statusEffect !== "deny" : statusEffect !== "allow"
         })
         .map((agent) => agent.id),
       [],
-      "every agent carries generated slack rules and evaluates slack.status to allow unless the agent denies everything",
+      "every agent evaluates slack.status to allow unless the agent denies everything",
     )
 
     const status = await host.rpc.call({ rpcID: "slack", method: "status", input: { sessionID: session.id, input: {} }, location })

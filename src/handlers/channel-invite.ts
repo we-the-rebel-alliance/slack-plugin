@@ -7,8 +7,8 @@
  * and Slack user with `auth.test` and shows the channel and the people it will invite. The commit takes only
  * `{ planId }`, requires the same verified workspace and principal, and invites them with `conversations.invite` using
  * the alias's own Web API credential, as `mark_read` does. It is a `share`, because the people it names gain access to
- * the conversation, so it asks at every access level and is off at `read-only`, as `package.json` declares with
- * `effect: ask`. After the write it nudges every app through the bus with `changed` for the workspace capability; the
+ * the conversation; its commit follows the access setting and OpenCode rules and is off at `read-only`. After the write
+ * it nudges every app through the bus with `changed` for the workspace capability; the
  * nudge is best effort, because the write already happened and an app's next read is the truth.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"

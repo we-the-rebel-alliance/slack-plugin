@@ -1,11 +1,11 @@
 /**
  * The tool-backed Slack actions on stock OpenCode and the shared MCP guard.
  *
- * The eight actions that run Slack's own MCP tools work through the contract's own permission ask and plugin-local
- * journal: their previews are effect-free plans and their commits ask once and run the declared Slack tool after the
- * plan and principal checks. Their raw `mcp:<tool>` entries stay `ask` in the manifest and ask every time on direct
- * calls while the commit's inner call runs without a second question. The four raw send tools stay `deny`, and the raw
- * reaction tool follows its `write` class.
+ * The eight actions that run Slack's own MCP tools work through the contract's own permission gate and plugin-local
+ * journal: their previews are effect-free plans and their commits run the declared Slack tool after the plan and
+ * principal checks. Their raw `mcp:<tool>` entries follow the access setting and the person's rules, while the
+ * commit's inner call runs under the allowance. The four raw send tools stay `deny`, and the raw reaction tool follows
+ * its `write` class.
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -52,9 +52,9 @@ test("the manifest's tool-backed actions are exactly the eight MCP-backed action
     assert.equal(declared.commit, action.commit)
     const commit = manifest.methods[action.commit]!
     assert.deepEqual(commit.operations, ["auth.test", action.tool])
-    assert.equal(commit.effect, "ask", `${action.commit} asks every time`)
+    assert.equal(commit.effect, undefined, `${action.commit} follows the access setting and rules`)
     assert.equal(manifest.methods[action.plan]?.class, "read", `${action.plan} is a read`)
-    assert.equal(manifest.methods[`mcp:${action.tool}`]?.effect, "ask", `${action.tool} is action-backed and asks`)
+    assert.equal(manifest.methods[`mcp:${action.tool}`]?.effect, undefined, `${action.tool} is action-backed and follows the rules`)
   }
   assert.deepEqual(Object.keys(MCP_ROUTES).sort(), [...TOOL_ACTIONS.map((action) => action.tool)].sort())
   for (const action of TOOL_ACTIONS) assert.equal(MCP_ROUTES[action.tool], action.id)
@@ -76,7 +76,7 @@ test("all eight tool-backed actions preview and commit on stock OpenCode without
   }
 })
 
-test("through the register an action-backed commit asks freshly with required metadata and no save", async () => {
+test("through the register an action-backed commit runs under access all, carries its gate input and replays", async () => {
   const fake = createFakeProvider()
   const plugin = await registered(fake)
   try {
@@ -87,7 +87,7 @@ test("through the register an action-backed commit asks freshly with required me
     const question = plugin.asked.slice(before).find((ask) => ask.action === "slack.canvas_create")
     assert.ok(question !== undefined)
     const metadata = question.metadata as { readonly required?: unknown; readonly input?: unknown } | undefined
-    assert.equal(metadata?.required, true)
+    assert.notEqual(metadata?.required, true, "access all allows the commit without a forced prompt")
     assert.equal(typeof metadata?.input, "object")
     assert.equal(question.save, undefined)
     assert.deepEqual(fake.invoked.map((call) => call.tool), ["slack_create_canvas"])
@@ -99,14 +99,19 @@ test("through the register an action-backed commit asks freshly with required me
   }
 })
 
-test("a direct raw action-backed write asks every time while a fresh inner call is allowed once", async () => {
+test("a raw action-backed write follows the access level while a fresh inner call is allowed once", async () => {
   const plugin = await registered(createFakeProvider())
   try {
+    for (const level of ["all", "ask-changes", "read-only"] as const) {
+      const expected = level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny"
+      for (const action of TOOL_ACTIONS) {
+        assert.equal(evaluate(rulesFor(manifest, level, ALIASES), rawAction("work", action.tool), "*"), expected, `${action.tool} at ${level}`)
+      }
+    }
     for (const action of TOOL_ACTIONS) {
-      const direct: GuardEvent = { sessionID: "ses_unit", agent: "build", action: rawAction("work", action.tool), resources: ["*"], source: { type: "tool", messageID: "msg_unit", id: "call_outer" }, effect: "ask" }
+      const direct: GuardEvent = { sessionID: "ses_unit", agent: "build", action: rawAction("work", action.tool), resources: ["*"], source: { type: "tool", messageID: "msg_unit", id: "call_outer" }, effect: "allow" }
       await plugin.evaluate(direct)
-      assert.equal(direct.effect, "ask", `${action.tool} direct call asks`)
-      assert.equal(evaluate(rulesFor(manifest, "all", ALIASES), rawAction("work", action.tool), "*"), "ask", `${action.tool} stays ask so the guard can allow its commit`)
+      assert.equal(direct.effect, "allow", `${action.tool} follows the allow rule under access all`)
 
       const release = plugin.allowance.dispatch("call_inner", rawAction("work", action.tool))
       const inner: GuardEvent = { sessionID: "ses_unit", agent: "build", action: rawAction("work", action.tool), resources: ["*"], source: { type: "tool", messageID: "msg_unit", id: "call_inner" }, effect: "ask" }
@@ -120,7 +125,7 @@ test("a direct raw action-backed write asks every time while a fresh inner call 
     const otherAlias: GuardEvent = { sessionID: "ses_unit", agent: "build", action: rawAction("personal", TOOL_ACTIONS[0].tool), resources: ["*"], source: { type: "tool", messageID: "msg_unit", id: "call_inner" }, effect: "ask" }
     await plugin.evaluate(otherAlias)
     assert.equal(otherAlias.effect, "ask")
-    const send: GuardEvent = { sessionID: "ses_unit", agent: "build", action: rawAction("work", "slack_send_message"), resources: ["*"], source: { type: "tool", messageID: "msg_unit", id: "call_inner" }, effect: "deny" }
+    const send: GuardEvent = { sessionID: "ses_unit", agent: "build", action: rawAction("work", "slack_send_message"), resources: ["*"], source: { type: "tool", messageID: "msg_unit", id: "call_inner" }, effect: "allow" }
     await plugin.evaluate(send)
     assert.equal(send.effect, "deny")
   } finally {

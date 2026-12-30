@@ -11,7 +11,7 @@ import { join } from "node:path"
 import { createMcpActionAllowance, register, type McpActionAllowance, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { evaluate, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { manifest } from "../../src/manifest.ts"
-import { classifySlackMcpCall, createConversationCache, type ConversationCache } from "../../src/handlers/conversations.ts"
+import { createConversationCache, type ConversationCache } from "../../src/handlers/conversations.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { mcpRoutesFor } from "../../src/mcp-routes.ts"
 import { handlersWith } from "./context.ts"
@@ -118,7 +118,6 @@ export async function registered(provider: SlackProvider, decision: "allow" | "d
   const registration = await register(context, manifest, handlersWith(wrappedProvider, [], undefined, undefined, undefined, undefined, undefined, conversations), {
     execution: { path: join(directory, "execution.sqlite") },
     mcpGuard: allowance,
-    classifyMcpCall: classifySlackMcpCall(conversations),
   })
   const toolContext = (id: string) => ({
     sessionID: "ses_unit",

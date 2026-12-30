@@ -36,7 +36,7 @@ const plan = async (table: ReturnType<typeof handlersWith>, permalink: string, a
 const commit = (table: ReturnType<typeof handlersWith>, preview: unknown, options: { readonly account?: string; readonly bus?: ReturnType<typeof recordingBus>["bus"] } = {}) =>
   table["delete"]!.run({ planId: "plan_fixture_delete_1" }, callFor(options.account ?? "work", { plan: preview, ...(options.bus === undefined ? {} : { bus: options.bus }) }))
 
-test("the manifest declares slack.delete, previewed by plan_delete and committed by delete, asking at every level", () => {
+test("the manifest declares slack.delete, previewed by plan_delete and committed by delete", () => {
   const action = manifest.actions.find((entry) => entry.id === "slack.delete")
   assert.ok(action !== undefined, "slack.delete is declared")
   assert.deepEqual(action.effects, ["irreversible"])
@@ -51,7 +51,7 @@ test("the manifest declares slack.delete, previewed by plan_delete and committed
   const remove = manifest.methods["delete"]
   assert.equal(remove?.class, "delete")
   assert.equal(remove?.commits, "plan_delete")
-  assert.equal(remove?.effect, "ask")
+  assert.equal(remove?.effect, undefined)
   assert.deepEqual(remove?.operations, ["auth.test", "conversations.replies", "chat.delete"])
 })
 

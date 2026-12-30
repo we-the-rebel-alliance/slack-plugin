@@ -23,37 +23,39 @@ than an `account` input. Never guess an alias: if the person has not said which 
 
 ## Access levels
 
-`all` runs everything the table allows. `ask-changes` runs reads and asks before a change. `read-only` runs reads only.
+`all` allows every non-denied method by default. `ask-changes` asks before a change. `read-only` runs reads only.
 The plugin's access is the ceiling on what an agent may do. The account's own `access` is the person's sign-in choice:
-Read-only asks Slack for the read scopes, and Read and write asks the read and write scopes. A method's `effect` narrows
-this at every level: `mentions_list`, `direct_list`, `direct_thread_read`, `slack_slack_search_public_and_private`,
-`slack_slack_read_file`, `slack_slack_read_canvas` and `slack_slack_read_list` are `ask`, so they ask freshly every time
-with `metadata.required: true` and no saved answer, even at `all`; `events_list` and `thread_read` refuse direct and
-group direct messages (use `direct_list` and `direct_thread_read`), and raw `slack_slack_read_channel` and
-`slack_slack_read_thread` force a question unless the id is already known as a channel. Slack's four raw send, draft, schedule and file-share tools are `deny`, so they stay off even at
-`all`; the raw reaction tool follows its `write` class. A write needs an
-OpenCode ask or, over RPC, a host-signed action grant; an allow rule alone is not a confirmation. Never call a commit
+Read-only asks Slack for the read scopes, and Read and write asks the read and write scopes. User OpenCode permission
+rules always apply, and a method marked `deny` stays off at every level: Slack's four raw send, draft, schedule and
+file-share tools are `deny`. The eight action-backed raw canvas, list, channel-creation and upload-address tools, the
+raw reaction tool and every other method follow the access setting and OpenCode rules. `mentions_list`, `direct_list`,
+`direct_thread_read`, `slack_slack_search_public_and_private`, `slack_slack_read_file`, `slack_slack_read_canvas` and
+`slack_slack_read_list` follow the person's access rules too. `events_list` and `thread_read` refuse direct and group
+direct messages (use `direct_list` and `direct_thread_read`), and raw `slack_slack_read_channel` and
+`slack_slack_read_thread` follow the person's rules for every conversation id. Never call a commit
 tool (`delete`, `send`, `reply`, `edit`, `schedule`, `react`, `mark_read` or any other action commit) unless the person
 has explicitly confirmed that previewed plan. Do not rely on a permission prompt to stop an unconfirmed write. Never
 work around a refusal: say what was refused and why.
 
 `mentions_list`, `direct_list` and `direct_thread_read` are absent from the tool list when disabled. When enabled they
-ask the person every time. Check with `search` once; if one is absent, stop and report it unavailable to the person rather than calling it or probing again.
+follow the person's access setting and OpenCode rules. Check with `search` once; if one is absent, stop and report it unavailable to the person rather than calling it or probing again.
 
 ## What it can do
 
 The plugin's own tools are `tools.slack.status`, `tools.slack.accounts_list`, `tools.slack.probe`,
 `tools.slack.events_list`, `tools.slack.thread_read`, `tools.slack.channels_list`, `tools.slack.channels_snapshot`,
-`tools.slack.mentions_list`, `tools.slack.direct_list`, `tools.slack.direct_thread_read`, and eighteen actions, each a
-preview and a commit: `slack.send`
+`tools.slack.users_snapshot`, `tools.slack.mentions_list`, `tools.slack.direct_list`, `tools.slack.direct_thread_read`,
+and twenty-one actions, each a preview and a commit: `slack.send`
 (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`), `slack.delete` (`plan_delete`, `delete`),
 `slack.mark-read` (`plan_mark_read`, `mark_read`) and `slack.channel-invite` (`plan_channel_invite`, `channel_invite`).
-The reaction, edit, schedule, channel-create, canvas, list and upload actions follow the same pattern: `slack.react`
-(`plan_react`, `react`), `slack.unreact` (`plan_unreact`, `unreact`), `slack.edit` (`plan_edit`, `edit`), `slack.schedule`
-(`plan_schedule`, `schedule`), `slack.channel-create` (`plan_channel_create`, `channel_create`),
-`slack.canvas-create` (`plan_canvas_create`, `canvas_create`), `slack.canvas-update`
-(`plan_canvas_update`, `canvas_update`), `slack.list-create` (`plan_list_create`, `list_create`), `slack.list-update`
-(`plan_list_update`, `list_update`), `slack.list-record-add` (`plan_list_record_add`, `list_record_add`),
+The reaction, edit, schedule, channel-create, channel-topic, channel-archive, canvas, list and upload actions follow the
+same pattern: `slack.react` (`plan_react`, `react`), `slack.unreact` (`plan_unreact`, `unreact`), `slack.edit`
+(`plan_edit`, `edit`), `slack.schedule` (`plan_schedule`, `schedule`), `slack.schedule-delete`
+(`plan_schedule_delete`, `schedule_delete`), `slack.channel-create` (`plan_channel_create`, `channel_create`),
+`slack.channel-topic` (`plan_channel_topic`, `channel_topic`), `slack.channel-archive`
+(`plan_channel_archive`, `channel_archive`), `slack.canvas-create` (`plan_canvas_create`, `canvas_create`),
+`slack.canvas-update` (`plan_canvas_update`, `canvas_update`), `slack.list-create` (`plan_list_create`, `list_create`),
+`slack.list-update` (`plan_list_update`, `list_update`), `slack.list-record-add` (`plan_list_record_add`, `list_record_add`),
 `slack.list-record-update` (`plan_list_record_update`, `list_record_update`) and `slack.file-upload-url`
 (`plan_file_upload_url`, `file_upload_url`).
 Slack's own MCP tools are passed through for search, channel and thread reads,
@@ -67,8 +69,8 @@ conversation and thread and its permalink.
 ## Send a message
 
 A message to a person or a channel is always `slack.send`. Slack's four raw send, draft, schedule and file-share tools
-are denied, and the action-backed raw canvas, list, channel-creation and upload-address tools ask the
-person every time. The raw reaction tool follows its `write` class, and the declared actions remain the supported
+are denied, and the action-backed raw canvas, list, channel-creation and upload-address tools follow the access setting
+and OpenCode rules. The raw reaction tool follows its `write` class, and the declared actions remain the supported
 path. Use the declared actions below instead.
 
 1. Find who it is for now. For a person, look them up with Slack's user search
@@ -135,18 +137,24 @@ profile; another alias keeps it. Never ask for it to be turned off to fit a mess
 
 To create a channel and invite named people, preview with `tools.slack.plan_channel_create`, passing the channel's `name`,
 whether it is `is_private`, and one to 100 `users` by user id, show the person the name and the people, then commit with
-`tools.slack.channel_create` and the plan's `planId`. It is a `share`, and its commit asks at every access level and is
-off at `read-only`; the commit runs Slack's own create-conversation tool, which creates the channel and invites the
+`tools.slack.channel_create` and the plan's `planId`. It is a `share`; its commit follows the access setting and OpenCode
+rules and is off at `read-only`. The commit runs Slack's own create-conversation tool, which creates the channel and invites the
 people in one call. For a channel that already exists, preview with `tools.slack.plan_channel_invite`, passing `channel`
 and `users` (one to 100 user ids), show the person the channel and the people, then commit with
-`tools.slack.channel_invite` and the plan's `planId`. It is a `share` too, and its commit asks at every access level
-and is off at `read-only`. Slack refuses the whole list if anyone cannot join, and a call that names one person already
+`tools.slack.channel_invite` and the plan's `planId`. It is a `share` too; its commit follows the access setting and
+OpenCode rules and is off at `read-only`. Slack refuses the whole list if anyone cannot join, and a call that names one person already
 in the channel is the one accepted case, so invite only the people who are not there yet. The default sign-in scopes
 include `channels:write` for a public channel and `groups:write` for a private one when the account's choice is Read and
 write. If a tool is missing, call `tools.slack.status` rather than reporting that the plugin cannot create channels: it
 lists a shortfall with what the account cannot do and its fix. A "sign_in" shortfall needs the person to sign in again
 with Read and write; a `provider_admin` one is a scope the Slack app's administrator adds from
 `docs/slack-app-manifest.json`; a `settings` one means this deployment's options do not ask for it.
+
+To change a channel's topic, preview with `tools.slack.plan_channel_topic`, passing `channel` (`C…` or `G…`) and
+`topic`, then commit with `tools.slack.channel_topic`. To archive a channel, preview with
+`tools.slack.plan_channel_archive`, passing `channel`, then commit with `tools.slack.channel_archive`. Both need
+`channels:write` or `groups:write` when the account's choice is Read and write, and both show the channel before
+anything changes.
 
 ## React, edit and schedule
 
@@ -160,6 +168,9 @@ with Read and write; a `provider_admin` one is a scope the Slack app's administr
 - `slack.schedule`: preview with `tools.slack.plan_schedule`, passing `to` (a person's user id, or a channel id), the
   `text` and "post_at", a Unix time in seconds in the future, then commit with `tools.slack.schedule`. A direct message's
   `D…` id is refused, as for a send, and the text ends with the agent line.
+- `slack.schedule-delete`: preview with `tools.slack.plan_schedule_delete` using the conversation id and the
+  `scheduled_id` that `plan_schedule` or `schedule` answered, then commit with `tools.slack.schedule_delete` to stop it
+  before Slack posts it.
 
 ## Canvases, lists and uploads
 
