@@ -116,7 +116,7 @@ test("the manifest is v2, targets exact OpenCode 2.6.7 with tested empty, and ke
   assert.equal(checked.ok, true, checked.ok ? "" : checked.problems.join("\n"))
   assert.equal(manifest.version, 2)
   assert.equal(packageName, "@we-the-rebel-alliance/slack-plugin")
-  assert.equal(version, "0.0.16")
+  assert.equal(version, "0.0.17")
   assert.deepEqual(manifest.plugin.host, { opencode: "2.6.7", tested: [] })
   assert.equal(Object.keys(manifest.methods).length, 80)
   assert.equal(Object.keys(manifest.methods).filter((method) => method.startsWith("mcp:")).length, 27)

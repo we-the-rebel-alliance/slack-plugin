@@ -71,9 +71,9 @@ pass the person's user id. The other actions follow the same preview then commit
 ## A write does not run
 
 Every write passes the host permission gate: under `access: "all"` every non-denied method follows the person's
-OpenCode rules, `ask-changes` asks for writes, `read-only` turns them off, and a host-signed action grant over RPC can
-cover one call. `effect: "deny"` is always off. The actions are the same: a preview writes nothing, and its commit runs
-under the access setting and OpenCode rules.
+OpenCode rules, `ask-changes` asks for mutating methods, `read-only` refuses them, and a host-signed action grant over RPC
+can cover one call. `effect: "deny"` is always off. The actions are the same: a preview writes nothing, and its commit
+runs under the access setting and OpenCode rules.
 
 The Web API commits are `reply`, `send`, `delete`, `mark_read`, `channel_invite`, `revoke`, `react` and `unreact`
 (`reactions.add` and `reactions.remove`), `edit` (`chat.update`), `schedule` (`chat.scheduleMessage`),

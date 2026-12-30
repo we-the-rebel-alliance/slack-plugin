@@ -136,7 +136,7 @@ file-share tools stay denied (`effect: "deny"`).
 Stock OpenCode, and a Slack workspace.
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.16
+opencode plugin add github:we-the-rebel-alliance/slack-plugin#v0.0.17
 ```
 
 Create the Slack app from [`docs/slack-app-manifest.json`](docs/slack-app-manifest.json) with the redirect URL
@@ -173,35 +173,6 @@ On builds with the presentation export, hosts can build a [connection screen](do
 the package exports `./presentation.v1.json` and `./package.json` without starting the server. The Slack mark is available as
 `./icon.svg`, `./icon-128.png` and `./icon-256.png`. The host supplies its own branding and the workspace's actual
 sign-in request.
-
-## Development
-
-Node 24, and Python 3 for the docs site.
-
-```sh
-npm ci --ignore-scripts
-npm run check
-
-python3 -m venv .cache/docs-venv
-.cache/docs-venv/bin/pip install -r docs/requirements.txt
-.cache/docs-venv/bin/mkdocs build --strict
-```
-
-`npm run check` runs what CI runs: typecheck, bundle, unit tests, pack test, host test, actionlint, `plugin-kit check`
-and `plugin-kit docs --check`. `.cache` is outside the tree `plugin-kit check` scans, and Git ignores it.
-[CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the rules.
-
-## Release
-
-A release is prepared in one pull request, `chore(release): prepare <version>`, with the version and the changelog
-section. Once it is merged and CI passed, the owner pushes the tag. The reusable Release workflow checks the tag and
-publishes a GitHub release with the packed tarball, the conformance report and bare-filename `SHA256SUMS`. A host installs it as
-`github:we-the-rebel-alliance/slack-plugin#v<version>`. The steps are in
-[Release](docs/development/release.md).
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
 
 ## Capabilities
 
@@ -360,3 +331,32 @@ MIT. See [LICENSE](LICENSE).
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
+
+## Development
+
+Node 24, and Python 3 for the docs site.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+
+python3 -m venv .cache/docs-venv
+.cache/docs-venv/bin/pip install -r docs/requirements.txt
+.cache/docs-venv/bin/mkdocs build --strict
+```
+
+`npm run check` runs what CI runs: typecheck, bundle, unit tests, pack test, host test, actionlint, `plugin-kit check`
+and `plugin-kit docs --check`. `.cache` is outside the tree `plugin-kit check` scans, and Git ignores it.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the layout and the rules.
+
+## Release
+
+A release is prepared in one pull request, `chore(release): prepare <version>`, with the version and the changelog
+section. Once it is merged and CI passed, the owner pushes the tag. The reusable Release workflow checks the tag and
+publishes a GitHub release with the packed tarball, the conformance report and bare-filename `SHA256SUMS`. A host installs it as
+`github:we-the-rebel-alliance/slack-plugin#v<version>`. The steps are in
+[Release](docs/development/release.md).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

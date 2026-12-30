@@ -48,15 +48,16 @@ OpenCode rules; `slack_slack_list_channel_members` and `slack_slack_read_user_pr
 `tools.slack.mentions_list`, `tools.slack.direct_list` and `tools.slack.direct_thread_read` are absent from the tool
 list when disabled. Check with `search` once; if one is absent, stop and report it unavailable rather than calling it or probing again.
 
-- `tools.slack.events_list` lists messages in the configured channels, or every joined public and private channel when
+- `tools.slack.events_list` lists the `slack.workspace` source: messages in the configured channels, or every joined public and private channel when
   `events.channels` is empty (omitting `events.excludeChannels`), oldest first. Direct and group direct messages are refused; read them with `tools.slack.direct_list`.
-- `tools.slack.channels_list` lists the conversations a person may confirm for the workspace source;
-  `tools.slack.channels_snapshot` answers the same conversations as a table snapshot, which a dashboard binds to;
-  `tools.slack.users_snapshot` answers the workspace's people as a table snapshot with id, name and deactivated flag.
-- `tools.slack.mentions_list` lists the signed-in user's mentions, each with its sender, its conversation and thread and
-  its permalink.
-- `tools.slack.direct_list` lists direct messages, group messages, mentions and the user's own replies (`self: true`),
-  oldest first, with a 45-second overlap lookback cursor for late-indexed search results.
+- `tools.slack.channels_list` lists the conversations a person may confirm for the `slack.workspace` source;
+  `tools.slack.channels_snapshot` answers the `slack.channels` snapshot of those conversations as a table, which a
+  dashboard binds to; `tools.slack.users_snapshot` answers the `slack.users` snapshot of the workspace's people as a
+  table with id, name and deactivated flag.
+- `tools.slack.mentions_list` lists the `slack.mentions` source: the signed-in user's mentions, each with its sender,
+  its conversation and thread and its permalink.
+- `tools.slack.direct_list` lists the `slack.direct` source: direct messages, group messages, mentions and the user's
+  own replies (`self: true`), oldest first, with a 45-second overlap lookback cursor for late-indexed search results.
 - All three feeds take a cursor and answer one. Keep it per source and alias, and advance it to the returned cursor;
   `refused[]` names anything left out for good. With no cursor, a read starts 24 hours back. For `events_list` and
   `mentions_list`, the cursor keeps `since` and the scope: passing the same filter with the cursor never repeats or

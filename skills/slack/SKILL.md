@@ -23,10 +23,11 @@ than an `account` input. Never guess an alias: if the person has not said which 
 
 ## Access levels
 
-`all` allows every non-denied method by default. `ask-changes` asks before a change. `read-only` runs reads only.
-The plugin's access is the ceiling on what an agent may do. The account's own `access` is the person's sign-in choice:
-Read-only asks Slack for the read scopes, and Read and write asks the read and write scopes. User OpenCode permission
-rules always apply, and a method marked `deny` stays off at every level: Slack's four raw send, draft, schedule and
+`all` allows every non-denied method by default, `ask-changes` asks for mutating methods and `read-only` refuses them;
+user OpenCode permission rules always apply. This is the contract v0.8.3 allow-by-default behaviour, and the plugin's
+access is the ceiling on what an agent may do. The account's own `access` is the person's sign-in choice:
+Read-only asks Slack for the read scopes, and Read and write asks the read and write scopes. A method marked `deny`
+stays off at every level: Slack's four raw send, draft, schedule and
 file-share tools are `deny`. The eight action-backed raw canvas, list, channel-creation and upload-address tools, the
 raw reaction tool and every other method follow the access setting and OpenCode rules. `mentions_list`, `direct_list`,
 `direct_thread_read`, `slack_slack_search_public_and_private`, `slack_slack_read_file`, `slack_slack_read_canvas` and
@@ -47,7 +48,8 @@ The plugin's own tools are `tools.slack.status`, `tools.slack.accounts_list`, `t
 `tools.slack.users_snapshot`, `tools.slack.mentions_list`, `tools.slack.direct_list`, `tools.slack.direct_thread_read`,
 and twenty-one actions, each a preview and a commit: `slack.send`
 (`plan_send`, `send`), `slack.reply` (`plan_reply`, `reply`), `slack.delete` (`plan_delete`, `delete`),
-`slack.mark-read` (`plan_mark_read`, `mark_read`) and `slack.channel-invite` (`plan_channel_invite`, `channel_invite`).
+`slack.mark-read` (`plan_mark_read`, `mark_read`), `slack.channel-invite` (`plan_channel_invite`, `channel_invite`) and
+`slack.revoke` (`plan_revoke`, `revoke`).
 The reaction, edit, schedule, channel-create, channel-topic, channel-archive, canvas, list and upload actions follow the
 same pattern: `slack.react` (`plan_react`, `react`), `slack.unreact` (`plan_unreact`, `unreact`), `slack.edit`
 (`plan_edit`, `edit`), `slack.schedule` (`plan_schedule`, `schedule`), `slack.schedule-delete`
@@ -61,10 +63,12 @@ same pattern: `slack.react` (`plan_react`, `react`), `slack.unreact` (`plan_unre
 Slack's own MCP tools are passed through for search, channel and thread reads,
 canvases, lists, reactions and conversations; `slack-search` covers the read workflow. Their exact exposed names carry
 the plugin prefix before Slack's own tool name, such as `slack_slack_search_public`, `slack_slack_read_channel`,
-`slack_slack_read_thread` and `slack_slack_list_user_channels`. For a feed, `tools.slack.events_list` reads the workspace source,
-`tools.slack.mentions_list` the mentions source and `tools.slack.direct_list` the direct source (direct messages, group
-messages, mentions and own replies); all take and answer a cursor, and each item carries its sender, its
-conversation and thread and its permalink.
+`slack_slack_read_thread` and `slack_slack_list_user_channels`. The five declared sources are `slack.workspace`
+(`tools.slack.events_list`, with `tools.slack.thread_read` for a thread), `slack.mentions`
+(`tools.slack.mentions_list`), `slack.direct` (`tools.slack.direct_list`, with `tools.slack.direct_thread_read` for a
+thread), `slack.channels` (`tools.slack.channels_snapshot`) and `slack.users` (`tools.slack.users_snapshot`). The
+workspace, mentions and direct feeds take and answer a cursor, and each item carries its sender, its conversation and
+thread and its permalink.
 
 ## Send a message
 
@@ -109,7 +113,7 @@ A send speaks for the person, so be mindful and precise:
 4. Attach only the files the person named for this message, and put nothing from another conversation or person into
    it unless they asked.
 5. Give the person the permalink `send` answered.
-6. Keep the person's access choice: at `ask-changes` every write asks. Never look for a way round an Ask or a refusal.
+6. Keep the person's access choice: at `ask-changes` every mutating method asks. Never look for a way round an Ask or a refusal.
 
 ## Reply to a message
 
@@ -155,6 +159,14 @@ To change a channel's topic, preview with `tools.slack.plan_channel_topic`, pass
 `tools.slack.plan_channel_archive`, passing `channel`, then commit with `tools.slack.channel_archive`. Both need
 `channels:write` or `groups:write` when the account's choice is Read and write, and both show the channel before
 anything changes.
+
+## Revoke an alias
+
+To revoke one alias's stored sign-in state, preview with `tools.slack.plan_revoke` (with that alias's `account`, and no
+other input), show the person which alias it names, then commit with `tools.slack.revoke` and the plan's `planId` only
+after the person explicitly confirms that previewed plan. It clears only that alias's cached broker token or marks that
+alias's connection as needing sign-in again; other aliases keep their sign-ins. A later `tools.slack.status` reports
+that alias as `needs_sign_in` until the person signs in again.
 
 ## React, edit and schedule
 

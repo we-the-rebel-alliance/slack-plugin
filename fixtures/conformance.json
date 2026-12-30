@@ -1314,7 +1314,7 @@
     ],
     "status": {
       "name": "slack",
-      "version": "0.0.16",
+      "version": "0.0.17",
       "host": {
         "version": "2.6.7",
         "range": "2.6.7",

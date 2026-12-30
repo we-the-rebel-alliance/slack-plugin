@@ -141,7 +141,7 @@ test("the changelog holds one section per released version", () => {
   const seen = new Set<string>()
   const repeated: string[] = []
   for (const head of heads) {
-    const version = /^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/.exec(head)?.[1] ?? head
+    const version = /^\[?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?\b/.exec(head)?.[1] ?? head
     if (seen.has(version)) repeated.push(version)
     seen.add(version)
   }
