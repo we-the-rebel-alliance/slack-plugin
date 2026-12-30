@@ -46,12 +46,6 @@ export function requirePermalinkWorkspace(identity: { readonly host?: string }, 
   throw failure("ACCOUNT_MISMATCH", reason, next)
 }
 
-/** Refuse a permalink-derived commit when the current sign-in no longer names a verifiable Slack workspace. */
-export function requireVerifiedWorkspaceHost(identity: { readonly host?: string }, account: string, next: string): void {
-  if (identity.host !== undefined && isWorkspaceHost(identity.host)) return
-  throw failure("ACCOUNT_MISMATCH", `the account "${account}" has no verified Slack workspace address, so the permalink target cannot be verified`, next)
-}
-
 /**
  * The conversation and thread a Slack message permalink names, or a refusal. The permalink must be `https`, on a
  * `*.slack.com` host, and its path must hold a conversation id and the message's ts; a message in a thread names the

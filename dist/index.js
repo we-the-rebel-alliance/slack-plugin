@@ -32795,21 +32795,28 @@ function suppliedMessageLink(value, channel, ts, host2) {
   const path = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/.exec(url2.pathname);
   if (path === null || path[1] !== channel) return void 0;
   const want = tsOf(micros(ts)).replace(".", "");
-  return path[2] === want ? url2 : void 0;
+  if (path[2] !== want) return void 0;
+  const cid = url2.searchParams.get("cid");
+  if (cid !== null && cid !== channel) return void 0;
+  const thread2 = url2.searchParams.get("thread_ts");
+  return thread2 === null || isTs(thread2) ? url2 : void 0;
+}
+function verifiedLinkThread(permalink, channel, ts, host2) {
+  const url2 = suppliedMessageLink(permalink, channel, ts, host2);
+  if (url2 === void 0) return void 0;
+  const thread2 = url2.searchParams.get("thread_ts");
+  return thread2 === null ? {} : { threadTs: thread2 };
 }
 function threadOfMessageLink(permalink, channel, ts, host2) {
-  const url2 = suppliedMessageLink(permalink, channel, ts, host2);
-  const thread2 = url2?.searchParams.get("thread_ts") ?? void 0;
-  return thread2 !== void 0 && isTs(thread2) ? thread2 : void 0;
+  return verifiedLinkThread(permalink, channel, ts, host2)?.threadTs;
 }
 function canonicalPermalink(channel, ts, threadTs, supplied, host2) {
   const url2 = supplied === void 0 || !isTs(ts) ? void 0 : suppliedMessageLink(supplied, channel, ts, host2);
   if (url2 !== void 0 && supplied !== void 0) {
     const reply2 = threadTs !== void 0 && threadTs !== ts;
     const thread2 = url2.searchParams.get("thread_ts");
-    const cid = url2.searchParams.get("cid");
     const threadMatches = reply2 ? thread2 === threadTs : thread2 === null || thread2 === ts;
-    if ((cid === null || cid === channel) && threadMatches) return supplied;
+    if (threadMatches) return supplied;
   }
   if (host2 === void 0 || !isWorkspaceHost(host2) || !/^[CDG][A-Z0-9]{8,12}$/.test(channel) || !isTs(ts)) return null;
   const reply = threadTs !== void 0 && threadTs !== ts;
@@ -33700,10 +33707,6 @@ function requirePermalinkWorkspace(identity, targetHost, account, next) {
   const reason = identity.host === void 0 || !isWorkspaceHost(identity.host) ? `the account "${account}" has no verified Slack workspace address, so the permalink's workspace ${targetHost} cannot be verified` : `the permalink is from the Slack workspace ${targetHost}, and the account "${account}" is signed in to ${identity.host}`;
   throw failure4("ACCOUNT_MISMATCH", reason, next);
 }
-function requireVerifiedWorkspaceHost(identity, account, next) {
-  if (identity.host !== void 0 && isWorkspaceHost(identity.host)) return;
-  throw failure4("ACCOUNT_MISMATCH", `the account "${account}" has no verified Slack workspace address, so the permalink target cannot be verified`, next);
-}
 function targetOf2(permalink) {
   let url2;
   try {
@@ -33942,11 +33945,12 @@ var PLAN_ANSWER4 = {
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
+    workspace: { type: "string", description: "The verified Slack workspace address the message is in; the commit checks the account is still signed in there" },
     team: { type: "string", description: "The workspace the message is in" },
     author: { type: "string", description: "The signed-in user who wrote the message" },
     thread_ts: { type: "string", description: "The thread the message sits in, or its own ts" }
   },
-  required: ["method", "output", "reaches", "changes", "cost", "trust", "team", "author", "thread_ts"],
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "workspace", "team", "author", "thread_ts"],
   additionalProperties: false
 };
 var isRecord8 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33957,15 +33961,15 @@ function planned4(value, account) {
   const ts = output["ts"];
   const text5 = output["text"];
   const planAccount = output["account"];
-  const { team, author } = plan;
+  const { workspace, team, author } = plan;
   const threadTs = plan["thread_ts"];
-  if (plan["method"] !== "delete" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !isTs(ts) || !isTs(threadTs) || typeof text5 !== "string" || typeof team !== "string" || !TEAM_ID2.test(team) || typeof author !== "string" || !USER_ID4.test(author)) {
+  if (plan["method"] !== "delete" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || !isTs(ts) || !isTs(threadTs) || typeof text5 !== "string" || typeof workspace !== "string" || !isWorkspaceHost(workspace) || typeof team !== "string" || !TEAM_ID2.test(team) || typeof author !== "string" || !USER_ID4.test(author)) {
     throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_delete answered", "Plan the delete again, then commit the new planId.");
   }
   if (planAccount !== account) {
     throw failure4("ACCOUNT_MISMATCH", `the plan was made for the account "${String(planAccount)}", and this commit names "${account}"`, "Plan the change again from the account that should make it.");
   }
-  return { channel, ts, threadTs, text: text5, team, author };
+  return { channel, ts, threadTs, text: text5, workspace, team, author };
 }
 async function ownMessage(context, call, where, user) {
   const message2 = await context.provider.message(call.account, where, call.signal, call.sessionID);
@@ -34017,6 +34021,7 @@ function planDeleteHandler(context) {
         ],
         cost: "Deleting is free; Slack's own rate limits apply.",
         trust: "untrusted",
+        workspace: target.host,
         team: identity.teamId,
         author: identity.userId,
         thread_ts: target.threadTs
@@ -34032,7 +34037,7 @@ function deleteHandler(context) {
     async run(_input, call) {
       const plan = planned4(call.plan, call.account);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.");
+      requirePermalinkWorkspace(identity, plan.workspace, call.account, "Delete it from the account whose Slack sign-in names the planned workspace, or plan the delete again.");
       if (identity.teamId !== plan.team) {
         throw failure4(
           "ACCOUNT_MISMATCH",
@@ -35116,6 +35121,7 @@ var EDIT_PLAN_INPUT = EDIT_INPUT;
 var PLAN_ANSWER5 = previewSchema("edit", ANSWER5, {
   reaches: true,
   extra: {
+    workspace: { type: "string", description: "The verified Slack workspace address the message is in; the commit checks the account is still signed in there" },
     team: { type: "string", description: "The workspace the message is in; the commit checks the account is signed in to it" },
     author: { type: "string", description: "The signed-in user who wrote the message" },
     thread_ts: { type: "string", description: "The thread the message sits in, or its own ts" },
@@ -35135,13 +35141,14 @@ function planned5(value, account) {
   const ts = output["ts"];
   const text5 = output["text"];
   const previous = plan["previous"];
+  const workspace = plan["workspace"];
   const team = plan["team"];
   const author = plan["author"];
   const threadTs = plan["thread_ts"];
-  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof text5 !== "string" || text5.trim() === "" || typeof previous !== "string" || hasAgentLine(previous) && !hasAgentLine(text5) || typeof team !== "string" || !TEAM_ID3.test(team) || typeof author !== "string" || !USER_ID5.test(author) || typeof threadTs !== "string" || !isTs(threadTs)) {
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof ts !== "string" || !isTs(ts) || typeof text5 !== "string" || text5.trim() === "" || typeof previous !== "string" || hasAgentLine(previous) && !hasAgentLine(text5) || typeof workspace !== "string" || !isWorkspaceHost(workspace) || typeof team !== "string" || !TEAM_ID3.test(team) || typeof author !== "string" || !USER_ID5.test(author) || typeof threadTs !== "string" || !isTs(threadTs)) {
     throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_edit answered", "Plan the edit again, then commit the new planId.");
   }
-  return { channel, ts, text: text5, previous, team, author, threadTs };
+  return { channel, ts, text: text5, previous, workspace, team, author, threadTs };
 }
 async function ownMessage2(context, call, where, user) {
   const message2 = await context.provider.message(call.account, where, call.signal, call.sessionID);
@@ -35201,6 +35208,7 @@ function planEditHandler(context) {
         ],
         cost: "Editing is free; Slack's own rate limits apply.",
         trust: "untrusted",
+        workspace: target.host,
         team: identity.teamId,
         author: identity.userId,
         thread_ts: target.threadTs,
@@ -35217,7 +35225,7 @@ function editHandler(context) {
     async run(_input, call) {
       const plan = planned5(call.plan, call.account);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.");
+      requirePermalinkWorkspace(identity, plan.workspace, call.account, "Edit it from the account whose Slack sign-in names the planned workspace, or plan the edit again.");
       if (identity.teamId !== plan.team) {
         throw failure4(
           "ACCOUNT_MISMATCH",
@@ -36273,7 +36281,13 @@ async function readThreadDetail(context, methodName2, sourceName, input, call, p
     const answer = await context.provider.readThread(call.account, { channel_id: thread2.channel, message_ts: thread2.ts, limit: THREAD_PAGE_SIZE, ...next === void 0 ? {} : { cursor: next } }, call);
     for (const message2 of answer.messages) {
       if (micros(message2.ts) < micros(thread2.ts)) continue;
-      if (message2.threadTs !== void 0 && message2.threadTs !== thread2.ts) continue;
+      if (message2.threadTs !== void 0) {
+        if (message2.threadTs !== thread2.ts) continue;
+      } else if (message2.permalink !== void 0) {
+        const original = verifiedLinkThread(message2.permalink, thread2.channel, message2.ts, identity.host);
+        if (original === void 0) continue;
+        if (original.threadTs !== void 0 && original.threadTs !== thread2.ts) continue;
+      }
       found.set(message2.ts, { ...message2, threadTs: message2.threadTs ?? thread2.ts });
     }
     next = answer.next;

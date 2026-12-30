@@ -202,6 +202,31 @@ test("plan_edit preserves an existing agent line, and the commit uses the exact 
   assert.deepEqual(base.edits.length, 1)
 })
 
+test("edit refuses a commit in another workspace with the same team and user, and fails closed for old plans without a workspace", async () => {
+  const base = createFakeProvider()
+  let host = "acme.slack.com"
+  const table = handlersWith({
+    ...base,
+    identity: async (alias, signal, sessionID) => ({ ...(await base.identity(alias, signal, sessionID)), host }),
+  })
+  const preview = (await plan(table, "plan_edit", { permalink: OWN_MESSAGE, text: "A shorter note." })) as Preview & { readonly workspace?: string }
+  assert.equal(preview.workspace, "acme.slack.com")
+  host = "acme-home.slack.com"
+  await assert.rejects(
+    () => commit(table, "edit", preview),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com, and the account "work" is signed in to acme-home\.slack\.com/,
+  )
+  assert.deepEqual(base.edits, [], "a same-team, same-user commit on another workspace edits nothing")
+  host = "acme.slack.com"
+  const { workspace: _workspace, ...oldPlan } = preview
+  await assert.rejects(
+    () => commit(table, "edit", oldPlan),
+    /PLAN_INVALID: the stored plan is not the preview plan_edit answered/,
+    "a plan made before the workspace field existed fails closed",
+  )
+  assert.deepEqual(base.edits, [])
+})
+
 test("edit refuses a message whose text or author changed after plan_edit previewed it", async () => {
   const base = createFakeProvider()
   let text = "The queue migration is on for Thursday. The runbook is in the shared space."

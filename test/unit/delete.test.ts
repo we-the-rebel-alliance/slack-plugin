@@ -118,6 +118,31 @@ test("plan_delete and delete refuse a message whose text or author changed after
   assert.deepEqual(base.deletes, [], "a changed author is refused before chat.delete")
 })
 
+test("delete refuses a commit in another workspace with the same team and user, and fails closed for old plans without a workspace", async () => {
+  const base = createFakeProvider()
+  let host = "acme.slack.com"
+  const table = handlersWith({
+    ...base,
+    identity: async (alias, signal, sessionID) => ({ ...(await base.identity(alias, signal, sessionID)), host }),
+  })
+  const preview = await plan(table, OWN)
+  assert.equal((preview as unknown as Record<string, unknown>)["workspace"], "acme.slack.com")
+  host = "acme-home.slack.com"
+  await assert.rejects(
+    () => commit(table, preview),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com, and the account "work" is signed in to acme-home\.slack\.com/,
+  )
+  assert.deepEqual(base.deletes, [], "a same-team, same-user commit on another workspace deletes nothing")
+  host = "acme.slack.com"
+  const { workspace: _workspace, ...oldPlan } = preview as unknown as Record<string, unknown>
+  await assert.rejects(
+    () => commit(table, oldPlan),
+    /PLAN_INVALID: the stored plan is not the preview plan_delete answered/,
+    "a plan made before the workspace field existed fails closed",
+  )
+  assert.deepEqual(base.deletes, [])
+})
+
 test("delete removes the planned message and nothing else", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake)

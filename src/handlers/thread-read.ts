@@ -17,7 +17,7 @@ import { DIRECT_SOURCE, directThreadAuthorised } from "./direct-list.ts"
 import type { DirectBinding, DirectPageSnapshot, DirectPageStore } from "./direct-pages.ts"
 import type { HandlerContext } from "./index.ts"
 import { bindingOf, canonicalScopeOf, channelsToRead, PLUGIN_PACKAGE, scopeChannels, WORKSPACE_SOURCE } from "./events-list.ts"
-import { messageEvent, micros, threadOf } from "./messages.ts"
+import { messageEvent, micros, threadOf, verifiedLinkThread } from "./messages.ts"
 
 /** The most pages one thread read takes, and the messages per page. */
 const THREAD_PAGES = 3
@@ -193,9 +193,16 @@ async function readThreadDetail(
     const answer = await context.provider.readThread(call.account, { channel_id: thread.channel, message_ts: thread.ts, limit: THREAD_PAGE_SIZE, ...(next === undefined ? {} : { cursor: next }) }, call as ToolCall)
     for (const message of answer.messages) {
       // Select only exact members of the requested thread and bind reply channel, thread and time: a message before
-      // the root or bound to another thread is not part of this detail.
+      // the root, bound to another thread, or with an original permalink that does not verify for this workspace,
+      // channel and message is not part of this detail.
       if (micros(message.ts) < micros(thread.ts)) continue
-      if (message.threadTs !== undefined && message.threadTs !== thread.ts) continue
+      if (message.threadTs !== undefined) {
+        if (message.threadTs !== thread.ts) continue
+      } else if (message.permalink !== undefined) {
+        const original = verifiedLinkThread(message.permalink, thread.channel, message.ts, identity.host)
+        if (original === undefined) continue
+        if (original.threadTs !== undefined && original.threadTs !== thread.ts) continue
+      }
       found.set(message.ts, { ...message, threadTs: message.threadTs ?? thread.ts })
     }
     next = answer.next

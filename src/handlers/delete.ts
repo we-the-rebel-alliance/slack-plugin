@@ -13,9 +13,9 @@ import { failure } from "../errors.ts"
 import type { SlackMessage } from "../provider/types.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
-import { CONVERSATION_ID, isTs } from "./messages.ts"
+import { CONVERSATION_ID, isTs, isWorkspaceHost } from "./messages.ts"
 import { partiesOf } from "./parties.ts"
-import { requirePermalinkWorkspace, requireVerifiedWorkspaceHost, targetOf } from "./reply.ts"
+import { requirePermalinkWorkspace, targetOf } from "./reply.ts"
 
 /** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
@@ -65,11 +65,12 @@ const PLAN_ANSWER = {
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
+    workspace: { type: "string", description: "The verified Slack workspace address the message is in; the commit checks the account is still signed in there" },
     team: { type: "string", description: "The workspace the message is in" },
     author: { type: "string", description: "The signed-in user who wrote the message" },
     thread_ts: { type: "string", description: "The thread the message sits in, or its own ts" },
   },
-  required: ["method", "output", "reaches", "changes", "cost", "trust", "team", "author", "thread_ts"],
+  required: ["method", "output", "reaches", "changes", "cost", "trust", "workspace", "team", "author", "thread_ts"],
   additionalProperties: false,
 } as const
 
@@ -79,6 +80,7 @@ interface DeletePlan {
   readonly ts: string
   readonly threadTs: string
   readonly text: string
+  readonly workspace: string
   readonly team: string
   readonly author: string
 }
@@ -93,7 +95,7 @@ function planned(value: unknown, account: string): DeletePlan {
   const ts = output["ts"]
   const text = output["text"]
   const planAccount = output["account"]
-  const { team, author } = plan
+  const { workspace, team, author } = plan
   const threadTs = plan["thread_ts"]
   if (
     plan["method"] !== "delete" ||
@@ -102,6 +104,8 @@ function planned(value: unknown, account: string): DeletePlan {
     !isTs(ts) ||
     !isTs(threadTs) ||
     typeof text !== "string" ||
+    typeof workspace !== "string" ||
+    !isWorkspaceHost(workspace) ||
     typeof team !== "string" ||
     !TEAM_ID.test(team) ||
     typeof author !== "string" ||
@@ -112,7 +116,7 @@ function planned(value: unknown, account: string): DeletePlan {
   if (planAccount !== account) {
     throw failure("ACCOUNT_MISMATCH", `the plan was made for the account "${String(planAccount)}", and this commit names "${account}"`, "Plan the change again from the account that should make it.")
   }
-  return { channel, ts, threadTs, text, team, author }
+  return { channel, ts, threadTs, text, workspace, team, author }
 }
 
 /** The message, or a refusal when Slack has none at that address or someone other than `user` wrote it. */
@@ -172,6 +176,7 @@ export function planDeleteHandler(context: HandlerContext): MethodHandler {
         ],
         cost: "Deleting is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
+        workspace: target.host,
         team: identity.teamId,
         author: identity.userId,
         thread_ts: target.threadTs,
@@ -191,7 +196,7 @@ export function deleteHandler(context: HandlerContext): MethodHandler {
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.")
+      requirePermalinkWorkspace(identity, plan.workspace, call.account, "Delete it from the account whose Slack sign-in names the planned workspace, or plan the delete again.")
       if (identity.teamId !== plan.team) {
         throw failure(
           "ACCOUNT_MISMATCH",

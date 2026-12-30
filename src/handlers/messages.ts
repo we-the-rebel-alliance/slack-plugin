@@ -468,17 +468,28 @@ function suppliedMessageLink(value: string, channel: string, ts: string, host: s
   const path = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/.exec(url.pathname)
   if (path === null || path[1] !== channel) return undefined
   const want = tsOf(micros(ts)).replace(".", "")
-  return path[2] === want ? url : undefined
+  if (path[2] !== want) return undefined
+  const cid = url.searchParams.get("cid")
+  if (cid !== null && cid !== channel) return undefined
+  const thread = url.searchParams.get("thread_ts")
+  return thread === null || isTs(thread) ? url : undefined
+}
+
+/** The verified original link's thread identity, or undefined when the link itself fails workspace/channel/ts/query checks. */
+export function verifiedLinkThread(permalink: string, channel: string, ts: string, host: string | undefined): { readonly threadTs?: string } | undefined {
+  const url = suppliedMessageLink(permalink, channel, ts, host)
+  if (url === undefined) return undefined
+  const thread = url.searchParams.get("thread_ts")
+  return thread === null ? {} : { threadTs: thread }
 }
 
 /**
  * The thread a Slack message permalink names in its `thread_ts` query, when the link itself names the same workspace,
- * conversation and message. A link that names another workspace or message contributes no thread identity.
+ * conversation, message and conversation query. A link that names another workspace, message or conversation contributes
+ * no thread identity.
  */
 export function threadOfMessageLink(permalink: string, channel: string, ts: string, host: string | undefined): string | undefined {
-  const url = suppliedMessageLink(permalink, channel, ts, host)
-  const thread = url?.searchParams.get("thread_ts") ?? undefined
-  return thread !== undefined && isTs(thread) ? thread : undefined
+  return verifiedLinkThread(permalink, channel, ts, host)?.threadTs
 }
 
 /**
@@ -491,9 +502,8 @@ export function canonicalPermalink(channel: string, ts: string, threadTs: string
   if (url !== undefined && supplied !== undefined) {
     const reply = threadTs !== undefined && threadTs !== ts
     const thread = url.searchParams.get("thread_ts")
-    const cid = url.searchParams.get("cid")
     const threadMatches = reply ? thread === threadTs : thread === null || thread === ts
-    if ((cid === null || cid === channel) && threadMatches) return supplied
+    if (threadMatches) return supplied
   }
   if (host === undefined || !isWorkspaceHost(host) || !/^[CDG][A-Z0-9]{8,12}$/.test(channel) || !isTs(ts)) return null
   const reply = threadTs !== undefined && threadTs !== ts

@@ -281,11 +281,12 @@ The action is `notify`, and its commit follows the access setting and OpenCode r
 ### Delete
 
 `slack.delete` removes a message the account itself posted. Its input is the message's permalink, as `send` or `reply`
-answered it. The preview, `plan_delete`, reads the message with `conversations.replies` and refuses it unless the
-signed-in user wrote it, so a workspace admin's sign-in never deletes another person's message through it. It shows the
-conversation, who it reached and the text. The commit, `delete`, takes only `{ planId }`, reads the message again,
-checks the same author and the exact previous text, refuses a message that changed since the preview, and deletes it
-with `chat.delete`.
+answered it. The preview, `plan_delete`, verifies and stores the exact Slack workspace address, reads the message with
+`conversations.replies`, and refuses it unless the signed-in user wrote it, so a workspace admin's sign-in never
+deletes another person's message through it. It shows the conversation, who it reached and the text. The commit,
+`delete`, takes only `{ planId }`, rechecks the same verified preview workspace address and user, reads the message
+again, checks the same author and the exact previous text, refuses a message that changed since the preview, and deletes
+it with `chat.delete`. A stored plan without the verified workspace field fails closed as `PLAN_INVALID`.
 
 The action is `irreversible`, and its commit follows the access setting and OpenCode rules. Reading a message in a private channel uses
 `groups:history`, which is a default scope; an older sign-in without it answers `SCOPE_MISSING`.
@@ -330,11 +331,13 @@ reference. They need `reactions:write`, which is a default scope.
 ### Edit
 
 `slack.edit` replaces the text of a message the account itself posted. Its input is the message's permalink and the new
-text. The preview, `plan_edit`, reads the message with `conversations.replies`, refuses it unless the signed-in user
-wrote it, and shows the conversation, who can read it, the current text and the new one. The commit, `edit`, takes only
-`{ planId }`, reads the message again, checks the same author and the exact previous text, refuses a message that changed
-since the preview, and replaces its text with `chat.update`. Slack marks the message as edited. The action is `notify`,
-and it needs `chat:write`. An edit keeps an existing agent line and never adds one to a message that did not carry it.
+text. The preview, `plan_edit`, verifies and stores the exact Slack workspace address, reads the message with
+`conversations.replies`, refuses it unless the signed-in user wrote it, and shows the conversation, who can read it, the
+current text and the new one. The commit, `edit`, takes only `{ planId }`, rechecks the same verified preview workspace
+address and user, reads the message again, checks the same author and the exact previous text, refuses a message that
+changed since the preview, and replaces its text with `chat.update`. A stored plan without the verified workspace field
+fails closed as `PLAN_INVALID`. Slack marks the message as edited. The action is `notify`, and it needs `chat:write`.
+An edit keeps an existing agent line and never adds one to a message that did not carry it.
 
 ### Schedule
 

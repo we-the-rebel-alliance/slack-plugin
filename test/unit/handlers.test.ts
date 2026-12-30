@@ -588,9 +588,16 @@ test("Markdown pages derive a parent thread only from a verified original permal
       "- **Message TS:** 1795081200.000500",
       "- **Permalink:** https://other.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
       "- **Text:** foreign parent reply",
+      "---",
+      "### Message 2",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1795081210.000600",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1795081210000600?thread_ts=1795081000.000400&cid=G0AAWORK02",
+      "- **Text:** contradictory cid reply",
     ].join("\n"),
   })
   assert.equal(foreign.messages[0]?.threadTs, undefined, "the parser keeps no thread identity from an unverified link")
+  assert.equal(foreign.messages[1]?.threadTs, undefined)
   const valid = channelPage({
     text: [
       "### Message 1",
@@ -613,9 +620,56 @@ test("Markdown pages derive a parent thread only from a verified original permal
   const foreignEvent = byId.get("C0AAWORK01:1795081200.000500")!
   assert.equal(foreignEvent.url, "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500", "the foreign link is replaced by the verified top-level link")
   assert.equal(foreignEvent.thread, null, "a foreign link contributes no parent thread")
+  const contradictory = byId.get("C0AAWORK01:1795081210.000600")!
+  assert.equal(contradictory.url, "https://acme.slack.com/archives/C0AAWORK01/p1795081210000600", "a contradictory cid link is not retained")
+  assert.equal(contradictory.thread, null, "a contradictory cid contributes no parent thread")
   const validEvent = byId.get("G0AAWORK02:1795081200.000500")!
   assert.equal(validEvent.url, "https://acme.slack.com/archives/G0AAWORK02/p1795081200000500?thread_ts=1795081000.000400&cid=G0AAWORK02")
   assert.equal(validEvent.thread, "slack-thread:G0AAWORK02:1795081000.000400")
+})
+
+test("thread_read accepts Markdown replies only when their original permalink names the requested thread", async () => {
+  const markdown = channelPage({
+    text: [
+      "### Root",
+      "- **From:** Ana Silva (ID: U0AAANA001)",
+      "- **Message TS:** 1794996900.000100",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794996900000100",
+      "- **Text:** Root message.",
+      "---",
+      "### Other thread",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997860.000200",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997860000200?thread_ts=1794990000.000100&cid=C0AAWORK01",
+      "- **Text:** Reply in another thread.",
+      "---",
+      "### Contradictory cid",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997890.000300",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997890000300?thread_ts=1794996900.000100&cid=G0AAWORK02",
+      "- **Text:** Reply with a contradictory conversation query.",
+      "---",
+      "### Valid reply",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997900.000400",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997900000400?thread_ts=1794996900.000100&cid=C0AAWORK01",
+      "- **Text:** Reply in the requested thread.",
+    ].join("\n"),
+  })
+  const base = createFakeProvider()
+  const table = handlersWith({ ...base, readThread: async () => markdown })
+  const page = (await table["thread_read"]!.run(
+    { scope: WORK_SCOPE, fields: { thread: "slack-thread:C0AAWORK01:1794996900.000100" } },
+    callFor("work"),
+  )) as { events: { external_id: string; url: string | null; thread: string | null }[] }
+  assert.deepEqual(
+    page.events.map((event) => [event.external_id, event.url ?? event.thread]),
+    [
+      ["C0AAWORK01:1794996900.000100", "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"],
+      ["C0AAWORK01:1794997900.000400", "https://acme.slack.com/archives/C0AAWORK01/p1794997900000400?thread_ts=1794996900.000100&cid=C0AAWORK01"],
+    ],
+    "replies from another thread or with a contradictory cid are not accepted or rewritten into the requested thread",
+  )
 })
 
 test("plan_mark_read writes nothing, and mark_read writes, then nudges the workspace and direct capabilities", async () => {
