@@ -14,6 +14,7 @@ import { act, type ActHost } from "@we-the-rebel-alliance/plugin-contract/act"
 import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { DEFAULT_SCOPES, READ_SCOPES } from "../../src/defaults.ts"
+import { failure } from "../../src/errors.ts"
 import { statusText } from "../../src/handlers/status.ts"
 import { manifest, packageName, version } from "../../src/manifest.ts"
 import { OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV, readOptions } from "../../src/options.ts"
@@ -41,6 +42,7 @@ const SINCE = "2026-11-17T00:00:00Z"
 const WORK_SCOPE = { channels: ["C0AAWORK01"] }
 const WORK_CHANNELS_SCOPE = { channels: ["C0AAWORK01", "G0AAWORK02"] }
 const WORK_THREAD = "slack-thread:C0AAWORK01:1794996900.000100"
+const WORK_MENTION_FOR_ALIAS = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 /** A token-shaped fake, assembled at runtime so no file in the repository carries a credential-shaped literal. */
 const FAKE_TOKEN = ["9f8e7d6c5b4a39", "281706f5e4d3c2b1a0"].join("")
 const PERSONAL_THREAD = "slack-thread:D0BBROWAN1:1794942300.000100"
@@ -340,6 +342,173 @@ test("mentions_list builds the permalink and thread when Slack's search gives no
       ["C0AAWORK01:1795081200.000500", "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01", "slack-thread:C0AAWORK01:1795081000.000400"],
     ],
   )
+})
+
+test("mentions_list keeps only permalinks that name the verified workspace, channel, message and thread identity", async () => {
+  const provider = withProvider({
+    search: async () => ({
+      messages: [
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081200.000500",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "wrong workspace link and thread",
+          permalink: "https://other.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081201.000600",
+          thread_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "wrong channel link",
+          permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795081201000600?thread_ts=1795081000.000400&cid=D0AAKAI001",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081202.000700",
+          thread_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "reply link missing its thread identity",
+          permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081202000700",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081203.000800",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "valid top-level link",
+          permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081203000800",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081204.000900",
+          thread_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "similar-name workspace and wrong thread query",
+          permalink: "https://acme-home.slack.com/archives/C0AAWORK01/p1795081204000900?thread_ts=1795081500.000000&cid=C0AAWORK01",
+        },
+        {
+          channel_id: "C0AAWORK01",
+          message_ts: "1795081205.001000",
+          thread_ts: "1795081000.000400",
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "valid reply link",
+          permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081205001000?thread_ts=1795081000.000400&cid=C0AAWORK01",
+        },
+      ],
+    }),
+  })
+  const table = handlersWith(provider)
+  const page = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work"))) as {
+    events: { external_id: string; url: string | null; thread: string | null }[]
+  }
+  const expected = "https://acme.slack.com/archives/C0AAWORK01"
+  assert.deepEqual(
+    page.events.map((event) => [event.external_id, event.url, event.thread]),
+    [
+      ["C0AAWORK01:1795081200.000500", `${expected}/p1795081200000500`, null],
+      ["C0AAWORK01:1795081201.000600", `${expected}/p1795081201000600?thread_ts=1795081000.000400&cid=C0AAWORK01`, "slack-thread:C0AAWORK01:1795081000.000400"],
+      ["C0AAWORK01:1795081202.000700", `${expected}/p1795081202000700?thread_ts=1795081000.000400&cid=C0AAWORK01`, "slack-thread:C0AAWORK01:1795081000.000400"],
+      ["C0AAWORK01:1795081203.000800", `${expected}/p1795081203000800`, null],
+      ["C0AAWORK01:1795081204.000900", `${expected}/p1795081204000900?thread_ts=1795081000.000400&cid=C0AAWORK01`, "slack-thread:C0AAWORK01:1795081000.000400"],
+      ["C0AAWORK01:1795081205.001000", `${expected}/p1795081205001000?thread_ts=1795081000.000400&cid=C0AAWORK01`, "slack-thread:C0AAWORK01:1795081000.000400"],
+    ],
+  )
+})
+
+test("events_list validates a message permalink against the verified workspace, channel and message", async () => {
+  const provider = withProvider({
+    readChannel: async () => ({
+      messages: [
+        { ts: "1794996900.000100", user: "U0AAANA001", name: "Ana Silva", text: "wrong workspace", permalink: "https://other.slack.com/archives/C0AAWORK01/p1794996900000100" },
+        { ts: "1794997860.000200", user: "U0AAKAI001", name: "Kai Mensah", text: "wrong channel", permalink: "https://acme.slack.com/archives/G0AAWORK02/p1794997860000200" },
+        { ts: "1794997900.000300", user: "U0AAKAI001", name: "Kai Mensah", text: "valid", permalink: "https://acme.slack.com/archives/C0AAWORK01/p1794997900000300", threadTs: "1794996900.000100" },
+      ],
+    }),
+  })
+  const table = handlersWith(provider)
+  const page = (await table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_SCOPE }, callFor("work"))) as {
+    events: { url: string | null; thread: string | null }[]
+  }
+  assert.deepEqual(page.events.map((event) => event.url), [
+    "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100",
+    "https://acme.slack.com/archives/C0AAWORK01/p1794997860000200",
+    // The valid supplied reply link carries no thread_ts query, so the canonical reply link adds the thread identity.
+    "https://acme.slack.com/archives/C0AAWORK01/p1794997900000300?thread_ts=1794996900.000100&cid=C0AAWORK01",
+  ])
+  assert.equal(page.events[2]!.thread, "slack-thread:C0AAWORK01:1794996900.000100")
+})
+
+test("two similar workspace aliases keep search links, reply plans and revoke state on their own alias", async () => {
+  const base = createFakeProvider()
+  const revoked = new Set<string>()
+  const provider: SlackProvider = {
+    ...base,
+    identity: async (alias, signal, sessionID) => {
+      if (revoked.has(alias)) throw failure("NEEDS_SIGN_IN", `the account "${alias}" was revoked`, "Sign in again.")
+      const identity = await base.identity(alias, signal, sessionID)
+      return alias === "personal" ? { ...identity, host: "acme-home.slack.com" } : identity
+    },
+    search: async (alias, input, signal) => {
+      if (alias === "personal" && input["query"] === `<@U0BBANA002>`) {
+        return {
+          messages: [
+            {
+              channel_id: "D0BBROWAN1",
+              message_ts: "1794942300.000100",
+              author_user_id: "U0BBROWAN1",
+              author_name: "Rowan Vale",
+              content: "Ana, are we still walking on Saturday?",
+              permalink: "https://acme-home.slack.com/archives/D0BBROWAN1/p1794942300000100",
+            },
+          ],
+        }
+      }
+      return base.search(alias, input, signal)
+    },
+  }
+  const table = handlersWith(provider, [], testAccountEvents(), undefined, undefined, async (alias) => {
+    revoked.add(alias)
+  })
+  const workMentions = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work"))) as {
+    events: { url: string | null }[]
+  }
+  const personalMentions = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("personal"))) as {
+    events: { url: string | null }[]
+  }
+  assert.equal(workMentions.events.every((event) => event.url?.startsWith("https://acme.slack.com/archives/")), true)
+  assert.deepEqual(personalMentions.events.map((event) => event.url), ["https://acme-home.slack.com/archives/D0BBROWAN1/p1794942300000100"])
+
+  const personalLink = "https://acme-home.slack.com/archives/D0BBROWAN1/p1794942300000100"
+  await assert.rejects(
+    () => table["plan_reply"]!.run({ permalink: personalLink, text: "Not from work." }, callFor("work")),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme-home\.slack\.com/,
+  )
+  await assert.rejects(
+    () => table["plan_reply"]!.run({ permalink: WORK_MENTION_FOR_ALIAS, text: "Not from personal." }, callFor("personal")),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com/,
+  )
+  const workPlan = (await table["plan_reply"]!.run({ permalink: WORK_MENTION_FOR_ALIAS, text: "On work." }, callFor("work"))) as Record<string, unknown>
+  const personalPlan = (await table["plan_reply"]!.run({ permalink: personalLink, text: "On personal." }, callFor("personal"))) as Record<string, unknown>
+  await assert.rejects(() => table["reply"]!.run({ planId: "plan_fixture_reply_1" }, callFor("personal", { plan: workPlan })), /ACCOUNT_MISMATCH:/)
+  await assert.rejects(() => table["reply"]!.run({ planId: "plan_fixture_reply_1" }, callFor("work", { plan: personalPlan })), /ACCOUNT_MISMATCH:/)
+  await table["reply"]!.run({ planId: "plan_fixture_reply_1" }, callFor("work", { plan: workPlan }))
+  await table["reply"]!.run({ planId: "plan_fixture_reply_2" }, callFor("personal", { plan: personalPlan }))
+  assert.deepEqual(base.posts.map((post) => [post.alias, post.channel]), [["work", "C0AAWORK01"], ["personal", "D0BBROWAN1"]])
+
+  const revokePlan = (await table["plan_revoke"]!.run({}, callFor("work"))) as Record<string, unknown>
+  await assert.rejects(() => table["revoke"]!.run({ planId: "plan_fixture_revoke_1" }, callFor("personal", { plan: revokePlan })), /PLAN_INVALID:/)
+  assert.equal(revoked.size, 0)
+  await table["revoke"]!.run({ planId: "plan_fixture_revoke_1" }, callFor("work", { plan: revokePlan }))
+  assert.deepEqual([...revoked], ["work"])
+  await assert.rejects(() => table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work")), /NEEDS_SIGN_IN:/)
+  const stillPersonal = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("personal"))) as { events: unknown[] }
+  assert.equal(stillPersonal.events.length, 1, "revoking work leaves the other alias live")
 })
 
 test("plan_mark_read writes nothing, and mark_read writes, then nudges the workspace and direct capabilities", async () => {

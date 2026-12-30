@@ -30,6 +30,12 @@ export interface RegisterOptions {
   readonly rules?: readonly PermissionRule[]
   /** Return true to reject the host permission gate for that action, as a person declining an ask does. */
   readonly denyWhen?: (input: { readonly action: string; readonly resources: readonly string[] }) => boolean
+  /** A durable execution journal path, so a test can register again over the same journal as a restart. */
+  readonly executionPath?: string
+  /** Optional per-alias revoke hook, passed to the handlers. */
+  readonly revokeAccount?: (alias: string, signal?: AbortSignal) => Promise<void>
+  /** Optional per-alias MCP server status, passed to the handlers. */
+  readonly serverStatus?: (alias: string) => Promise<string | undefined>
 }
 
 interface GuardEvent {
@@ -46,9 +52,14 @@ interface GuardEvent {
 /** A registered plugin whose tools and RPC a test calls by method name. */
 export interface Registered {
   /** Call one method's tool, as an agent would; a refusal rejects with the contract's message. */
-  call(method: string, input: Readonly<Record<string, unknown>>): Promise<unknown>
+  call(method: string, input: Readonly<Record<string, unknown>>, callOptions?: { readonly signal?: AbortSignal }): Promise<unknown>
   /** Call one method over RPC, as an app or script does; a refusal rejects with the contract's data. */
-  callRpc(method: string, input: Readonly<Record<string, unknown>>, envelope?: Readonly<Record<string, unknown>>): Promise<unknown>
+  callRpc(
+    method: string,
+    input: Readonly<Record<string, unknown>>,
+    envelope?: Readonly<Record<string, unknown>>,
+    callOptions?: { readonly signal?: AbortSignal },
+  ): Promise<unknown>
   /** Every permission the gate was asked for, with its metadata and save offer when present. */
   readonly asked: { readonly action: string; readonly resources: readonly string[]; readonly metadata?: unknown; readonly save?: unknown }[]
   readonly allowance: McpActionAllowance
@@ -114,17 +125,23 @@ export async function registered(provider: SlackProvider, decision: "allow" | "d
       return found
     },
   }
-  const directory = mkdtempSync(join(tmpdir(), "slack-register-"))
-  const registration = await register(context, manifest, handlersWith(wrappedProvider, [], undefined, undefined, undefined, undefined, undefined, conversations), {
-    execution: { path: join(directory, "execution.sqlite") },
-    mcpGuard: allowance,
-  })
-  const toolContext = (id: string) => ({
+  const directory = options.executionPath === undefined ? mkdtempSync(join(tmpdir(), "slack-register-")) : undefined
+  const executionPath = options.executionPath ?? join(directory!, "execution.sqlite")
+  const registration = await register(
+    context,
+    manifest,
+    handlersWith(wrappedProvider, [], undefined, undefined, undefined, options.revokeAccount, undefined, conversations, options.serverStatus),
+    {
+      execution: { path: executionPath },
+      mcpGuard: allowance,
+    },
+  )
+  const toolContext = (id: string, signal?: AbortSignal) => ({
     sessionID: "ses_unit",
     agent: "build",
     messageID: "msg_unit",
     id,
-    signal: new AbortController().signal,
+    signal: signal ?? new AbortController().signal,
     progress: async () => undefined,
   })
   return {
@@ -134,17 +151,17 @@ export async function registered(provider: SlackProvider, decision: "allow" | "d
     async evaluate(event) {
       for (const hook of evaluateHooks) await hook(event)
     },
-    async call(method, input) {
+    async call(method, input, callOptions = {}) {
       const tool = tools.get(method)
       if (tool === undefined) throw new Error(`no tool ${method}: ${[...tools.keys()].join(", ")}`)
-      const answer = await tool.execute(input, toolContext(`call_${method}`))
+      const answer = await tool.execute(input, toolContext(`call_${method}`, callOptions.signal))
       return answer.output
     },
-    async callRpc(method, input, envelope = {}) {
+    async callRpc(method, input, envelope = {}, callOptions = {}) {
       const handler = rpcHandlers[method]
       if (handler === undefined) throw new Error(`no RPC method ${method}: ${Object.keys(rpcHandlers).join(", ")}`)
       return handler({ sessionID: "ses_unit", input, ...envelope }, {
-        signal: new AbortController().signal,
+        signal: callOptions.signal ?? new AbortController().signal,
         error: (_type: "failed", message: string, data: unknown) => {
           const failure = new Error(message)
           Object.assign(failure, { data })
@@ -154,7 +171,7 @@ export async function registered(provider: SlackProvider, decision: "allow" | "d
     },
     dispose: async () => {
       await registration.dispose()
-      rmSync(directory, { recursive: true, force: true })
+      if (directory !== undefined) rmSync(directory, { recursive: true, force: true })
     },
   }
 }

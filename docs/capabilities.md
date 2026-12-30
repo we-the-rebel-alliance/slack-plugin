@@ -140,8 +140,10 @@ configured channel refuses rather than reading every channel the account can see
 
 `slack.mentions` is the messages that mention the signed-in user, found with `assistant.search.context` as that user. It
 has no scope: the search is the person's own mentions, and nothing narrower is available. Each event carries its sender,
-its conversation and thread and its Slack permalink; when Slack's answer gives no permalink, the plugin builds one from
-the workspace's own address. That permalink is what the attention feed opens and what `slack.reply` targets.
+its conversation and thread and its Slack permalink. A permalink Slack supplies is kept only when it names the same
+verified workspace, channel, message timestamp and parent or reply thread; otherwise the plugin builds the canonical
+link from the verified workspace address and ids, so a link never points at another workspace or message. That permalink
+is what the attention feed opens and what `slack.reply` targets.
 
 `slack.direct` is the signed-in user's direct messages (`to:me`), group direct messages, `<@self>` mentions and own
 replies (`from:me`) across the workspace, read oldest first with `assistant.search.context` and deduplicated by
@@ -236,11 +238,13 @@ the stored `output.account` with the commit's account.
 
 `slack.reply` answers a message in its thread. A client previews it with `plan_reply`, whose input is a message's
 permalink and the text: the preview verifies the signed-in workspace and Slack user with `auth.test`, reads the
-permalink into the conversation and thread, and shows the exact text and who it reaches; it writes nothing. The text the
-preview shows ends with the line that says an agent sent it, so the person reads exactly what will be posted; a profile
-with `"attribution": false` turns that line off for its alias alone. The person then confirms, and the commit posts the
-same words with `chat.postMessage` as the account's own Slack user after rechecking the exact verified workspace and
-principal. The commit refuses a permalink from another workspace, and it answers the reply's ts and permalink.
+permalink into the conversation and thread, and shows the exact text and who it reaches; it writes nothing. The preview
+refuses a permalink from another workspace before it reads the conversation. The text the preview shows ends with the line
+that says an agent sent it, so the person reads exactly what will be posted; a profile with `"attribution": false` turns
+that line off for its alias alone. The person then confirms, and the commit posts the same words with `chat.postMessage`
+as the account's own Slack user after rechecking the exact verified workspace and principal. The commit also refuses a
+permalink from another workspace and a Slack answer that names another conversation than the planned one, and it answers
+the reply's ts and permalink.
 
 The action is `notify`, because a reply reaches other people, and its commit follows the access setting and OpenCode rules. The
 `chat:write` scope is a default, so a sign-in can post.

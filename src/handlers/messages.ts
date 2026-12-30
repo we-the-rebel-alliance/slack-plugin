@@ -428,12 +428,59 @@ function pageWithHasMore(raw: unknown, messages: SlackMessage[], next: string | 
   return next === undefined ? { messages } : { messages, next }
 }
 
-/** The message's permalink: Slack's own, or one built from the workspace's address for a conversation id. */
+/** A Slack workspace address, such as `acme.slack.com` or a grid's `acme.enterprise.slack.com`. */
+const WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/i
+/** The workspace label a host starts with, so `acme.slack.com` and `acme.enterprise.slack.com` are one workspace. */
+const workspaceLabel = (host: string): string => host.toLowerCase().split(".", 1)[0] ?? host.toLowerCase()
+
+/** A Slack message permalink's path, as the channel and exact 16-digit message ts. */
+function suppliedMessageLink(value: string, channel: string, ts: string, host: string | undefined): URL | undefined {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== "https:" || !WORKSPACE_HOST.test(url.hostname)) return undefined
+  if (host !== undefined && workspaceLabel(url.hostname) !== workspaceLabel(host)) return undefined
+  const path = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/.exec(url.pathname)
+  if (path === null || path[1] !== channel) return undefined
+  const want = tsOf(micros(ts)).replace(".", "")
+  return path[2] === want ? url : undefined
+}
+
+/**
+ * The thread a Slack message permalink names in its `thread_ts` query, when the link itself names the same workspace,
+ * conversation and message. A link that names another workspace or message contributes no thread identity.
+ */
+export function threadOfMessageLink(permalink: string, channel: string, ts: string, host: string | undefined): string | undefined {
+  const url = suppliedMessageLink(permalink, channel, ts, host)
+  const thread = url?.searchParams.get("thread_ts") ?? undefined
+  return thread !== undefined && isTs(thread) ? thread : undefined
+}
+
+/**
+ * A message's canonical Slack permalink: Slack's own when it names the same workspace, conversation and message (and
+ * the same parent or reply identity), otherwise one built from the verified workspace address and ids. A link from
+ * another workspace or one that points elsewhere is never returned to a viewer or used as a reply target.
+ */
+export function canonicalPermalink(channel: string, ts: string, threadTs: string | undefined, supplied: string | undefined, host: string | undefined): string | null {
+  const url = supplied === undefined || !isTs(ts) ? undefined : suppliedMessageLink(supplied, channel, ts, host)
+  if (url !== undefined && supplied !== undefined) {
+    const reply = threadTs !== undefined && threadTs !== ts
+    const thread = url.searchParams.get("thread_ts")
+    const cid = url.searchParams.get("cid")
+    const threadMatches = reply ? thread === threadTs : thread === null || thread === ts
+    if ((cid === null || cid === channel) && threadMatches) return supplied
+  }
+  if (host === undefined || !WORKSPACE_HOST.test(host) || !/^[CDG][A-Z0-9]{8,12}$/.test(channel) || !isTs(ts)) return null
+  const reply = threadTs !== undefined && threadTs !== ts
+  return `https://${host}/archives/${channel}/p${tsOf(micros(ts)).replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`
+}
+
+/** The message's permalink: Slack's own when it names this message, or one built from the workspace's address. */
 function permalinkOf(channel: string, message: SlackMessage, host: string | undefined): string | null {
-  if (message.permalink !== undefined) return message.permalink
-  if (host === undefined || !/^[CDG]/.test(channel)) return null
-  const reply = message.threadTs !== undefined && message.threadTs !== message.ts
-  return `https://${host}/archives/${channel}/p${message.ts.replace(".", "")}${reply ? `?thread_ts=${message.threadTs}&cid=${channel}` : ""}`
+  return canonicalPermalink(channel, message.ts, message.threadTs, message.permalink, host)
 }
 
 /**

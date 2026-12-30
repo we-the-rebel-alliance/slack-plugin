@@ -19,7 +19,7 @@ import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { broadcastWarning, partiesOf, previewTextLines } from "./parties.ts"
-import { checkPlanPrincipal, PLAN_BINDING_PROPERTIES, planBinding } from "./principal.ts"
+import { checkPlanPrincipal, PLAN_BINDING_PROPERTIES, principalOf } from "./principal.ts"
 
 /** The most characters Slack keeps in one message; a longer text is refused rather than truncated. */
 export const TEXT_LIMIT = 40_000
@@ -196,7 +196,15 @@ export function planReplyHandler(context: HandlerContext): MethodHandler {
       if (text.length > TEXT_LIMIT) {
         throw failure("INPUT_INVALID", `the reply's text is ${text.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.")
       }
-      const principal = await planBinding(context, call)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(target.host)) {
+        throw failure(
+          "ACCOUNT_MISMATCH",
+          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
+          "Reply from the account that can see that message, or use a permalink from this account's workspace.",
+        )
+      }
+      const principal = principalOf(identity, call.account)
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID)
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
       const mention = broadcastWarning(text, parties.where)
@@ -240,6 +248,14 @@ export function replyHandler(context: HandlerContext): MethodHandler {
       }
       checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "reply", call, "reply")
       const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID)
+      if (posted.channel !== plan.channel) {
+        throw failure(
+          "UNAVAILABLE",
+          `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`,
+          "Read the thread in Slack, and delete the reply there if it is wrong.",
+        )
+      }
+      const ts = isTs(posted.ts) ? posted.ts : undefined
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" })
       return {
@@ -247,8 +263,8 @@ export function replyHandler(context: HandlerContext): MethodHandler {
         channel_id: posted.channel,
         thread_ts: plan.threadTs,
         text: plan.text,
-        ts: posted.ts,
-        ...(identity.host === undefined ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, posted.ts) }),
+        ...(ts === undefined ? {} : { ts }),
+        ...(ts === undefined || identity.host === undefined ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, ts) }),
         trust: "untrusted" as const,
       }
     },

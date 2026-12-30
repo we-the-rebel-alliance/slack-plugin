@@ -182,6 +182,53 @@ test("reply refuses a plan from another account or workspace, and a tampered pla
   assert.deepEqual(fake.posts, [])
 })
 
+test("plan_reply refuses a permalink from a similar-named workspace, and a tampered plan cannot cross both workspace checks", async () => {
+  const fake = createFakeProvider()
+  const provider = {
+    ...fake,
+    identity: async (alias: string, signal?: AbortSignal, sessionID?: string) => {
+      const identity = await fake.identity(alias, signal, sessionID)
+      return alias === "personal" ? { ...identity, host: "acme-home.slack.com" } : identity
+    },
+  }
+  const table = handlersWith(provider)
+  const personalLink = "https://acme-home.slack.com/archives/D0BBROWAN1/p1794942300000100"
+  await assert.rejects(
+    () => previewOf(table, personalLink, REPLY_TEXT, "work"),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme-home\.slack\.com, and the account "work" is signed in to acme\.slack\.com/,
+  )
+  await assert.rejects(
+    () => previewOf(table, WORK_MENTION, REPLY_TEXT, "personal"),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com, and the account "personal" is signed in to acme-home\.slack\.com/,
+  )
+  const personal = await previewOf(table, personalLink, REPLY_TEXT, "personal")
+  assert.equal(personal.workspace, "acme-home.slack.com")
+  const work = await previewOf(table, WORK_MENTION, REPLY_TEXT, "work")
+  // Even if the stored account and workspace are edited to the personal alias and its similar host, the verified team
+  // and user still refuse the plan.
+  const tampered = { ...work, workspace: "acme-home.slack.com", output: { ...work.output, account: "personal" } }
+  await assert.rejects(() => commitOf(table, tampered, { account: "personal" }), /ACCOUNT_MISMATCH: the reply was planned in the Slack workspace T0AAWORK01/)
+  await assert.rejects(() => commitOf(table, work, { account: "personal" }), /ACCOUNT_MISMATCH: the reply was planned for the Slack account "work"/)
+  assert.deepEqual(fake.posts, [])
+})
+
+test("reply refuses a success answer that names another conversation than the planned thread", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith({
+    ...fake,
+    postMessage: async (alias, input) => {
+      fake.posts.push({ alias, channel: "G0AAWORK02", ...(input.threadTs === undefined ? {} : { threadTs: input.threadTs }), text: input.text })
+      return { channel: "G0AAWORK02", ts: REPLY_TS }
+    },
+  })
+  const preview = await previewOf(table)
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /UNAVAILABLE: Slack answered the conversation G0AAWORK02, not the planned C0AAWORK01/,
+    "the reply reports an uncertain wrong-conversation answer instead of a successful receipt",
+  )
+})
+
 test("reply refuses a plan that is not the preview plan_reply answered, and posts nothing", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake)

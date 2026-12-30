@@ -269,6 +269,74 @@ test("direct_list builds permalinks and thread keys when Slack's search gives no
   assert.equal(page.events[0]!.thread, page.events[1]!.thread, "the same selected page and root share one thread binding")
 })
 
+test("direct_list validates Slack-supplied permalinks against the verified workspace, channel, message and thread", async () => {
+  const provider = withProvider({
+    search: async (_alias, input) => {
+      if (input["query"] !== "to:me") return { messages: [] }
+      return {
+        messages: [
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081200.000500",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "wrong workspace link",
+            permalink: "https://other.slack.com/archives/D0AAKAI001/p1795081200000500?thread_ts=1795081000.000400&cid=D0AAKAI001",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081201.000600",
+            thread_ts: "1795081000.000400",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "wrong channel link",
+            permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081201000600?thread_ts=1795081000.000400&cid=C0AAWORK01",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081202.000700",
+            thread_ts: "1795081000.000400",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "reply link missing its thread identity",
+            permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795081202000700",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081203.000800",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "valid top-level link",
+            permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795081203000800",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081204.000900",
+            thread_ts: "1795081000.000400",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "similar-name workspace and wrong thread query",
+            permalink: "https://acme-home.slack.com/archives/D0AAKAI001/p1795081204000900?thread_ts=1795081500.000000&cid=D0AAKAI001",
+          },
+        ],
+      }
+    },
+  })
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const expected = "https://acme.slack.com/archives/D0AAKAI001"
+  assert.deepEqual(
+    page.events.map((event) => [event.external_id, event.url, event.thread]),
+    [
+      ["D0AAKAI001:1795081200.000500", `${expected}/p1795081200000500`, null],
+      ["D0AAKAI001:1795081201.000600", `${expected}/p1795081201000600?thread_ts=1795081000.000400&cid=D0AAKAI001`, "slack-thread:D0AAKAI001:1795081000.000400"],
+      ["D0AAKAI001:1795081202.000700", `${expected}/p1795081202000700?thread_ts=1795081000.000400&cid=D0AAKAI001`, "slack-thread:D0AAKAI001:1795081000.000400"],
+      ["D0AAKAI001:1795081203.000800", `${expected}/p1795081203000800`, null],
+      ["D0AAKAI001:1795081204.000900", `${expected}/p1795081204000900?thread_ts=1795081000.000400&cid=D0AAKAI001`, "slack-thread:D0AAKAI001:1795081000.000400"],
+    ],
+  )
+})
+
 test("direct_list 45-second overlap cursor catches late-indexed messages and advances past older ones", async () => {
   // Poll 1 sees m1 (10:00:00) and m3 (10:02:00); m2 (10:01:30, 30s before m3) is not yet indexed by Slack.
   // Poll 2 adds m2 into the search index: the 45-second lookback window [10:01:15, ∞) catches m2 while dropping m1.

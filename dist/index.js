@@ -32769,11 +32769,42 @@ function pageWithHasMore(raw, messages, next) {
   if (raw === false) return { messages };
   return next === void 0 ? { messages } : { messages, next };
 }
+var WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/i;
+var workspaceLabel = (host2) => host2.toLowerCase().split(".", 1)[0] ?? host2.toLowerCase();
+function suppliedMessageLink(value, channel, ts, host2) {
+  let url2;
+  try {
+    url2 = new URL(value);
+  } catch {
+    return void 0;
+  }
+  if (url2.protocol !== "https:" || !WORKSPACE_HOST.test(url2.hostname)) return void 0;
+  if (host2 !== void 0 && workspaceLabel(url2.hostname) !== workspaceLabel(host2)) return void 0;
+  const path = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/.exec(url2.pathname);
+  if (path === null || path[1] !== channel) return void 0;
+  const want = tsOf(micros(ts)).replace(".", "");
+  return path[2] === want ? url2 : void 0;
+}
+function threadOfMessageLink(permalink, channel, ts, host2) {
+  const url2 = suppliedMessageLink(permalink, channel, ts, host2);
+  const thread2 = url2?.searchParams.get("thread_ts") ?? void 0;
+  return thread2 !== void 0 && isTs(thread2) ? thread2 : void 0;
+}
+function canonicalPermalink(channel, ts, threadTs, supplied, host2) {
+  const url2 = supplied === void 0 || !isTs(ts) ? void 0 : suppliedMessageLink(supplied, channel, ts, host2);
+  if (url2 !== void 0 && supplied !== void 0) {
+    const reply2 = threadTs !== void 0 && threadTs !== ts;
+    const thread2 = url2.searchParams.get("thread_ts");
+    const cid = url2.searchParams.get("cid");
+    const threadMatches = reply2 ? thread2 === threadTs : thread2 === null || thread2 === ts;
+    if ((cid === null || cid === channel) && threadMatches) return supplied;
+  }
+  if (host2 === void 0 || !WORKSPACE_HOST.test(host2) || !/^[CDG][A-Z0-9]{8,12}$/.test(channel) || !isTs(ts)) return null;
+  const reply = threadTs !== void 0 && threadTs !== ts;
+  return `https://${host2}/archives/${channel}/p${tsOf(micros(ts)).replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`;
+}
 function permalinkOf(channel, message2, host2) {
-  if (message2.permalink !== void 0) return message2.permalink;
-  if (host2 === void 0 || !/^[CDG]/.test(channel)) return null;
-  const reply = message2.threadTs !== void 0 && message2.threadTs !== message2.ts;
-  return `https://${host2}/archives/${channel}/p${message2.ts.replace(".", "")}${reply ? `?thread_ts=${message2.threadTs}&cid=${channel}` : ""}`;
+  return canonicalPermalink(channel, message2.ts, message2.threadTs, message2.permalink, host2);
 }
 function messageEvent(source2, account, channel, message2, host2, self) {
   const parent = (message2.replies ?? 0) > 0 ? message2.ts : void 0;
@@ -33650,7 +33681,7 @@ ${AGENT_LINE}`;
 
 // src/handlers/reply.ts
 var TEXT_LIMIT = 4e4;
-var WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/;
+var WORKSPACE_HOST2 = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/;
 var ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/;
 function workspaceOf(host2) {
   return host2.split(".", 1)[0] ?? host2;
@@ -33662,7 +33693,7 @@ function targetOf2(permalink) {
   } catch {
     throw failure4("INPUT_INVALID", "the permalink is not a URL", "Pass the message's Slack permalink, as a mention carries it.");
   }
-  if (url2.protocol !== "https:" || !WORKSPACE_HOST.test(url2.hostname)) {
+  if (url2.protocol !== "https:" || !WORKSPACE_HOST2.test(url2.hostname)) {
     throw failure4("INPUT_INVALID", "the permalink is not an https address on a Slack workspace", "Pass a permalink such as https://acme.slack.com/archives/C0123ABCD45/p1700000000000100.");
   }
   const path = ARCHIVES.exec(url2.pathname);
@@ -33744,7 +33775,7 @@ function planned3(value, account) {
   const text5 = output["text"];
   const outputAccount = output["account"];
   const workspace = plan["workspace"];
-  if (plan["method"] !== "reply" || typeof outputAccount !== "string" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !WORKSPACE_HOST.test(workspace)) {
+  if (plan["method"] !== "reply" || typeof outputAccount !== "string" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !WORKSPACE_HOST2.test(workspace)) {
     throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.");
   }
   if (outputAccount !== account) {
@@ -33777,7 +33808,15 @@ function planReplyHandler(context) {
       if (text5.length > TEXT_LIMIT) {
         throw failure4("INPUT_INVALID", `the reply's text is ${text5.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.");
       }
-      const principal = await planBinding(context, call);
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
+      if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(target.host)) {
+        throw failure4(
+          "ACCOUNT_MISMATCH",
+          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
+          "Reply from the account that can see that message, or use a permalink from this account's workspace."
+        );
+      }
+      const principal = principalOf(identity, call.account);
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID);
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
       const mention = broadcastWarning(text5, parties.where);
@@ -33817,6 +33856,14 @@ function replyHandler(context) {
       }
       checkPlanPrincipal(identity, call.plan, "reply", call, "reply");
       const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID);
+      if (posted.channel !== plan.channel) {
+        throw failure4(
+          "UNAVAILABLE",
+          `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`,
+          "Read the thread in Slack, and delete the reply there if it is wrong."
+        );
+      }
+      const ts = isTs(posted.ts) ? posted.ts : void 0;
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" });
       return {
@@ -33824,8 +33871,8 @@ function replyHandler(context) {
         channel_id: posted.channel,
         thread_ts: plan.threadTs,
         text: plan.text,
-        ts: posted.ts,
-        ...identity.host === void 0 ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, posted.ts) },
+        ...ts === void 0 ? {} : { ts },
+        ...ts === void 0 || identity.host === void 0 ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, ts) },
         trust: "untrusted"
       };
     }
@@ -34558,18 +34605,11 @@ var USER = /^[UW][A-Z0-9]{2,20}$/;
 var isRecord9 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var record4 = (value) => isRecord9(value) ? value : {};
 var str = (value) => typeof value === "string" && value.trim() !== "" ? value.trim() : void 0;
-function threadOfLink(permalink) {
-  try {
-    return new URL(permalink).searchParams.get("thread_ts") ?? void 0;
-  } catch {
-    return void 0;
-  }
+function threadOfLink(permalink, channel, ts, host2) {
+  return threadOfMessageLink(permalink, channel, ts, host2);
 }
 function linkOf2(channel, ts, threadTs, permalink, host2) {
-  if (permalink !== void 0 && permalink.startsWith("https://")) return permalink;
-  if (host2 === void 0) return null;
-  const reply = threadTs !== void 0 && threadTs !== ts;
-  return `https://${host2}/archives/${channel}/p${ts.replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`;
+  return canonicalPermalink(channel, ts, threadTs, permalink, host2);
 }
 function mentionEvent(account, self, value, host2) {
   const item2 = record4(value);
@@ -34580,8 +34620,8 @@ function mentionEvent(account, self, value, host2) {
   const text5 = typeof item2["content"] === "string" ? item2["content"] : void 0;
   if (channel === void 0 || !CONVERSATION_ID.test(channel) || ts === void 0 || !isTs(ts)) return void 0;
   if (user === void 0 || !USER.test(user) || user === self || text5 === void 0) return void 0;
-  const thread2 = str(item2["thread_ts"]) ?? (permalink === void 0 ? void 0 : threadOfLink(permalink));
-  const threadTs = thread2 !== void 0 && isTs(thread2) ? thread2 : void 0;
+  const explicitThread = str(item2["thread_ts"]);
+  const threadTs = explicitThread !== void 0 ? isTs(explicitThread) ? explicitThread : void 0 : permalink === void 0 ? void 0 : threadOfLink(permalink, channel, ts, host2);
   const name = str(item2["author_name"]);
   const reply = threadTs !== void 0 && threadTs !== ts;
   const first = text5.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
@@ -34728,7 +34768,7 @@ function classifyConversation(channel, item2, queryKind) {
   }
   return { conv: kindOfChannel(channel), explicit: false };
 }
-function parseHit(value, queryKind, self) {
+function parseHit(value, queryKind, self, host2) {
   const item2 = record5(value);
   const channel = str2(item2["channel_id"]);
   const ts = str2(item2["message_ts"]);
@@ -34738,8 +34778,8 @@ function parseHit(value, queryKind, self) {
   if (channel === void 0 || !CONVERSATION_ID.test(channel) || ts === void 0 || !isTs(ts)) return void 0;
   if (user === void 0 || !USER2.test(user) || text5 === void 0) return void 0;
   if (queryKind === "self" && user !== self) return void 0;
-  const thread2 = str2(item2["thread_ts"]) ?? (permalink === void 0 ? void 0 : threadOfLink(permalink));
-  const threadTs = thread2 !== void 0 && isTs(thread2) ? thread2 : void 0;
+  const explicitThread = str2(item2["thread_ts"]);
+  const threadTs = explicitThread !== void 0 ? isTs(explicitThread) ? explicitThread : void 0 : permalink === void 0 ? void 0 : threadOfLink(permalink, channel, ts, host2);
   const name = str2(item2["author_name"]);
   const classified = classifyConversation(channel, item2, queryKind);
   return {
@@ -34791,7 +34831,7 @@ async function fetchDirectHits(context, call, identity, state) {
           if (firstRawAt === void 0 || at < firstRawAt) firstRawAt = at;
           if (lastRawAt === void 0 || at > lastRawAt) lastRawAt = at;
         }
-        const hit = parseHit(raw, spec.kind, identity.userId);
+        const hit = parseHit(raw, spec.kind, identity.userId, identity.host);
         if (hit === void 0) continue;
         if (!afterBound(hit.at, hit.externalId)) continue;
         const existing = found.get(hit.externalId);

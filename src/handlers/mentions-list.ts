@@ -15,7 +15,7 @@ import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/regis
 import { failure } from "../errors.ts"
 import type { HandlerContext } from "./index.ts"
 import { bindingOf, MAX_BYTES, PLUGIN_PACKAGE } from "./events-list.ts"
-import { CONVERSATION_ID, cut, isTs, kindOfChannel, micros, tsOf } from "./messages.ts"
+import { CONVERSATION_ID, canonicalPermalink, cut, isTs, kindOfChannel, micros, threadOfMessageLink, tsOf } from "./messages.ts"
 import { ownerDigest } from "./principal.ts"
 
 /** The source's name, as the manifest's fixed input and every page name it. */
@@ -30,24 +30,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const record = (value: unknown): Readonly<Record<string, unknown>> => (isRecord(value) ? value : {})
 const str = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined)
 
-/** The thread a permalink names in its `thread_ts` query, as Slack writes it for a message in a thread. */
-export function threadOfLink(permalink: string): string | undefined {
-  try {
-    return new URL(permalink).searchParams.get("thread_ts") ?? undefined
-  } catch {
-    return undefined
-  }
+/** The thread a permalink names in its `thread_ts` query, when the link names the same workspace, conversation and message. */
+export function threadOfLink(permalink: string, channel: string, ts: string, host: string | undefined): string | undefined {
+  return threadOfMessageLink(permalink, channel, ts, host)
 }
 
 /**
- * A mention's Slack permalink: Slack's own, or one built from the workspace's address when the search answer gives
- * none, so every mention in the feed carries the address the attention feed opens and the reply action targets.
+ * A mention's Slack permalink: Slack's own when it names the same workspace, conversation and message with the right
+ * parent or reply identity, otherwise one built from the verified workspace address and ids.
  */
 export function linkOf(channel: string, ts: string, threadTs: string | undefined, permalink: string | undefined, host: string | undefined): string | null {
-  if (permalink !== undefined && permalink.startsWith("https://")) return permalink
-  if (host === undefined) return null
-  const reply = threadTs !== undefined && threadTs !== ts
-  return `https://${host}/archives/${channel}/p${ts.replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`
+  return canonicalPermalink(channel, ts, threadTs, permalink, host)
 }
 
 /** One search result as an event, or undefined when it lacks what a mention needs, or the user wrote it. */
@@ -60,8 +53,15 @@ function mentionEvent(account: string, self: string, value: unknown, host?: stri
   const text = typeof item["content"] === "string" ? item["content"] : undefined
   if (channel === undefined || !CONVERSATION_ID.test(channel) || ts === undefined || !isTs(ts)) return undefined
   if (user === undefined || !USER.test(user) || user === self || text === undefined) return undefined
-  const thread = str(item["thread_ts"]) ?? (permalink === undefined ? undefined : threadOfLink(permalink))
-  const threadTs = thread !== undefined && isTs(thread) ? thread : undefined
+  const explicitThread = str(item["thread_ts"])
+  const threadTs =
+    explicitThread !== undefined
+      ? isTs(explicitThread)
+        ? explicitThread
+        : undefined
+      : permalink === undefined
+        ? undefined
+        : threadOfLink(permalink, channel, ts, host)
   const name = str(item["author_name"])
   const reply = threadTs !== undefined && threadTs !== ts
   const first = text.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
