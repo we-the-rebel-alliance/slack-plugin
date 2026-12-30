@@ -32517,8 +32517,7 @@ function blockMessage(lines) {
     else if (key === "after") after = true;
   }
   if (ts === void 0) return void 0;
-  const fromLink = permalink === void 0 ? void 0 : /[?&]thread_ts=(\d{9,11}\.\d{1,6})/.exec(permalink)?.[1];
-  const thread2 = threadTs ?? fromLink;
+  const thread2 = threadTs;
   const safeName = cleanMeta(who.name);
   const safeUser2 = who.user !== void 0 && EXACT_USER_ID.test(who.user) ? who.user : void 0;
   const safePermalink = cleanMeta(permalink);
@@ -32769,17 +32768,30 @@ function pageWithHasMore(raw, messages, next) {
   if (raw === false) return { messages };
   return next === void 0 ? { messages } : { messages, next };
 }
-var WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/i;
-var workspaceLabel = (host2) => host2.toLowerCase().split(".", 1)[0] ?? host2.toLowerCase();
+var WORKSPACE_HOST = /^([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.(?:enterprise\.)?slack\.com$/i;
+function workspaceHostOf(host2) {
+  return WORKSPACE_HOST.exec(host2)?.[1]?.toLowerCase();
+}
+function isWorkspaceHost(host2) {
+  return workspaceHostOf(host2) !== void 0;
+}
+function sameWorkspaceHost(left, right) {
+  if (left === void 0 || right === void 0) return false;
+  const leftWorkspace = workspaceHostOf(left);
+  const rightWorkspace = workspaceHostOf(right);
+  return leftWorkspace !== void 0 && rightWorkspace !== void 0 && leftWorkspace === rightWorkspace;
+}
 function suppliedMessageLink(value, channel, ts, host2) {
+  if (host2 === void 0) return void 0;
+  const workspace = workspaceHostOf(host2);
+  if (workspace === void 0) return void 0;
   let url2;
   try {
     url2 = new URL(value);
   } catch {
     return void 0;
   }
-  if (url2.protocol !== "https:" || !WORKSPACE_HOST.test(url2.hostname)) return void 0;
-  if (host2 !== void 0 && workspaceLabel(url2.hostname) !== workspaceLabel(host2)) return void 0;
+  if (url2.protocol !== "https:" || workspaceHostOf(url2.hostname) !== workspace) return void 0;
   const path = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/.exec(url2.pathname);
   if (path === null || path[1] !== channel) return void 0;
   const want = tsOf(micros(ts)).replace(".", "");
@@ -32799,17 +32811,18 @@ function canonicalPermalink(channel, ts, threadTs, supplied, host2) {
     const threadMatches = reply2 ? thread2 === threadTs : thread2 === null || thread2 === ts;
     if ((cid === null || cid === channel) && threadMatches) return supplied;
   }
-  if (host2 === void 0 || !WORKSPACE_HOST.test(host2) || !/^[CDG][A-Z0-9]{8,12}$/.test(channel) || !isTs(ts)) return null;
+  if (host2 === void 0 || !isWorkspaceHost(host2) || !/^[CDG][A-Z0-9]{8,12}$/.test(channel) || !isTs(ts)) return null;
   const reply = threadTs !== void 0 && threadTs !== ts;
-  return `https://${host2}/archives/${channel}/p${tsOf(micros(ts)).replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`;
+  return `https://${host2.toLowerCase()}/archives/${channel}/p${tsOf(micros(ts)).replace(".", "")}${reply ? `?thread_ts=${threadTs}&cid=${channel}` : ""}`;
 }
-function permalinkOf(channel, message2, host2) {
-  return canonicalPermalink(channel, message2.ts, message2.threadTs, message2.permalink, host2);
+function permalinkOf(channel, message2, threadTs, host2) {
+  return canonicalPermalink(channel, message2.ts, threadTs, message2.permalink, host2);
 }
 function messageEvent(source2, account, channel, message2, host2, self) {
+  const threadTs = message2.threadTs ?? (message2.permalink === void 0 ? void 0 : threadOfMessageLink(message2.permalink, channel, message2.ts, host2));
   const parent = (message2.replies ?? 0) > 0 ? message2.ts : void 0;
-  const thread2 = message2.threadTs ?? parent;
-  const reply = message2.threadTs !== void 0 && message2.threadTs !== message2.ts;
+  const thread2 = threadTs ?? parent;
+  const reply = threadTs !== void 0 && threadTs !== message2.ts;
   const first = message2.text.split("\n").find((line) => line.trim() !== "")?.trim() ?? "";
   const isSelf = self !== void 0 && message2.user === self;
   return makeEvent({
@@ -32829,7 +32842,7 @@ function messageEvent(source2, account, channel, message2, host2, self) {
     ],
     title: first === "" ? `Message in ${channel}` : cut2(first, 120),
     text: message2.text,
-    url: permalinkOf(channel, message2, host2),
+    url: permalinkOf(channel, message2, threadTs, host2),
     labels: [kindOfChannel(channel), `channel:${channel}`, ...reply ? ["thread-reply"] : [], ...parent !== void 0 && !reply ? ["thread-parent"] : []],
     ids: { channel_id: channel, ts: message2.ts }
   });
@@ -33681,10 +33694,15 @@ ${AGENT_LINE}`;
 
 // src/handlers/reply.ts
 var TEXT_LIMIT = 4e4;
-var WORKSPACE_HOST2 = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/;
 var ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/;
-function workspaceOf(host2) {
-  return host2.split(".", 1)[0] ?? host2;
+function requirePermalinkWorkspace(identity, targetHost, account, next) {
+  if (sameWorkspaceHost(identity.host, targetHost)) return;
+  const reason = identity.host === void 0 || !isWorkspaceHost(identity.host) ? `the account "${account}" has no verified Slack workspace address, so the permalink's workspace ${targetHost} cannot be verified` : `the permalink is from the Slack workspace ${targetHost}, and the account "${account}" is signed in to ${identity.host}`;
+  throw failure4("ACCOUNT_MISMATCH", reason, next);
+}
+function requireVerifiedWorkspaceHost(identity, account, next) {
+  if (identity.host !== void 0 && isWorkspaceHost(identity.host)) return;
+  throw failure4("ACCOUNT_MISMATCH", `the account "${account}" has no verified Slack workspace address, so the permalink target cannot be verified`, next);
 }
 function targetOf2(permalink) {
   let url2;
@@ -33693,7 +33711,7 @@ function targetOf2(permalink) {
   } catch {
     throw failure4("INPUT_INVALID", "the permalink is not a URL", "Pass the message's Slack permalink, as a mention carries it.");
   }
-  if (url2.protocol !== "https:" || !WORKSPACE_HOST2.test(url2.hostname)) {
+  if (url2.protocol !== "https:" || !isWorkspaceHost(url2.hostname)) {
     throw failure4("INPUT_INVALID", "the permalink is not an https address on a Slack workspace", "Pass a permalink such as https://acme.slack.com/archives/C0123ABCD45/p1700000000000100.");
   }
   const path = ARCHIVES.exec(url2.pathname);
@@ -33775,7 +33793,7 @@ function planned3(value, account) {
   const text5 = output["text"];
   const outputAccount = output["account"];
   const workspace = plan["workspace"];
-  if (plan["method"] !== "reply" || typeof outputAccount !== "string" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !WORKSPACE_HOST2.test(workspace)) {
+  if (plan["method"] !== "reply" || typeof outputAccount !== "string" || typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof threadTs !== "string" || !isTs(threadTs) || typeof text5 !== "string" || text5.trim() === "" || typeof workspace !== "string" || !isWorkspaceHost(workspace)) {
     throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.");
   }
   if (outputAccount !== account) {
@@ -33809,13 +33827,12 @@ function planReplyHandler(context) {
         throw failure4("INPUT_INVALID", `the reply's text is ${text5.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.");
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(target.host)) {
-        throw failure4(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Reply from the account that can see that message, or use a permalink from this account's workspace."
-        );
-      }
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Reply from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace."
+      );
       const principal = principalOf(identity, call.account);
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID);
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
@@ -33847,13 +33864,12 @@ function replyHandler(context) {
     async run(_input, call) {
       const plan = planned3(call.plan, call.account);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
-        throw failure4(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${plan.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Reply from the account that can see that message, or use a permalink from this account's workspace."
-        );
-      }
+      requirePermalinkWorkspace(
+        identity,
+        plan.host,
+        call.account,
+        "Reply from an account whose Slack sign-in names the workspace that can see that message, or plan the reply again."
+      );
       checkPlanPrincipal(identity, call.plan, "reply", call, "reply");
       const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID);
       if (posted.channel !== plan.channel) {
@@ -33863,7 +33879,14 @@ function replyHandler(context) {
           "Read the thread in Slack, and delete the reply there if it is wrong."
         );
       }
-      const ts = isTs(posted.ts) ? posted.ts : void 0;
+      if (typeof posted.ts !== "string" || !isTs(posted.ts)) {
+        throw failure4(
+          "UNAVAILABLE",
+          "Slack answered the reply without a valid message timestamp",
+          "Read the thread in Slack, and delete the reply there if it is wrong."
+        );
+      }
+      const ts = posted.ts;
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" });
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" });
       return {
@@ -33871,8 +33894,8 @@ function replyHandler(context) {
         channel_id: posted.channel,
         thread_ts: plan.threadTs,
         text: plan.text,
-        ...ts === void 0 ? {} : { ts },
-        ...ts === void 0 || identity.host === void 0 ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, ts) },
+        ts,
+        ...identity.host === void 0 ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, ts) },
         trust: "untrusted"
       };
     }
@@ -33975,13 +33998,12 @@ function planDeleteHandler(context) {
     async run(input, call) {
       const target = targetOf2(String(input["permalink"] ?? ""));
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(target.host)) {
-        throw failure4(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Delete it from the account that posted it."
-        );
-      }
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Delete it from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace."
+      );
       const message2 = await ownMessage(context, call, target, identity.userId);
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID);
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
@@ -34010,6 +34032,7 @@ function deleteHandler(context) {
     async run(_input, call) {
       const plan = planned4(call.plan, call.account);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
+      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.");
       if (identity.teamId !== plan.team) {
         throw failure4(
           "ACCOUNT_MISMATCH",
@@ -35152,13 +35175,12 @@ function planEditHandler(context) {
       const target = targetOf2(String(input["permalink"] ?? ""));
       const words = textOf4(input["text"]);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
-      if (identity.host !== void 0 && workspaceOf(identity.host) !== workspaceOf(target.host)) {
-        throw failure4(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Edit it from the account that posted it."
-        );
-      }
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Edit it from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace."
+      );
       const message2 = await ownMessage2(context, call, target, identity.userId);
       const text5 = editedText(message2.text, words);
       if (text5.length > TEXT_LIMIT) {
@@ -35195,6 +35217,7 @@ function editHandler(context) {
     async run(_input, call) {
       const plan = planned5(call.plan, call.account);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
+      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.");
       if (identity.teamId !== plan.team) {
         throw failure4(
           "ACCOUNT_MISMATCH",

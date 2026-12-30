@@ -15,6 +15,7 @@ import { manifestHash } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { DEFAULT_SCOPES, READ_SCOPES } from "../../src/defaults.ts"
 import { failure } from "../../src/errors.ts"
+import { channelPage } from "../../src/handlers/messages.ts"
 import { statusText } from "../../src/handlers/status.ts"
 import { manifest, packageName, version } from "../../src/manifest.ts"
 import { OAUTH_PORT_ENV, OAUTH_REDIRECT_ENV, readOptions } from "../../src/options.ts"
@@ -509,6 +510,112 @@ test("two similar workspace aliases keep search links, reply plans and revoke st
   await assert.rejects(() => table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work")), /NEEDS_SIGN_IN:/)
   const stillPersonal = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("personal"))) as { events: unknown[] }
   assert.equal(stillPersonal.events.length, 1, "revoking work leaves the other alias live")
+})
+
+test("missing or arbitrary-suffix workspace hosts never retain a permalink, derive a thread or preview a permalink action", async () => {
+  const base = createFakeProvider()
+  let host: string | undefined
+  const searchItem = {
+    channel_id: "C0AAWORK01",
+    message_ts: "1795081200.000500",
+    author_user_id: "U0AAKAI001",
+    author_name: "Kai Mensah",
+    content: "a reply named only by its permalink",
+    permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
+  }
+  const provider: SlackProvider = {
+    ...base,
+    identity: async (alias, signal, sessionID) => {
+      const identity = await base.identity(alias, signal, sessionID)
+      if (host === undefined) {
+        const { host: _host, ...withoutHost } = identity
+        return withoutHost
+      }
+      return { ...identity, host }
+    },
+    search: async () => ({ messages: [searchItem] }),
+    readChannel: async () => ({
+      messages: [
+        {
+          ts: "1794996900.000100",
+          user: "U0AAKAI001",
+          name: "Kai Mensah",
+          text: "a channel message with a supplied link",
+          permalink: "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100",
+        },
+      ],
+    }),
+  }
+  const table = handlersWith(provider)
+  const mention = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work"))) as {
+    events: { url: string | null; thread: string | null }[]
+  }
+  assert.deepEqual(mention.events.map((event) => [event.url, event.thread]), [[null, null]], "no host means no verified link or parent thread")
+  const channel = (await table["events_list"]!.run({ source: "workspace", since: SINCE, scope: WORK_SCOPE }, callFor("work"))) as {
+    events: { url: string | null; thread: string | null }[]
+  }
+  assert.deepEqual(channel.events.map((event) => [event.url, event.thread]), [[null, null]])
+  const ownMessage = "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"
+  await assert.rejects(
+    () => table["plan_reply"]!.run({ permalink: ownMessage, text: "No host." }, callFor("work")),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address/,
+  )
+  await assert.rejects(
+    () => table["plan_edit"]!.run({ permalink: ownMessage, text: "No host." }, callFor("work")),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address/,
+  )
+  await assert.rejects(
+    () => table["plan_delete"]!.run({ permalink: ownMessage }, callFor("work")),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address/,
+  )
+
+  host = "acme.other.slack.com"
+  const suffix = (await table["mentions_list"]!.run({ source: "mentions", since: SINCE }, callFor("work"))) as {
+    events: { url: string | null; thread: string | null }[]
+  }
+  assert.deepEqual(suffix.events.map((event) => [event.url, event.thread]), [[null, null]], "an arbitrary Slack DNS suffix is not the acme workspace")
+  await assert.rejects(
+    () => table["plan_reply"]!.run({ permalink: ownMessage, text: "Wrong suffix." }, callFor("work")),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address/,
+  )
+})
+
+test("Markdown pages derive a parent thread only from a verified original permalink", async () => {
+  const foreign = channelPage({
+    text: [
+      "### Message 1",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1795081200.000500",
+      "- **Permalink:** https://other.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
+      "- **Text:** foreign parent reply",
+    ].join("\n"),
+  })
+  assert.equal(foreign.messages[0]?.threadTs, undefined, "the parser keeps no thread identity from an unverified link")
+  const valid = channelPage({
+    text: [
+      "### Message 1",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1795081200.000500",
+      "- **Permalink:** https://acme.slack.com/archives/G0AAWORK02/p1795081200000500?thread_ts=1795081000.000400&cid=G0AAWORK02",
+      "- **Text:** verified parent reply",
+    ].join("\n"),
+  })
+  const base = createFakeProvider()
+  const table = handlersWith({
+    ...base,
+    readChannel: async (_alias, input) => (input.channel_id === "C0AAWORK01" ? foreign : input.channel_id === "G0AAWORK02" ? valid : { messages: [] }),
+  })
+  const page = (await table["events_list"]!.run(
+    { source: "workspace", since: SINCE, scope: { channels: ["C0AAWORK01", "G0AAWORK02"] } },
+    callFor("work"),
+  )) as { events: { external_id: string; url: string | null; thread: string | null }[] }
+  const byId = new Map(page.events.map((event) => [event.external_id, event]))
+  const foreignEvent = byId.get("C0AAWORK01:1795081200.000500")!
+  assert.equal(foreignEvent.url, "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500", "the foreign link is replaced by the verified top-level link")
+  assert.equal(foreignEvent.thread, null, "a foreign link contributes no parent thread")
+  const validEvent = byId.get("G0AAWORK02:1795081200.000500")!
+  assert.equal(validEvent.url, "https://acme.slack.com/archives/G0AAWORK02/p1795081200000500?thread_ts=1795081000.000400&cid=G0AAWORK02")
+  assert.equal(validEvent.thread, "slack-thread:G0AAWORK02:1795081000.000400")
 })
 
 test("plan_mark_read writes nothing, and mark_read writes, then nudges the workspace and direct capabilities", async () => {

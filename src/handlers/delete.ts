@@ -15,7 +15,7 @@ import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { partiesOf } from "./parties.ts"
-import { targetOf, workspaceOf } from "./reply.ts"
+import { requirePermalinkWorkspace, requireVerifiedWorkspaceHost, targetOf } from "./reply.ts"
 
 /** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
@@ -153,13 +153,12 @@ export function planDeleteHandler(context: HandlerContext): MethodHandler {
     async run(input, call: MethodCall) {
       const target = targetOf(String(input["permalink"] ?? ""))
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(target.host)) {
-        throw failure(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Delete it from the account that posted it.",
-        )
-      }
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Delete it from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace.",
+      )
       const message = await ownMessage(context, call, target, identity.userId)
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID)
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
@@ -192,6 +191,7 @@ export function deleteHandler(context: HandlerContext): MethodHandler {
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.")
       if (identity.teamId !== plan.team) {
         throw failure(
           "ACCOUNT_MISMATCH",

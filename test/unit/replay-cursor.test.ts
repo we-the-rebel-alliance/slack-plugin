@@ -51,8 +51,8 @@ const ACTION_INPUTS: Readonly<Record<string, Readonly<Record<string, unknown>>>>
 type Fake = ReturnType<typeof createFakeProvider>
 type RegisteredPlugin = Awaited<ReturnType<typeof registered>>
 
-/** Count every write the synthetic provider observed; reads such as opened DMs are not mutations. */
-function mutations(fake: Fake, revoked: readonly string[]): number {
+/** Count every write the synthetic provider observed; DM opens are counted separately. */
+function writes(fake: Fake, revoked: readonly string[]): number {
   return (
     fake.marks.length +
     fake.posts.length +
@@ -68,6 +68,11 @@ function mutations(fake: Fake, revoked: readonly string[]): number {
     fake.invoked.length +
     revoked.length
   )
+}
+
+/** DM opens are a distinct provider call from the message write; keep the two counts apart. */
+function dmOpens(fake: Fake): number {
+  return fake.opened.length
 }
 
 function failureCode(error: unknown): string | undefined {
@@ -101,7 +106,8 @@ test("all 21 actions deny decline and cancellation with zero effects, then appro
         const preview = (await first.call(action.preview, input)) as { readonly planId?: unknown; readonly method?: unknown }
         assert.equal(typeof preview.planId, "string", `${action.id} preview answers a planId`)
         assert.equal(preview.method, action.commit, `${action.id} preview names its commit`)
-        assert.equal(mutations(fake, revoked), 0, `${action.id} preview wrote nothing`)
+        assert.equal(writes(fake, revoked), 0, `${action.id} preview wrote nothing`)
+        assert.equal(dmOpens(fake), 0, `${action.id} preview opened no direct message`)
 
         deny = true
         await assert.rejects(
@@ -110,7 +116,8 @@ test("all 21 actions deny decline and cancellation with zero effects, then appro
           `${action.id} declined ask refuses`,
         )
         deny = false
-        assert.equal(mutations(fake, revoked), 0, `${action.id} decline left zero effects`)
+        assert.equal(writes(fake, revoked), 0, `${action.id} decline left zero effects`)
+        assert.equal(dmOpens(fake), 0, `${action.id} decline opened no direct message`)
 
         const cancelled = new AbortController()
         cancelled.abort()
@@ -119,13 +126,17 @@ test("all 21 actions deny decline and cancellation with zero effects, then appro
           (error: unknown) => failureCode(error) === "UNAVAILABLE",
           `${action.id} cancellation refuses`,
         )
-        assert.equal(mutations(fake, revoked), 0, `${action.id} cancellation left zero effects`)
+        assert.equal(writes(fake, revoked), 0, `${action.id} cancellation left zero effects`)
+        assert.equal(dmOpens(fake), 0, `${action.id} cancellation opened no direct message`)
 
+        const expectedOpens = action.commit === "send" || action.commit === "schedule" ? 1 : 0
         firstResult = await first.callRpc(action.commit, { planId: preview.planId })
-        assert.equal(mutations(fake, revoked), 1, `${action.id} approved commit made exactly one effect`)
+        assert.equal(writes(fake, revoked), 1, `${action.id} approved commit made exactly one write`)
+        assert.equal(dmOpens(fake), expectedOpens, `${action.id} approved commit opened the expected number of direct messages`)
         const replay = await first.callRpc(action.commit, { planId: preview.planId })
         assert.deepEqual(replay, firstResult, `${action.id} same-process replay returns the first result`)
-        assert.equal(mutations(fake, revoked), 1, `${action.id} same-process replay made no new effect`)
+        assert.equal(writes(fake, revoked), 1, `${action.id} same-process replay made no new write`)
+        assert.equal(dmOpens(fake), expectedOpens, `${action.id} same-process replay opened no new direct message`)
 
         await first.dispose()
         first = undefined as unknown as RegisteredPlugin
@@ -133,7 +144,8 @@ test("all 21 actions deny decline and cancellation with zero effects, then appro
         try {
           const afterRestart = await restarted.callRpc(action.commit, { planId: preview.planId })
           assert.deepEqual(afterRestart, firstResult, `${action.id} restart replay returns the first result`)
-          assert.equal(mutations(fake, revoked), 1, `${action.id} restart replay made no new effect`)
+          assert.equal(writes(fake, revoked), 1, `${action.id} restart replay made no new write`)
+          assert.equal(dmOpens(fake), expectedOpens, `${action.id} restart replay opened no new direct message`)
         } finally {
           await restarted.dispose()
         }
@@ -180,6 +192,7 @@ test("send and reply lose a success response safely, replay once after restart, 
           (error: unknown) => failureCode(error) === "UNAVAILABLE",
         )
         assert.equal(base.posts.length, 0, `${action.id} cancelled ask posted nothing`)
+        assert.equal(base.opened.length, 0, `${action.id} cancelled ask opened no direct message`)
 
         let deny = true
         await plugin.dispose()
@@ -189,6 +202,7 @@ test("send and reply lose a success response safely, replay once after restart, 
           (error: unknown) => failureCode(error) === "PERMISSION_DENIED",
         )
         assert.equal(base.posts.length, 0, `${action.id} declined ask posted nothing`)
+        assert.equal(base.opened.length, 0, `${action.id} declined ask opened no direct message`)
         deny = false
 
         // The provider applied the write but its success response was lost: the plan becomes uncertain and is never re-run.
@@ -207,6 +221,7 @@ test("send and reply lose a success response safely, replay once after restart, 
           },
         ])
         assert.equal(base.posts.some((post) => post.alias === "personal"), false, `${action.id} wrote nothing in the other workspace`)
+        assert.equal(base.opened.length, action.id === "send" ? 1 : 0, `${action.id} DM open count is tracked apart from the write`)
         await assert.rejects(
           () => plugin!.callRpc(action.commit, { planId: preview.planId }),
           (error: unknown) => failureCode(error) === "PLAN_USED",
@@ -220,6 +235,7 @@ test("send and reply lose a success response safely, replay once after restart, 
           `${action.id} still refuses the uncertain plan after restart`,
         )
         assert.equal(base.posts.length, 1, `${action.id} restart did not repeat the write`)
+        assert.equal(base.opened.length, action.id === "send" ? 1 : 0, `${action.id} restart did not repeat the DM open`)
 
         // A fresh plan succeeds exactly once, replays its stored receipt after restart, and never writes in the other workspace.
         loseResponse = false
@@ -227,6 +243,7 @@ test("send and reply lose a success response safely, replay once after restart, 
         const fresh = (await plugin.call(action.plan, freshInput)) as { readonly planId: string }
         const receipt = await plugin.callRpc(action.commit, { planId: fresh.planId })
         assert.equal(base.posts.length, 2, `${action.id} fresh approved plan wrote once`)
+        assert.equal(base.opened.length, action.id === "send" ? 2 : 0, `${action.id} fresh approved plan opened its DM once`)
         const workPosts = base.posts.filter((post) => post.alias === "work")
         assert.equal(workPosts.length, 2)
         assert.equal(workPosts[1]?.channel, action.channel)
@@ -237,6 +254,7 @@ test("send and reply lose a success response safely, replay once after restart, 
         const replayed = await plugin.callRpc(action.commit, { planId: fresh.planId })
         assert.deepEqual(replayed, receipt, `${action.id} receipt survives restart`)
         assert.equal(base.posts.length, 2, `${action.id} restart replay wrote nothing`)
+        assert.equal(base.opened.length, action.id === "send" ? 2 : 0, `${action.id} restart replay opened no direct message`)
         assert.equal(base.posts.some((post) => post.alias === "personal"), false, `${action.id} never wrote in the other workspace`)
       } finally {
         if (plugin !== undefined) await plugin.dispose()

@@ -22,7 +22,7 @@ import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
 import { CONVERSATION_ID, isTs } from "./messages.ts"
 import { broadcastWarning, partiesOf, previewTextLines } from "./parties.ts"
 import { plannedFor, previewSchema } from "./preview.ts"
-import { TEXT_LIMIT, targetOf, workspaceOf } from "./reply.ts"
+import { TEXT_LIMIT, requirePermalinkWorkspace, requireVerifiedWorkspaceHost, targetOf } from "./reply.ts"
 
 /** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
@@ -162,13 +162,12 @@ export function planEditHandler(context: HandlerContext): MethodHandler {
       const target = targetOf(String(input["permalink"] ?? ""))
       const words = textOf(input["text"])
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(target.host)) {
-        throw failure(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Edit it from the account that posted it.",
-        )
-      }
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Edit it from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace.",
+      )
       const message = await ownMessage(context, call, target, identity.userId)
       const text = editedText(message.text, words)
       if (text.length > TEXT_LIMIT) {
@@ -209,6 +208,7 @@ export function editHandler(context: HandlerContext): MethodHandler {
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      requireVerifiedWorkspaceHost(identity, call.account, "Sign in again with a Slack account whose auth.test names its workspace, then plan the change again.")
       if (identity.teamId !== plan.team) {
         throw failure(
           "ACCOUNT_MISMATCH",

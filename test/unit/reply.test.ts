@@ -12,7 +12,7 @@ import { REPLY_OUTPUT } from "../../src/handlers/reply.ts"
 import { manifest } from "../../src/manifest.ts"
 import { actPreview } from "../support/act.ts"
 import { callFor, fakeTable, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
-import { createFakeProvider, REPLY_TS, type Posted } from "../support/fake.ts"
+import { createFakeProvider, REPLY_TS, WORK, type Posted } from "../support/fake.ts"
 
 const WORK_MENTION = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 const WORK_THREAD_REPLY = "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600?thread_ts=1795081200.000500&cid=C0AAWORK01"
@@ -227,6 +227,78 @@ test("reply refuses a success answer that names another conversation than the pl
     /UNAVAILABLE: Slack answered the conversation G0AAWORK02, not the planned C0AAWORK01/,
     "the reply reports an uncertain wrong-conversation answer instead of a successful receipt",
   )
+})
+
+test("reply refuses a missing workspace host at preview and revalidates the host at commit", async () => {
+  const fake = createFakeProvider()
+  let host: string | undefined
+  const table = handlersWith({
+    ...fake,
+    identity: async (alias, signal, sessionID) => {
+      const identity = await fake.identity(alias, signal, sessionID)
+      if (host === undefined) {
+        const { host: _host, ...withoutHost } = identity
+        return withoutHost
+      }
+      return { ...identity, host }
+    },
+  })
+  await assert.rejects(
+    () => previewOf(table),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address, so the permalink's workspace acme\.slack\.com cannot be verified/,
+  )
+  assert.deepEqual(fake.posts, [], "no preview or post happens when no workspace host is verified")
+
+  host = "acme.slack.com"
+  const preview = await previewOf(table)
+  host = undefined
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address, so the permalink's workspace acme\.slack\.com cannot be verified/,
+    "a commit refuses when the sign-in no longer names a workspace host",
+  )
+  host = "acme-home.slack.com"
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com, and the account "work" is signed in to acme-home\.slack\.com/,
+    "a commit revalidates the host after the preview",
+  )
+  host = "acme.other.slack.com"
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address/,
+    "an arbitrary Slack DNS suffix is not a validated workspace host",
+  )
+  assert.deepEqual(fake.posts, [], "no rejected preview or commit posted")
+})
+
+test("targetOf refuses arbitrary Slack DNS suffixes and accepts the enterprise form of the same workspace", async () => {
+  await assert.rejects(
+    () => previewOf(fakeTable(), "https://acme.other.slack.com/archives/C0AAWORK01/p1795081200000500"),
+    /INPUT_INVALID: the permalink is not an https address on a Slack workspace/,
+  )
+  const table = handlersWith({
+    ...createFakeProvider(),
+    identity: async () => ({ ...WORK.identity, host: "acme.enterprise.slack.com" }),
+  })
+  const preview = await previewOf(table, WORK_MENTION)
+  assert.equal(preview.workspace, "acme.slack.com")
+})
+
+test("reply refuses a provider answer without a valid message timestamp", async () => {
+  for (const ts of ["not-a-ts", "", undefined]) {
+    const fake = createFakeProvider()
+    const table = handlersWith({
+      ...fake,
+      postMessage: async () => ({ channel: "C0AAWORK01", ts: ts as unknown as string }),
+    })
+    const preview = await previewOf(table)
+    await assert.rejects(
+      () => commitOf(table, preview),
+      /UNAVAILABLE: Slack answered the reply without a valid message timestamp/,
+      `invalid response ts ${String(ts)} is refused`,
+    )
+  }
 })
 
 test("reply refuses a plan that is not the preview plan_reply answered, and posts nothing", async () => {
