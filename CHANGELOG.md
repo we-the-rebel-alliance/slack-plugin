@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.17] - 2026-12-30
+
+- Aligns `README.md` to the canonical ten-section layout: `Capabilities` and `Errors` follow `Documentation`, before `Development`, `Release` and `Licence`, and the install pin names `#v0.0.17`.
+- Documents `slack.revoke` and all five sources (`slack.channels`, `slack.users`, `slack.workspace`, `slack.mentions` and `slack.direct`) in `skills/`, and aligns the permission wording with contract `v0.8.3` allow-by-default rules.
+- Removes stale permission claims from the docs and `AGENTS.md`, and re-records the conformance fixture for `0.0.17`.
+
 ## 0.0.16 (2026-12-30)
 
 - Updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (`cccf84a31421717b335bde9f7d06bf86e5a863ec`): permissions are allowed by default under `options.access: "all"`, `ask-changes` asks for mutating methods, `read-only` refuses them, and `effect: "deny"` and user OpenCode rules always apply.

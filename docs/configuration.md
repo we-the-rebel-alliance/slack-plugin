@@ -6,7 +6,7 @@ Every option is set in the plugin's entry in `opencode.json`:
 {
   "plugins": [
     {
-      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.16",
+      "package": "github:we-the-rebel-alliance/slack-plugin#v0.0.17",
       "options": {
         "access": "ask-changes",
         "accounts": { "work": {}, "personal": {} },
@@ -123,8 +123,9 @@ for a channel. The four raw send tools stay denied and the action-backed raw mut
 ## Access
 
 The plugin's `access` is `all` (the default), `ask-changes` or `read-only`. It is the ceiling; no option widens it. A
-method's `effect: deny` is denied at every level, `all` included, until a later allow rule names it for one agent or
-tool; under `all` every non-denied method follows the person's OpenCode rules, `ask-changes` asks for mutating methods, and `read-only` refuses them. `allowUntestedHost` is accepted and has no effect. Another OpenCode release starts and is reported as untested by status; only a missing required host function refuses, and names it.
+method's `effect: deny` is denied at every level, `all` included, and no allow rule can run it. Under `all` every
+non-denied method follows the person's OpenCode rules, `ask-changes` asks for mutating methods, `read-only` refuses them,
+and user OpenCode rules always apply. `allowUntestedHost` is accepted and has no effect. Another OpenCode release starts and is reported as untested by status; only a missing required host function refuses, and names it.
 
 An account's `access` is the person's sign-in choice, separate from the plugin's access: `read` asks Slack for the read
 scopes only, and `write` (the default) asks for the read and write scopes. A host shows the choice and may preselect it;
