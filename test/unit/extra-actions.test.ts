@@ -42,7 +42,7 @@ const plan = async (table: ReturnType<typeof handlersWith>, method: string, inpu
 const commit = (table: ReturnType<typeof handlersWith>, method: string, preview: unknown, account = "work") =>
   table[method]!.run({ planId: "plan_extra_1" }, callFor(account, preview === undefined ? {} : { plan: preview }))
 
-/** The 18 actions the manifest declares, so a new one cannot be added without a test noticing. */
+/** The 21 actions the manifest declares, so a new one cannot be added without a test noticing. */
 const ACTIONS = [
   "slack.reply",
   "slack.send",
@@ -62,9 +62,12 @@ const ACTIONS = [
   "slack.list-record-add",
   "slack.list-record-update",
   "slack.file-upload-url",
+  "slack.schedule-delete",
+  "slack.channel-topic",
+  "slack.channel-archive",
 ]
 
-test("the manifest declares 18 actions, each a read-only plan and a commit that takes only the planId", () => {
+test("the manifest declares 21 actions, each a read-only plan and a commit that takes only the planId", () => {
   assert.deepEqual(manifest.actions.map((action) => action.id).sort(), [...ACTIONS].sort())
   for (const action of manifest.actions) {
     const preview = manifest.methods[action.preview]
@@ -72,7 +75,7 @@ test("the manifest declares 18 actions, each a read-only plan and a commit that 
     assert.equal(preview?.class, "read", `${action.id}'s preview writes nothing`)
     assert.equal(preview?.plans, true, `${action.id}'s preview plans`)
     assert.equal(commit?.commits, action.preview, `${action.id}'s commit names its plan`)
-    assert.equal(commit?.effect, "ask", `${action.id}'s commit asks at every access level`)
+    assert.equal(commit?.effect, undefined, `${action.id}'s commit follows the access setting and rules`)
     assert.ok(action.effects.length > 0, `${action.id} declares at least one effect`)
     for (const effect of action.effects) assert.ok(["local", "notify", "spend", "irreversible"].includes(effect), `${action.id}'s effect is one the contract defines`)
     if (action.effects.includes("local")) assert.deepEqual(action.effects, ["local"], `${action.id}: local is exclusive`)
@@ -87,7 +90,7 @@ test("the manifest declares 18 actions, each a read-only plan and a commit that 
 })
 
 /** The 12 actions this file adds: each one's action input is its plan's own input, plus the account. */
-const ADDED = ["slack.react", "slack.unreact", "slack.edit", "slack.schedule", "slack.channel-create", "slack.canvas-create", "slack.canvas-update", "slack.list-create", "slack.list-update", "slack.list-record-add", "slack.list-record-update", "slack.file-upload-url"]
+const ADDED = ["slack.react", "slack.unreact", "slack.edit", "slack.schedule", "slack.channel-create", "slack.canvas-create", "slack.canvas-update", "slack.list-create", "slack.list-update", "slack.list-record-add", "slack.list-record-update", "slack.file-upload-url", "slack.schedule-delete", "slack.channel-topic", "slack.channel-archive"]
 
 test("each added action's declared input and output match its handler, with a title on every property", async () => {
   const table = fakeTable()
@@ -333,11 +336,11 @@ test("through the register, canvas_create takes only the planId, runs once, and 
 })
 
 test("every new commit asks at every access level but read-only, where it is off", () => {
-  const commits = ["react", "unreact", "edit", "schedule", "channel_create", "canvas_create", "canvas_update", "list_create", "list_update", "list_record_add", "list_record_update", "file_upload_url"]
+  const commits = ["react", "unreact", "edit", "schedule", "channel_create", "canvas_create", "canvas_update", "list_create", "list_update", "list_record_add", "list_record_update", "file_upload_url", "schedule_delete", "channel_topic", "channel_archive"]
   for (const level of ["all", "ask-changes", "read-only"] as const) {
     const rules = rulesFor(manifest, level, ["work", "personal"])
     for (const method of commits) {
-      assert.equal(evaluate(rules, `slack.${method}`), level === "read-only" ? "deny" : "ask", `${method} at ${level}`)
+      assert.equal(evaluate(rules, `slack.${method}`), level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny", `${method} at ${level}`)
     }
   }
 })
@@ -496,6 +499,77 @@ test("the list records and canvas updates pass Slack's own parameter names", asy
     { name: "Tasks", description: "The tasks." },
     { list_id: "F0AALIST001", name: "Tasks and owners" },
   ])
+})
+
+test("plan_schedule_delete and schedule_delete delete a scheduled message once", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  const preview = await plan(table, "plan_schedule_delete", { channel_id: WORK_PUBLIC, scheduled_id: "Q0AASCHED01" })
+  assert.equal(preview.method, "schedule_delete")
+  assert.equal(preview.trust, "untrusted")
+  assert.deepEqual(fake.deletedScheduled, [], "the preview deletes nothing")
+  const receipt = await commit(table, "schedule_delete", preview)
+  assert.deepEqual(receipt, { account: "work", channel_id: WORK_PUBLIC, scheduled_id: "Q0AASCHED01", deleted: true, trust: "untrusted" })
+  assert.deepEqual(fake.deletedScheduled, [{ alias: "work", channel: WORK_PUBLIC, scheduledId: "Q0AASCHED01" }])
+  await assert.rejects(() => plan(table, "plan_schedule_delete", { channel_id: "nope", scheduled_id: "Q0AASCHED01" }), /INPUT_INVALID:/)
+  await assert.rejects(() => plan(table, "plan_schedule_delete", { channel_id: WORK_PUBLIC, scheduled_id: "" }), /INPUT_INVALID:/)
+})
+
+test("plan_channel_topic and channel_topic set a channel's topic once", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  const preview = await plan(table, "plan_channel_topic", { channel: WORK_PUBLIC, topic: "Queue migration in progress" })
+  assert.equal(preview.method, "channel_topic")
+  assert.equal(preview.trust, "untrusted")
+  assert.deepEqual(fake.topics, [], "the preview sets no topic")
+  const receipt = await commit(table, "channel_topic", preview)
+  assert.deepEqual(receipt, { account: "work", channel_id: WORK_PUBLIC, topic: "Queue migration in progress", updated: true, trust: "untrusted" })
+  assert.deepEqual(fake.topics, [{ alias: "work", channel: WORK_PUBLIC, topic: "Queue migration in progress" }])
+  await assert.rejects(() => plan(table, "plan_channel_topic", { channel: "D0AAKAI001", topic: "Topic" }), /INPUT_INVALID:/)
+  await assert.rejects(() => plan(table, "plan_channel_topic", { channel: WORK_PUBLIC, topic: "   " }), /INPUT_INVALID:/)
+  await assert.rejects(() => plan(table, "plan_channel_topic", { channel: WORK_PUBLIC, topic: "x".repeat(251) }), /INPUT_INVALID:/)
+})
+
+test("plan_channel_archive and channel_archive archive a channel once", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith(fake)
+  const preview = await plan(table, "plan_channel_archive", { channel: WORK_PUBLIC })
+  assert.equal(preview.method, "channel_archive")
+  assert.equal(preview.trust, "untrusted")
+  assert.deepEqual(fake.archived, [], "the preview archives nothing")
+  const receipt = await commit(table, "channel_archive", preview)
+  assert.deepEqual(receipt, { account: "work", channel_id: WORK_PUBLIC, archived: true, trust: "untrusted" })
+  assert.deepEqual(fake.archived, [{ alias: "work", channel: WORK_PUBLIC }])
+  await assert.rejects(() => plan(table, "plan_channel_archive", { channel: "D0AAKAI001" }), /INPUT_INVALID:/)
+})
+
+test("users_snapshot answers one row per person with id, name and deactivated", async () => {
+  const table = handlersWith(createFakeProvider())
+  const answer = (await table["users_snapshot"]!.run({ source: "users" }, callFor("work"))) as {
+    readonly account: string
+    readonly trust: string
+    readonly data: { readonly columns: readonly Record<string, unknown>[]; readonly rows: readonly Record<string, unknown>[]; readonly truncated: boolean }
+  }
+  assert.equal(answer.account, "work")
+  assert.equal(answer.trust, "untrusted")
+  assert.equal(answer.data.truncated, false)
+  assert.deepEqual(answer.data.rows.find((row) => row["id"] === "U0AAKAI001"), { id: "U0AAKAI001", name: "Kai Mensah", deleted: false })
+  assert.deepEqual(answer.data.rows.find((row) => row["id"] === "U0AAOLD001"), { id: "U0AAOLD001", name: "Sam Former", deleted: true })
+  assert.equal(answer.data.rows.length, 5)
+  await assert.rejects(() => table["users_snapshot"]!.run({ source: "workspace" }, callFor("work")), /SOURCE_UNKNOWN: users_snapshot reads the source "users"/)
+})
+
+test("users_snapshot labels a nameless person with their id and carries truncation", async () => {
+  const provider = {
+    ...createFakeProvider(),
+    listUsers: async () => ({ users: [{ id: "U0AAKAI001", deleted: false }], truncated: true }),
+  }
+  const table = handlersWith(provider)
+  const answer = (await table["users_snapshot"]!.run({}, callFor("work"))) as {
+    readonly data: { readonly rows: readonly Record<string, unknown>[]; readonly truncated: boolean }
+  }
+  assert.deepEqual(answer.data.rows, [{ id: "U0AAKAI001", name: "U0AAKAI001", deleted: false }])
+  assert.equal(answer.data.truncated, true)
 })
 
 test("channels_snapshot answers one row of id, kind and label per conversation", async () => {

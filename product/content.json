@@ -46,6 +46,17 @@
       ]
     },
     {
+      "id": "people",
+      "name": "List workspace people",
+      "area": "Directory",
+      "status": "Conditional",
+      "benefit": "List the people in the signed-in Slack workspace with their display name and whether the account is deactivated.",
+      "setup": "Sign in to the workspace with the users:read scope, which the default scope list already requests.",
+      "operations": [
+        "users_snapshot"
+      ]
+    },
+    {
       "id": "post",
       "name": "Prepare a message or reply",
       "area": "Messages",
@@ -60,7 +71,9 @@
         "plan_edit",
         "edit",
         "plan_schedule",
-        "schedule"
+        "schedule",
+        "plan_schedule_delete",
+        "schedule_delete"
       ]
     },
     {
@@ -68,7 +81,7 @@
       "name": "Review changes before committing",
       "area": "Actions",
       "status": "Conditional",
-      "benefit": "Preview a deletion, read marker, channel invitation, reaction or account disconnection before committing that change.",
+      "benefit": "Preview a deletion, read marker, channel invitation, topic or archive change, reaction or account disconnection before committing it.",
       "setup": "Use the correct alias and the required permissions. Commits require approval or a matching grant. Deletion is irreversible.",
       "operations": [
         "plan_delete",
@@ -82,7 +95,11 @@
         "plan_react",
         "react",
         "plan_unreact",
-        "unreact"
+        "unreact",
+        "plan_channel_topic",
+        "channel_topic",
+        "plan_channel_archive",
+        "channel_archive"
       ]
     },
     {
@@ -91,7 +108,7 @@
       "area": "Collaboration",
       "status": "Limited",
       "benefit": "Read a shared canvas or list, and create or update one where Slack allows it.",
-      "setup": "Use a writable alias with the required Slack scopes. Each change is previewed and asks once when it is committed. Slack's own canvas and list tools ask every time.",
+      "setup": "Use a writable alias with the required Slack scopes. Each change is previewed; commits follow your access setting and OpenCode rules.",
       "operations": [
         "mcp:slack_read_canvas",
         "mcp:slack_read_list",
@@ -121,7 +138,7 @@
       "area": "Collaboration",
       "status": "Limited",
       "benefit": "Find an emoji or inspect reactions through the tools Slack offers, and prepare a channel creation with named people.",
-      "setup": "Use a writable alias with the required Slack scopes. A channel creation is previewed and asks once when it is committed. Slack's own channel creation tool asks every time.",
+      "setup": "Use a writable alias with the required Slack scopes. A channel creation is previewed; commits follow your access setting and OpenCode rules.",
       "operations": [
         "mcp:slack_search_emojis",
         "mcp:slack_get_reactions",
@@ -137,7 +154,7 @@
       "area": "Files",
       "status": "Limited",
       "benefit": "Request an upload address, then share the uploaded file with the reviewed send action.",
-      "setup": "Use a writable alias with the required Slack scopes. The upload address is previewed and asks once when it is committed. Slack's own upload address tool asks every time.",
+      "setup": "Use a writable alias with the required Slack scopes. The upload address is previewed; commits follow your access setting and OpenCode rules.",
       "operations": [
         "plan_file_upload_url",
         "file_upload_url",
@@ -150,7 +167,7 @@
       "area": "Messages",
       "status": "Limited",
       "benefit": "Read direct messages, mentions, private search results and files.",
-      "setup": "Sign in with the scopes for private reads. Own-account feed reads follow your access rules; file reads and private searches ask every time.",
+      "setup": "Sign in with the scopes for private reads. Private reads follow your access setting and OpenCode rules.",
       "operations": [
         "mentions_list",
         "direct_list",

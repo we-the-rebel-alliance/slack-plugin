@@ -31,6 +31,7 @@ export const SERVICE_READ_METHODS: ReadonlySet<SlackApiMethod> = new Set<SlackAp
   "conversations.replies",
   "conversations.info",
   "users.conversations",
+  "users.list",
   "assistant.search.context",
 ])
 
@@ -62,7 +63,7 @@ export interface ServiceReadAccess {
 const nonEmpty = (value: string | undefined): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value.trim() : undefined
 
-/** Create a reusable host-side `serviceRead` client for Slack's 6 allowlisted background read methods. */
+/** Create a reusable host-side `serviceRead` client for Slack's allowlisted background read methods. */
 export function createServiceReadClient(defaults: {
   readonly env?: Readonly<Record<string, string | undefined>>
   readonly fetch?: typeof globalThis.fetch

@@ -1,9 +1,10 @@
 /**
  * Slack's Web API, for the calls Slack's MCP server has no tool for: `auth.test`, `conversations.mark`,
- * `conversations.invite`, `assistant.search.context`, the sends and edits (`chat.postMessage`, `chat.update`,
- * `chat.scheduleMessage`, `files.completeUploadExternal`), the reactions (`reactions.add`, `reactions.remove`), the
- * delete (`chat.delete`) and the reads a send or a delete resolves its conversation with (`conversations.open`,
- * `conversations.info`, `conversations.replies`, `users.info`).
+ * `conversations.invite`, `conversations.setTopic`, `conversations.archive`, `assistant.search.context`, the sends,
+ * edits and scheduled deletes (`chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `chat.deleteScheduledMessage`,
+ * `files.completeUploadExternal`), the reactions (`reactions.add`, `reactions.remove`), the delete (`chat.delete`) and
+ * the reads a send, a delete or a directory read resolves (`conversations.open`, `conversations.info`,
+ * `conversations.replies`, `users.info`, `users.list`).
  *
  * The credential is the alias's own MCP sign-in: OpenCode stores it per server, and `ctx.integration.connection`
  * refreshes it near expiry and resolves it on demand. This module is the only place that reads the access token; it
@@ -57,10 +58,13 @@ const SLACK_API_METHODS = [
   "conversations.history",
   "conversations.mark",
   "conversations.invite",
+  "conversations.setTopic",
+  "conversations.archive",
   "assistant.search.context",
   "chat.postMessage",
   "chat.update",
   "chat.scheduleMessage",
+  "chat.deleteScheduledMessage",
   "chat.delete",
   "reactions.add",
   "reactions.remove",
@@ -69,6 +73,7 @@ const SLACK_API_METHODS = [
   "conversations.replies",
   "users.conversations",
   "users.info",
+  "users.list",
   "files.info",
   "files.completeUploadExternal",
 ] as const
@@ -110,6 +115,7 @@ const READ_METHODS: ReadonlySet<SlackApiMethod> = new Set([
   "conversations.info",
   "users.conversations",
   "users.info",
+  "users.list",
   "files.info",
   "assistant.search.context",
 ])
@@ -169,9 +175,12 @@ const INPUT_ERRORS = new Set([
   "time_in_past",
   "invalid_time",
   "too_many_attachments",
+  "too_long",
+  "already_archived",
+  "invalid_scheduled_message_id",
 ])
 /** The refusals that mean Slack does not let this user do it. */
-const DENIED_ERRORS = new Set(["cant_delete_message", "cant_update_message", "restricted_action", "not_allowed_token_type"])
+const DENIED_ERRORS = new Set(["cant_delete_message", "cant_update_message", "cant_archive_general", "restricted_action", "not_allowed_token_type"])
 
 /** What to check when Slack refuses something the call named, by the call that named it. */
 function inputNext(method: SlackApiMethod, error: string): string {

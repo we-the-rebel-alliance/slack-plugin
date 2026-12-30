@@ -55,7 +55,7 @@ test("the manifest declares slack.reply, previewed by plan_reply and committed b
   const commit = manifest.methods["reply"]
   assert.equal(commit?.class, "send", "a reply reaches other people")
   assert.equal(commit?.commits, "plan_reply")
-  assert.equal(commit?.effect, "ask", "the commit asks at every access level")
+  assert.equal(commit?.effect, undefined, "the commit follows the access setting and rules")
   assert.deepEqual(commit?.operations, ["auth.test", "chat.postMessage"])
 })
 

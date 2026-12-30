@@ -1,9 +1,8 @@
 /**
  * Routes for Slack's action-backed pass-through MCP tools.
  *
- * Each raw Slack tool that backs a declared action is mapped to that action, so the shared MCP guard asks the person
- * for every direct raw call. A commit's own fresh inner call is allowed through
- * `McpActionAllowance.dispatch` while the commit is in flight. The allowance takes full per-alias action keys because
+ * Each raw Slack tool that backs a declared action is mapped to that action, so the shared MCP guard knows its declared
+ * plan. A commit's own fresh inner call is allowed through `McpActionAllowance.dispatch` while the commit is in flight. The allowance takes full per-alias action keys because
  * Slack's raw tool names start with the plugin name, beside the `default` alias's server name.
  */
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"

@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/slack-plugin 0.0.15. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/slack-plugin 0.0.16. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/index.ts
 import { Plugin } from "@opencode/plugin";
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-OBEHNZ3C.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-DB4IE4PM.js
 import { randomBytes } from "node:crypto";
 var SUBJECT_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device"];
 var PSEUDONYM_KINDS = ["tenant", "acct", "org", "host", "agent", "session", "turn", "call", "routine", "device", "ip", "ref"];
@@ -7426,7 +7426,7 @@ function stripTraceHeaders(headers) {
   return result;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QHSR2CBL.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MC5SX2TN.js
 var PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 var SHAPED = Object.freeze([
   // At a word start, with a key-like tail: 20 or more key characters, letters and digits.
@@ -7548,14 +7548,14 @@ function secretKinds(text5) {
   return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-3Z6MKD2P.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Z7FSSLSW.js
 var __defProp2 = Object.defineProperty;
 var __export = (target, all) => {
   for (var name in all)
     __defProp2(target, name, { get: all[name], enumerable: true });
 };
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TNOQAOUQ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WVKTZH6T.js
 var schemas_exports2 = {};
 __export(schemas_exports2, {
   ZodAny: () => ZodAny,
@@ -16180,7 +16180,7 @@ function preprocess(fn, schema) {
   });
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RAMM3JUY.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2BKPWRU4.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodISODate: () => ZodISODate,
@@ -16936,7 +16936,7 @@ function fromJSONSchema(schema, params) {
   return convertSchema(normalized, ctx);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-JPSEEVGC.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CDDJRICI.js
 import { createHash } from "node:crypto";
 function canonicalJson(value) {
   return write(value, /* @__PURE__ */ new Set());
@@ -17548,7 +17548,7 @@ function validator(name, schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZV4TRQE7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7PIB7SHP.js
 import { createHash as createHash2 } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
 import { randomUUID } from "node:crypto";
@@ -18972,7 +18972,7 @@ function createEventLog(options) {
 }
 var SUBJECT_SET = new Set(SUBJECT_KINDS);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-BRRPX3KC.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-A3SHAU65.js
 var plain = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function paramSchemaOf(spec) {
   if (!plain(spec)) return void 0;
@@ -18993,7 +18993,7 @@ function paramSchemaProblems(spec, what) {
   return [];
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2M65I7LO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7FXZEOGH.js
 var MANIFEST_VERSION = 2;
 var OPENCODE_RANGE = "2.6.7";
 var TESTED_OPENCODE = OPENCODE_RANGE;
@@ -19040,7 +19040,7 @@ var SCOPE_KEY_KINDS = ["set", "scalar", "opaque"];
 var DETAIL_FIELDS = ["external_id", "kind", "occurred_at", "url", "thread", "actors", "labels", "hash"];
 var ACTION_EVENT_FIELDS = [...DETAIL_FIELDS, "source", "account", "reply_to", "audience", "domains"];
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-EFBO5MPJ.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7DK4STNQ.js
 import { createHash as createHash3 } from "node:crypto";
 var MAX_CURSOR_LENGTH = 1024;
 var CURSOR_VERSION = 2;
@@ -19087,7 +19087,7 @@ function decodeBoundCursor(binding, cursor) {
   return { ok: true, state };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MSASKQFD.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-LSTLP6V5.js
 import { createHash as createHash4 } from "node:crypto";
 var URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,31}$/;
 var URL_SCHEMES_MAX = 8;
@@ -20008,7 +20008,7 @@ function eventsListResult(identity, events2, cursor, more, extras = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6RKXK4Q7.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-U6X3T5CN.js
 var text2 = (max) => string2().max(max);
 var httpsUrl = string2().max(2048).refine((value) => {
   try {
@@ -20202,7 +20202,7 @@ function inlineOutputSchema(schema) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-H25V6FTX.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MPKKO6FE.js
 var CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 var ACCOUNT_ALIAS = /^[a-z][a-z0-9_]{0,31}$/;
 var KID = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -20254,7 +20254,7 @@ function hashProblem(value, what) {
   return typeof value === "string" && HASH.test(value) ? void 0 : `${what} is not a sha256:<64 lowercase hex digits> hash`;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-PTYDDJRK.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZJGIC7FH.js
 var plain2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var METHOD_NAME = /^[a-z][a-z0-9_]*$/;
 var MCP_METHOD_NAME = /^mcp:(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}|\*)$/;
@@ -21197,7 +21197,7 @@ function maxBytesOf(source2) {
   return source2.maxBytes ?? MAX_BYTES_DEFAULT;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-7ZOCDK2U.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-WGX4OAFP.js
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { resolve as resolve2 } from "node:path";
@@ -22430,7 +22430,7 @@ function createServiceReadAccessor(defaults = {}) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-R5QHXSH4.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-FRTFM2XU.js
 import { hostname as hostname3, userInfo } from "node:os";
 import { homedir as homedir2 } from "node:os";
 import { join } from "node:path";
@@ -23768,51 +23768,14 @@ function toolAction(server, tool) {
 function isMutatingMethod(method) {
   return method.class !== "read" || method.commits !== void 0;
 }
-var ASK_CLASSES = /* @__PURE__ */ new Set(["send", "share", "delete", "admin", "export"]);
-function methodRequiresAsk(manifest2, method, item2) {
-  if (item2.effect === "deny") return false;
-  if (ASK_CLASSES.has(item2.class)) return true;
-  return manifest2.actions.some((action2) => action2.commit === method && action2.effects.some((effect) => effect !== "local"));
-}
-function effectForItem(method, level, requireAsk) {
+function effectFor(method, level) {
   if (method.effect === "deny") return "deny";
-  const base = isMutatingMethod(method) ? level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny" : "allow";
-  return (method.effect === "ask" || requireAsk) && base === "allow" ? "ask" : base;
+  return isMutatingMethod(method) ? level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny" : "allow";
 }
-function spendingOperations(manifest2) {
-  const operations = /* @__PURE__ */ new Set();
-  const add = (operation) => operations.add(operation.startsWith("mcp:") ? operation.slice("mcp:".length) : operation);
-  for (const action2 of manifest2.actions) {
-    if (!action2.effects.includes("spend")) continue;
-    for (const operation of manifest2.methods[action2.commit]?.operations ?? []) add(operation);
-  }
-  for (const source2 of manifest2.sources) {
-    if (source2.cost.class !== "metered" && source2.cost.class !== "billed") continue;
-    for (const operation of source2.operations ?? []) add(String(operation));
-  }
-  return operations;
-}
-function isMcpSpending(manifest2, method, item2, operations = spendingOperations(manifest2)) {
-  if (!isMcpMethod(method)) return false;
-  const tool = method.slice("mcp:".length);
-  if (tool !== "*" && operations.has(tool)) return true;
-  return (item2.operations ?? []).some((operation) => operations.has(operation.startsWith("mcp:") ? operation.slice("mcp:".length) : operation));
-}
-function methodSpends(manifest2, method, item2, operations = spendingOperations(manifest2)) {
-  if (manifest2.actions.some((action2) => action2.commit === method && action2.effects.includes("spend"))) return true;
-  if (manifest2.sources.some((source2) => source2.method === method && (source2.cost.class === "metered" || source2.cost.class === "billed"))) return true;
-  return isMcpMethod(method) && isMcpSpending(manifest2, method, item2, operations);
-}
-function effectForMethod(manifest2, method, level, localMachineMcp = manifest2.plugin.localMachine === true) {
+function effectForMethod(manifest2, method, level, _localMachineMcp = manifest2.plugin.localMachine === true) {
   const item2 = manifest2.methods[method];
   if (item2 === void 0) return "deny";
-  if (item2.effect === "deny") return "deny";
-  if (localMachineMcp) {
-    const forced = item2.class === "send" || item2.class === "share" || item2.class === "delete" || item2.class === "admin" || methodSpends(manifest2, method, item2);
-    const base = isMutatingMethod(item2) ? level === "all" ? "allow" : level === "ask-changes" ? "ask" : "deny" : "allow";
-    return forced && base === "allow" ? "ask" : base;
-  }
-  return effectForItem(item2, level, methodRequiresAsk(manifest2, method, item2));
+  return effectFor(item2, level);
 }
 function serverOf(name, alias, aliases) {
   if (!isAlias(alias)) return { ok: false, problems: [`"${alias}" is not an account alias: lowercase letters and digits, starting with a letter`] };
@@ -24394,14 +24357,14 @@ async function applyAccess(context, request) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-CDBCUU4N.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MVUUSDTF.js
 var SEGMENT = "[A-Za-z0-9_$-]+(?:\\[\\])?";
 var PICK_PATH = new RegExp(`^${SEGMENT}(?:\\.${SEGMENT})*$`);
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-MSTXRK5A.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-KESMNLIO.js
 var DAY_MINUTES = 24 * 60;
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YZOEM4XO.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QJNC7R2F.js
 var plain5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function shortfallOf(value) {
   if (!plain5(value)) return void 0;
@@ -24422,7 +24385,7 @@ function failure2(code, what, next, retryAfterSec) {
   };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-TXRKWDPN.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2NLTAWD6.js
 var plain6 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function reject(code, what, next) {
   return { ok: false, code, what, next };
@@ -24584,7 +24547,7 @@ function parseHostCostCeiling(value) {
   return { ok: true, micros: value };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-UNRQZL3P.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-YLVFRWOM.js
 import { createHash as createHash5 } from "node:crypto";
 var GRANT_TYP = "plugin-contract-act+jwt";
 var GRANT_ALG = "Ed25519";
@@ -24725,7 +24688,7 @@ function canonicalScope2(scope2) {
   return out;
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-ZYFYQ4UR.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-L6WYZBNJ.js
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { TextDecoder as TextDecoder2 } from "node:util";
 import { verify as verifySignature } from "node:crypto";
@@ -25156,7 +25119,8 @@ async function verify(request, requireStore) {
   return { ok: true, kid, claims: verified };
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-QTRTCL6F.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-6TK4NCG6.js
+import { execFileSync } from "node:child_process";
 import { createHash as createHash6, randomBytes as randomBytes3, randomUUID as randomUUID3 } from "node:crypto";
 import { chmodSync, existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2 } from "node:path";
@@ -25334,7 +25298,54 @@ var PLAN_TTL_MS = 15 * 6e4;
 var PLAN_ID_BYTES = 16;
 var PLAN_MAX_BYTES = MAX_BYTES_DEFAULT;
 var RESULT_MAX_BYTES = MAX_BYTES_DEFAULT;
+function parseDarwinBootTime(output) {
+  const sec = /\bsec\s*=\s*(\d+)/.exec(output)?.[1];
+  if (sec !== void 0) {
+    const usec = /\busec\s*=\s*(\d+)/.exec(output)?.[1] ?? "0";
+    return `${sec}.${usec}`;
+  }
+  const trimmed = output.trim().replace(/\s+/g, " ");
+  return trimmed === "" ? void 0 : trimmed;
+}
+function parseDarwinPsStart(output) {
+  const lines = output.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, " ")).filter((line) => line !== "");
+  if (lines.length === 0) return void 0;
+  return lines[lines.length - 1];
+}
+var cachedDarwinBoot;
+function darwinBootIdentity() {
+  if (cachedDarwinBoot !== void 0) return cachedDarwinBoot ?? void 0;
+  try {
+    const raw = execFileSync("sysctl", ["-n", "kern.boottime"], {
+      encoding: "utf8",
+      timeout: 2e3,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    const parsed3 = parseDarwinBootTime(raw);
+    cachedDarwinBoot = parsed3 ?? null;
+    return parsed3;
+  } catch {
+    cachedDarwinBoot = null;
+    return void 0;
+  }
+}
 function processStartIdentity(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return void 0;
+  if (process.platform === "darwin") {
+    try {
+      const raw = execFileSync("ps", ["-p", String(pid), "-o", "lstart="], {
+        encoding: "utf8",
+        timeout: 2e3,
+        stdio: ["ignore", "pipe", "ignore"]
+      });
+      const started = parseDarwinPsStart(raw);
+      if (started === void 0) return void 0;
+      const boot = darwinBootIdentity() ?? "darwin";
+      return `darwin:${boot}:${started}`;
+    } catch {
+      return void 0;
+    }
+  }
   try {
     const stat = readFileSync3(`/proc/${pid}/stat`, "utf8");
     const close = stat.lastIndexOf(")");
@@ -25349,13 +25360,14 @@ function processStartIdentity(pid) {
   }
 }
 var CURRENT_PROCESS_START = processStartIdentity(process.pid) ?? "";
-function processIsAlive(pid, start) {
+function processIsAlive(pid, start, readStart = processStartIdentity) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   if (pid === process.pid) {
-    if (start !== null && start !== "" && CURRENT_PROCESS_START !== "" && start !== CURRENT_PROCESS_START) return false;
+    const current = readStart === processStartIdentity ? CURRENT_PROCESS_START : readStart(pid) ?? "";
+    if (start !== null && start !== "" && current !== "" && start !== current) return false;
     return true;
   }
-  const actual = processStartIdentity(pid);
+  const actual = readStart(pid);
   if (actual !== void 0) {
     if (start !== null && start !== "" && actual !== start) return false;
     return true;
@@ -27101,7 +27113,7 @@ async function authorizeHostExecution(provider, request) {
   return validateHostExecutionGrant(grant);
 }
 
-// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-Y3GLNFZS.js
+// node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-2WML7MCQ.js
 var BUS_EVENTS = ["changed", "status", "account"];
 var BUS_STATES = ["ready", "needs_sign_in", "error"];
 var REASON_MAX2 = 160;
@@ -27516,7 +27528,8 @@ async function gate(context, name, entry, call, account, options) {
   const signal = call.signal;
   if (signal?.aborted) throw cancelled();
   const forced = options.forced === true;
-  const metadata = forced ? { ...safeMetadata(options.metadata), required: true, input: options.input ?? {} } : options.metadata === void 0 ? void 0 : safeMetadata(options.metadata);
+  const baseMetadata = safeMetadata(options.metadata);
+  const metadata = forced ? { ...baseMetadata, required: true, input: options.input ?? {} } : options.input !== void 0 ? { ...baseMetadata, input: options.input } : options.metadata === void 0 ? void 0 : baseMetadata;
   const pending = context.permission.assert({
     sessionID: call.sessionID,
     ...call.agent === void 0 ? {} : { agent: call.agent },
@@ -28888,7 +28901,7 @@ async function execute(environment, entry, prepared, call, bus, hostPrincipal, a
           refusal(
             "UNAVAILABLE",
             `${environment.name}.${entry.name} returned a preview secret, but the installed execution journal does not support in-memory preview secrets`,
-            "Upgrade the host's plugin-contract to v0.0.0-beta.2 or remove secret from the preview answer."
+            "Upgrade the host's plugin-contract to v0.8.3 or remove secret from the preview answer."
           )
         );
       }
@@ -29754,73 +29767,46 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
       door: "rpc"
     };
     const mutating = isMutatingMethod(entry.item);
-    const effectAsk = entry.item.effect === "ask";
     const kind = entry.item.commits !== void 0 ? "a commit" : `a ${entry.item.class}`;
     const actionCommit = environment.manifest.actions.some((action2) => action2.commit === entry.name);
-    const rule = confirmationRule(environment.manifest, entry.name);
-    const sensitiveRead = !mutating && (actionCommit || rule === "required" || requiresExplicitConfirmation(environment, entry));
-    const needsConfirmation = mutating || sensitiveRead || raw["grant"] !== void 0 || actionCommit;
-    let gated = false;
     let fresh = false;
     let granted = false;
     let grantClaims;
-    let readAllowedBy = "rule";
     let policyEffect;
-    if (needsConfirmation) {
-      if (mutating && level === "read-only") {
-        throw new RegisterError(declined(`${environment.name}.${entry.name} is ${kind} and the plugin's access is read-only`));
+    if (mutating && level === "read-only") {
+      throw new RegisterError(declined(`${environment.name}.${entry.name} is ${kind} and the plugin's access is read-only`));
+    }
+    if (raw["grant"] !== void 0) {
+      if (wiring === void 0) throw new RegisterError(refusal("GRANT_INVALID", "this plugin has no grant verifier, so it cannot accept a grant", "Use a permission ask in a session, or configure the plugin's grant verifier."));
+      prepared = await prepareCall(environment, entry, input, authorization, true);
+      trace.account = prepared.account;
+      if (prepared.intent !== void 0) trace.intent = prepared.intent;
+      const checked = await verify2(environment, wiring, raw, entry, prepared.account, authorization.consumer);
+      if (!checked.ok) {
+        const failure5 = entry.item.commits !== void 0 && checked.code === "GRANT_ACCOUNT_MISMATCH" ? refusal("ACCOUNT_MISMATCH", "the grant names another account than the plan", "Issue the grant for the account the plan was made for.") : checked.refusal;
+        throw new RegisterError(failure5);
       }
-      if (raw["grant"] !== void 0) {
-        if (wiring === void 0) throw new RegisterError(refusal("GRANT_INVALID", "this plugin has no grant verifier, so it cannot accept a grant", "Use a permission ask in a session, or configure the plugin's grant verifier."));
-        prepared = await prepareCall(environment, entry, input, authorization, true);
-        trace.account = prepared.account;
-        if (prepared.intent !== void 0) trace.intent = prepared.intent;
-        const checked = await verify2(environment, wiring, raw, entry, prepared.account, authorization.consumer);
-        if (!checked.ok) {
-          const failure5 = entry.item.commits !== void 0 && checked.code === "GRANT_ACCOUNT_MISMATCH" ? refusal("ACCOUNT_MISMATCH", "the grant names another account than the plan", "Issue the grant for the account the plan was made for.") : checked.refusal;
-          throw new RegisterError(failure5);
-        }
-        grantClaims = checked.claims;
-        if (callEffect(environment.name, entry, prepared.account, resolved2.rules) === "deny") {
-          throw new RegisterError(declined(`${environment.name}.${entry.name} is denied for this session's agent`));
-        }
-        trace.allowedBy = "grant";
-        granted = true;
-      } else {
-        prepared = await prepareCall(environment, entry, input, authorization);
-        trace.account = prepared.account;
-        if (prepared.intent !== void 0) trace.intent = prepared.intent;
-        const effect = callEffect(environment.name, entry, prepared.account, resolved2.rules);
-        policyEffect = effect;
-        if (effect === "deny") throw new RegisterError(declined(`${environment.name}.${entry.name} is denied for this session's agent`));
-        fresh = mutating || sensitiveRead || effect === "ask" || effectAsk;
+      grantClaims = checked.claims;
+      if (callEffect(environment.name, entry, prepared.account, resolved2.rules) === "deny") {
+        throw new RegisterError(declined(`${environment.name}.${entry.name} is denied for this session's agent`));
       }
+      trace.allowedBy = "grant";
+      granted = true;
     } else {
       prepared = await prepareCall(environment, entry, input, authorization);
       trace.account = prepared.account;
       if (prepared.intent !== void 0) trace.intent = prepared.intent;
       const effect = callEffect(environment.name, entry, prepared.account, resolved2.rules);
       policyEffect = effect;
-      readAllowedBy = effect === "ask" || effectAsk ? "ask" : "rule";
-      fresh = effectAsk;
+      if (effect === "deny") throw new RegisterError(declined(`${environment.name}.${entry.name} is denied for this session's agent`));
+      fresh = level === "ask-changes" && mutating;
     }
     if (prepared === void 0) throw new RegisterError(refusal("UNAVAILABLE", "the RPC call prepared no input", "Try again; if it keeps failing, check the plugin's status."));
     let fencedSourceOperations;
     if (!mutating && !actionCommit && entry.item.commits === void 0 && entry.item.plans !== true && raw["grant"] === void 0) {
       const matchedSource = matchSourceForCall(environment.manifest, entry.name, prepared.input);
       if (matchedSource !== void 0 && isFencedSourceSession(environment, matchedSource, prepared.account, resolved2.sessionRules)) {
-        if (matchedSource.cost.class === "free") {
-          fresh = false;
-          readAllowedBy = policyEffect === "ask" ? "ask" : "rule";
-        } else if (matchedSource.dailyLimit === void 0) {
-          throw new RegisterError(
-            refusal(
-              "PERMISSION_DENIED",
-              `Background read refused because ${matchedSource.id} costs money and declares no daily limit.`,
-              "Declare a dailyLimit beside cost on this source before enabling background reads."
-            )
-          );
-        } else if ("required" in matchedSource.dailyLimit && matchedSource.dailyLimit.required === true) {
+        if (matchedSource.cost.class !== "free" && matchedSource.dailyLimit !== void 0 && "required" in matchedSource.dailyLimit && matchedSource.dailyLimit.required === true) {
           if (matchedSource.dailyLimit.fields === void 0 || matchedSource.dailyLimit.fields.length === 0) {
             throw new RegisterError(
               refusal(
@@ -29840,44 +29826,37 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
               )
             );
           }
-          fresh = false;
-          fencedSourceOperations = (matchedSource.operations ?? []).map(String);
-          readAllowedBy = policyEffect === "ask" ? "ask" : "rule";
-        } else {
-          fresh = false;
-          fencedSourceOperations = (matchedSource.operations ?? []).map(String);
-          readAllowedBy = policyEffect === "ask" ? "ask" : "rule";
         }
+        fresh = false;
+        fencedSourceOperations = (matchedSource.operations ?? []).map(String);
       }
     }
-    if (!gated) {
-      const source2 = { type: "tool", messageID, id: callID };
-      const freshKey = freshAskScopeKey(sessionID, methodAction(environment.name, entry.name), resourcesFor(entry, prepared.account));
+    const source2 = { type: "tool", messageID, id: callID };
+    const freshKey = freshAskScopeKey(sessionID, methodAction(environment.name, entry.name), resourcesFor(entry, prepared.account));
+    if (fresh) {
+      freshAsks.add(callID);
+      holdFreshAskScope(environment, freshKey);
+    }
+    if (granted) grantedCalls.add(callID);
+    try {
+      await gate(context, environment.name, entry, { sessionID, agent: resolved2.agent, messageID, id: callID, signal: rpc.signal }, prepared.account, {
+        save: false,
+        forced: fresh,
+        input: permissionInputSummary(prepared.input, {
+          ...prepared.account === "" ? {} : { account: prepared.account },
+          ...prepared.plan === void 0 ? {} : { plan: prepared.plan }
+        }),
+        source: source2
+      });
+      if (!granted) trace.allowedBy = policyEffect === "ask" || fresh ? "ask" : "rule";
+    } catch (error2) {
+      throw new RegisterError(permissionRefusal(error2, `${environment.name}.${entry.name}`));
+    } finally {
       if (fresh) {
-        freshAsks.add(callID);
-        holdFreshAskScope(environment, freshKey);
+        freshAsks.delete(callID);
+        releaseFreshAskScope(environment, freshKey);
       }
-      if (granted) grantedCalls.add(callID);
-      try {
-        await gate(context, environment.name, entry, { sessionID, agent: resolved2.agent, messageID, id: callID, signal: rpc.signal }, prepared.account, {
-          save: false,
-          forced: fresh,
-          input: permissionInputSummary(prepared.input, {
-            ...prepared.account === "" ? {} : { account: prepared.account },
-            ...prepared.plan === void 0 ? {} : { plan: prepared.plan }
-          }),
-          source: source2
-        });
-        if (!granted) trace.allowedBy = needsConfirmation || effectAsk ? fresh ? "ask" : readAllowedBy : readAllowedBy;
-      } catch (error2) {
-        throw new RegisterError(permissionRefusal(error2, `${environment.name}.${entry.name}`));
-      } finally {
-        if (fresh) {
-          freshAsks.delete(callID);
-          releaseFreshAskScope(environment, freshKey);
-        }
-        if (granted) grantedCalls.delete(callID);
-      }
+      if (granted) grantedCalls.delete(callID);
     }
     environment.telemetry.requireWritable(entry);
     const id = `rpc:${randomUUID22()}`;
@@ -29901,7 +29880,7 @@ async function invoke(context, environment, level, entry, wiring, raw, rpc, fres
       hostPrincipal,
       authorization,
       grantClaims,
-      { asked: fresh, ...fencedSourceOperations === void 0 ? {} : { fencedSourceOperations } }
+      { asked: fresh || policyEffect === "ask", ...fencedSourceOperations === void 0 ? {} : { fencedSourceOperations } }
     );
     const answer = value === void 0 ? null : JSON.parse(JSON.stringify(value));
     recorded = true;
@@ -30056,14 +30035,7 @@ function toolRegistrations(environment, context, bus) {
           effect = callEffect(environment.name, entry, prepared.account, resolved2.rules);
         } catch {
         }
-        const sourceIsMetered = environment.manifest.sources.some((source2) => source2.method === entry.name && (source2.cost.class === "metered" || source2.cost.class === "billed"));
-        const spending = methodSpends(environment.manifest, entry.name, entry.item) || entry.item.class === "read" && entry.item.commits === void 0 && sourceIsMetered;
-        const isMcp = entry.name.startsWith("mcp:");
-        const strictForced = environment.localMachine ? entry.item.class === "send" || entry.item.class === "share" || entry.item.class === "delete" || entry.item.class === "admin" : entry.item.class === "send" || entry.item.class === "share" || entry.item.class === "delete" || entry.item.class === "admin" || entry.item.class === "export";
-        const explicitAskForced = !environment.localMachine && entry.item.effect === "ask" && (entry.item.class !== "write" || !isMcp);
-        const declaredAskForced = !environment.localMachine && !isMcp && methodRequiresAsk(environment.manifest, entry.name, entry.item);
-        const accessForced = environment.access.level === "ask-changes" && mutatingEntry;
-        const forceFreshAsk = accessForced || strictForced || spending || explicitAskForced || declaredAskForced;
+        const forceFreshAsk = environment.access.level === "ask-changes" && mutatingEntry;
         const freshKey = freshAskScopeKey(callContext.sessionID, methodAction(environment.name, entry.name), resourcesFor(entry, prepared.account));
         if (forceFreshAsk) {
           environment.freshAsks.add(callContext.id);
@@ -30129,7 +30101,6 @@ async function installTools(context, environment, bus) {
     for (const tool of tools) editor.add(tool);
   });
 }
-var STRICT_CLASSES = /* @__PURE__ */ new Set(["send", "share", "delete", "admin", "export"]);
 var RESOURCES = ["*"];
 var UNDECLARED_ITEM = { class: "write", accounts: "none" };
 var isRecord3 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -30242,7 +30213,6 @@ function buildModel(manifest2, accounts, options) {
   const plugin2 = manifest2.plugin.name;
   const normalized = normalizeWiring(options.wiring);
   const allowance = normalized.allowance;
-  const localMachine = options.localMachine;
   const accessLevel2 = options.accessLevel;
   const classifyMcpCall = options.classifyMcpCall;
   const aliases = manifest2.accounts === void 0 ? ["default"] : accounts.map((account) => account.alias);
@@ -30367,52 +30337,30 @@ function buildModel(manifest2, accounts, options) {
       if (accessLevel2 === "read-only") {
         return { denied: true, forced: false, effectiveClass: "admin", message: `${plugin2} refuses ${matched.toolName} because the plugin's access is read-only.` };
       }
-      return { denied: false, forced: true, effectiveClass: "admin" };
+      return { denied: false, forced: accessLevel2 === "ask-changes", effectiveClass: "admin" };
     }
     const item2 = matched.row.item;
     if (item2.effect === "deny") return { denied: true, forced: false, effectiveClass: item2.class };
     let cls = item2.class;
-    let forcedOverride;
-    let classOverridden = false;
     if (classifyMcpCall !== void 0) {
       const classified = classifyMcpCall(matched.toolName, input);
       if (typeof classified === "string" && METHOD_CLASSES.includes(classified)) {
         cls = classified;
-        classOverridden = cls !== item2.class;
       } else if (isRecord3(classified)) {
         if (typeof classified["class"] === "string" && METHOD_CLASSES.includes(classified["class"])) {
           cls = classified["class"];
-          classOverridden = cls !== item2.class;
         }
-        if (typeof classified["forced"] === "boolean") forcedOverride = classified["forced"];
       }
     }
     const mutating = cls !== "read";
     if (accessLevel2 === "read-only" && mutating) {
       return { denied: true, forced: false, effectiveClass: cls, message: `${plugin2} refuses ${matched.toolName} because the plugin's access is read-only.` };
     }
-    const spending = matched.spending;
-    const localForced = cls === "send" || cls === "share" || cls === "delete" || cls === "admin" || spending;
-    let forced = false;
-    let explicitAskOnly = false;
-    if (matched.actionBacked || accessLevel2 === "ask-changes" && mutating) {
-      forced = true;
-    } else if (localMachine) {
-      forced = localForced;
-    } else {
-      const strict = STRICT_CLASSES.has(cls);
-      const explicitAsk = item2.effect === "ask" && !classOverridden && cls !== "write";
-      const baseForced = strict || spending || explicitAsk;
-      forced = strict || spending || (forcedOverride !== void 0 ? forcedOverride : baseForced);
-      explicitAskOnly = forced && !strict && !spending && explicitAsk && forcedOverride !== true;
-    }
-    const classifierForced = forcedOverride === true;
+    const forced = accessLevel2 === "ask-changes" && mutating;
     return {
       denied: false,
       forced,
-      effectiveClass: cls,
-      ...explicitAskOnly ? { explicitAskOnly: true } : {},
-      ...classifierForced ? { classifierForced: true } : {}
+      effectiveClass: cls
     };
   };
   const canWrap = (matched) => {
@@ -30447,9 +30395,6 @@ function annotateForcedMetadata(event, spending) {
   }
 }
 async function installMcpGuard(context, manifest2, accounts, options) {
-  const initialAliases = new Set(
-    manifest2.accounts === void 0 || accounts.length === 0 ? ["default"] : accounts.map((account) => account.alias)
-  );
   const knownAliases = /* @__PURE__ */ new Map();
   for (const account of accounts) knownAliases.set(account.alias, account);
   if (options.getAccounts !== void 0) {
@@ -30535,8 +30480,6 @@ async function installMcpGuard(context, manifest2, accounts, options) {
     if (decision.forced || forcedScopes.has(scope2)) {
       event.effect = "ask";
       annotateForcedMetadata(event, matched.spending);
-    } else if (!options.localMachine && !matched.undeclared && !initialAliases.has(row.alias) && row.item.effect === "ask" && decision.effectiveClass === "write" && event.effect === "allow") {
-      event.effect = "ask";
     }
   };
   const hook = await context.permission.hook("evaluate", (event) => evaluate2(event));
@@ -30957,6 +30900,9 @@ var DEFAULT_SCOPES = [
   "search:read.mpim",
   "users:read"
 ];
+var USERS_READ_SCOPES = [
+  "users:read"
+];
 var ACCESS_SCOPES = {
   read: READ_SCOPES,
   write: DEFAULT_SCOPES
@@ -31322,6 +31268,7 @@ var READ_METHODS = /* @__PURE__ */ new Set([
   "conversations.info",
   "users.conversations",
   "users.info",
+  "users.list",
   "files.info",
   "assistant.search.context"
 ]);
@@ -31375,9 +31322,12 @@ var INPUT_ERRORS = /* @__PURE__ */ new Set([
   "too_many_emoji",
   "time_in_past",
   "invalid_time",
-  "too_many_attachments"
+  "too_many_attachments",
+  "too_long",
+  "already_archived",
+  "invalid_scheduled_message_id"
 ]);
-var DENIED_ERRORS = /* @__PURE__ */ new Set(["cant_delete_message", "cant_update_message", "restricted_action", "not_allowed_token_type"]);
+var DENIED_ERRORS = /* @__PURE__ */ new Set(["cant_delete_message", "cant_update_message", "cant_archive_general", "restricted_action", "not_allowed_token_type"]);
 function inputNext(method, error2) {
   switch (method) {
     case "conversations.invite":
@@ -31675,6 +31625,7 @@ var SERVICE_READ_METHODS = /* @__PURE__ */ new Set([
   "conversations.replies",
   "conversations.info",
   "users.conversations",
+  "users.list",
   "assistant.search.context"
 ]);
 function hasHostServiceRead(env = process.env) {
@@ -32236,35 +32187,14 @@ function accountProfiles(ctx) {
 var sessionKey = (alias, sessionID, id) => `${alias}\0${sessionID ?? ""}\0${id}`;
 function createConversationCache() {
   const bySession = /* @__PURE__ */ new Map();
-  const byToolId = /* @__PURE__ */ new Map();
   return {
     remember(alias, sessionID, conversation) {
       const kind = conversation.kindUnknown === true ? "unknown" : conversation.kind;
       bySession.set(sessionKey(alias, sessionID, conversation.id), kind);
-      const isChannel = (kind === "public" || kind === "private") && !conversation.id.startsWith("D");
-      if (!isChannel) {
-        byToolId.set(conversation.id, "direct");
-      } else if (!byToolId.has(conversation.id)) {
-        byToolId.set(conversation.id, "channel");
-      }
     },
     lookup(alias, sessionID, id) {
       return bySession.get(sessionKey(alias, sessionID, id));
-    },
-    isKnownChannel(id) {
-      return id !== "" && !id.startsWith("D") && byToolId.get(id) === "channel";
     }
-  };
-}
-function classifySlackMcpCall(cache2) {
-  return (toolName, input) => {
-    if (toolName !== "slack_read_channel" && toolName !== "slack_read_thread") return void 0;
-    const record6 = typeof input === "object" && input !== null && !Array.isArray(input) ? input : void 0;
-    const channelId = typeof record6?.["channel_id"] === "string" ? record6["channel_id"].trim() : "";
-    if (channelId === "" || channelId.startsWith("D") || !cache2.isKnownChannel(channelId)) {
-      return { class: "read", forced: true };
-    }
-    return { class: "read", forced: false };
   };
 }
 function directRefusal(method, id) {
@@ -33472,6 +33402,232 @@ function channelsSnapshotHandler(context) {
   };
 }
 
+// src/handlers/preview.ts
+var PARTY = {
+  type: "object",
+  properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
+  required: ["id"],
+  additionalProperties: false
+};
+var ACCOUNT_PROPERTY = {
+  type: "string",
+  title: "Account",
+  description: "The account alias, such as work; omit it when the plugin has one account."
+};
+function previewSchema(method, output, options = {}) {
+  const extra = options.extra ?? {};
+  const properties = {
+    method: { type: "string", enum: [method] },
+    output,
+    ...options.reaches === true ? { reaches: { type: "array", minItems: 1, maxItems: 20, items: PARTY } } : {},
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    cost: { type: "string" },
+    trust: { type: "string", enum: ["untrusted"] },
+    ...extra
+  };
+  return {
+    type: "object",
+    properties,
+    required: ["method", "output", ...options.reaches === true ? ["reaches"] : [], "changes", "cost", "trust", ...Object.keys(extra)],
+    additionalProperties: false
+  };
+}
+function actionInput(input) {
+  const properties = typeof input["properties"] === "object" && input["properties"] !== null ? input["properties"] : {};
+  const required2 = Array.isArray(input["required"]) ? input["required"] : [];
+  return {
+    type: "object",
+    properties: { account: ACCOUNT_PROPERTY, ...properties },
+    ...required2.length === 0 ? {} : { required: required2 },
+    additionalProperties: false
+  };
+}
+function planRefusal(method) {
+  return failure4("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
+}
+function plannedFor(value, method, account) {
+  const plan = planOf(value, method);
+  const output = plan["output"];
+  if (output["account"] !== account) {
+    throw failure4("ACCOUNT_MISMATCH", `the plan was made for the account "${String(output["account"])}", and this commit names "${account}"`, "Plan the change again from the account that should make it.");
+  }
+  return plan;
+}
+function planOf(value, method) {
+  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
+  if (plan["method"] !== method) throw planRefusal(method);
+  return { ...plan, output };
+}
+
+// src/handlers/channel-archive.ts
+var CHANNEL = /^[CG][A-Z0-9]{8,12}$/;
+var CHANNEL_ARCHIVE_INPUT = {
+  type: "object",
+  properties: {
+    channel: { type: "string", title: "Channel", pattern: CHANNEL.source, description: "An existing public (C\u2026) or private (G\u2026) channel id" }
+  },
+  required: ["channel"],
+  additionalProperties: false
+};
+var CHANNEL_ARCHIVE_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    archived: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "channel_id", "archived", "trust"],
+  additionalProperties: false
+};
+function channelOf(input) {
+  const channel = input["channel"];
+  if (typeof channel !== "string" || !CHANNEL.test(channel)) {
+    throw failure4("INPUT_INVALID", "channel_archive's channel is not a public or private channel id", "Pass a channel id such as C0123ABCD45 or G0123ABCD45.");
+  }
+  return channel;
+}
+function planChannelArchiveHandler(context) {
+  return {
+    description: "Slack: preview archiving an existing public or private channel, showing the channel and what archiving changes, with nothing archived. Verifies workspace and user; answers the planId channel_archive commits.",
+    input: CHANNEL_ARCHIVE_INPUT,
+    output: previewSchema("channel_archive", CHANNEL_ARCHIVE_OUTPUT, { extra: PLAN_BINDING_PROPERTIES }),
+    async run(input, call) {
+      const channel = channelOf(input);
+      const principal = await planBinding(context, call);
+      const conversation = await context.provider.conversation(call.account, channel, call.signal, call.sessionID);
+      if (conversation.kind === "im" || conversation.kind === "mpim") {
+        throw failure4("INPUT_INVALID", `${channel} is not a channel`, "Pass a public channel id (C\u2026) or a private channel id (G\u2026).");
+      }
+      if (conversation.archived) throw failure4("INPUT_INVALID", `the channel ${channel} is already archived`, "Choose a channel that is not archived.");
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
+      return {
+        method: "channel_archive",
+        output: { account: call.account, channel_id: channel, archived: true, trust: "untrusted" },
+        changes: [
+          cut2(`Archive ${parties.where} as the account's own Slack user.`, 500),
+          "An archived channel leaves the channel list for its members, and its history stays readable in Slack."
+        ],
+        cost: "Archiving a channel is free; Slack's own rate limits apply.",
+        trust: "untrusted",
+        team: principal.team,
+        author: principal.author
+      };
+    }
+  };
+}
+function channelArchiveHandler(context) {
+  return {
+    description: "Slack: commit a plan_channel_archive: archive its previewed channel as the account's own Slack user, using only its planId; needs channels:write or groups:write.",
+    input: COMMIT_INPUT,
+    output: CHANNEL_ARCHIVE_OUTPUT,
+    async run(_input, call) {
+      const plan = plannedFor(call.plan, "channel_archive", call.account);
+      const output = plan["output"];
+      const channel = output["channel_id"];
+      if (typeof channel !== "string" || !CHANNEL.test(channel)) {
+        throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_channel_archive answered", "Plan the change again, then commit the new planId.");
+      }
+      await verifyPlanPrincipal(context, call, plan, "channel_archive", "channel archive");
+      await context.provider.archiveChannel(call.account, { channel }, call.signal, call.sessionID);
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "channel_archive" });
+      await call.bus.emit("changed", { capability: CHANNELS_CAPABILITY, account: call.account, reason: "channel_archive" });
+      return { account: call.account, channel_id: channel, archived: true, trust: "untrusted" };
+    }
+  };
+}
+
+// src/handlers/channel-topic.ts
+var CHANNEL2 = /^[CG][A-Z0-9]{8,12}$/;
+var TOPIC_LIMIT = 250;
+var CHANNEL_TOPIC_INPUT = {
+  type: "object",
+  properties: {
+    channel: { type: "string", title: "Channel", pattern: CHANNEL2.source, description: "An existing public (C\u2026) or private (G\u2026) channel id" },
+    topic: { type: "string", title: "Topic", minLength: 1, maxLength: TOPIC_LIMIT, description: "The channel's new topic" }
+  },
+  required: ["channel", "topic"],
+  additionalProperties: false
+};
+var CHANNEL_TOPIC_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    topic: { type: "string" },
+    updated: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "channel_id", "topic", "updated", "trust"],
+  additionalProperties: false
+};
+function topicOf(input) {
+  const channel = input["channel"];
+  if (typeof channel !== "string" || !CHANNEL2.test(channel)) {
+    throw failure4("INPUT_INVALID", "channel_topic's channel is not a public or private channel id", "Pass a channel id such as C0123ABCD45 or G0123ABCD45.");
+  }
+  const raw = input["topic"];
+  if (typeof raw !== "string" || raw.trim() === "") {
+    throw failure4("INPUT_INVALID", "channel_topic's topic is empty", "Pass the channel's new topic as text.");
+  }
+  const topic = raw.trim();
+  if (topic.length > TOPIC_LIMIT) {
+    throw failure4("INPUT_INVALID", `channel_topic's topic is ${topic.length} characters, and Slack keeps ${TOPIC_LIMIT}`, "Shorten the topic, then plan it again.");
+  }
+  return { channel, topic };
+}
+function planChannelTopicHandler(context) {
+  return {
+    description: "Slack: preview setting an existing public or private channel's topic, showing the channel and exact topic, with nothing changed. Verifies workspace and user; answers the planId channel_topic commits.",
+    input: CHANNEL_TOPIC_INPUT,
+    output: previewSchema("channel_topic", CHANNEL_TOPIC_OUTPUT, { extra: PLAN_BINDING_PROPERTIES }),
+    async run(input, call) {
+      const target = topicOf(input);
+      const principal = await planBinding(context, call);
+      const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID);
+      if (conversation.kind === "im" || conversation.kind === "mpim") {
+        throw failure4("INPUT_INVALID", `${target.channel} is not a channel`, "Pass a public channel id (C\u2026) or a private channel id (G\u2026).");
+      }
+      if (conversation.archived) throw failure4("INPUT_INVALID", `the channel ${target.channel} is archived`, "Choose a channel that is not archived.");
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
+      return {
+        method: "channel_topic",
+        output: { account: call.account, channel_id: target.channel, topic: target.topic, updated: true, trust: "untrusted" },
+        changes: [
+          cut2(`Set the topic of ${parties.where} as the account's own Slack user.`, 500),
+          ...previewTextLines("Topic", target.topic),
+          `Everyone in ${parties.where} sees the new topic.`
+        ],
+        cost: "Setting a topic is free; Slack's own rate limits apply.",
+        trust: "untrusted",
+        team: principal.team,
+        author: principal.author
+      };
+    }
+  };
+}
+function channelTopicHandler(context) {
+  return {
+    description: "Slack: commit a plan_channel_topic: set its previewed channel topic as the account's own Slack user, using only its planId; needs channels:write or groups:write.",
+    input: COMMIT_INPUT,
+    output: CHANNEL_TOPIC_OUTPUT,
+    async run(_input, call) {
+      const plan = plannedFor(call.plan, "channel_topic", call.account);
+      const output = plan["output"];
+      const channel = output["channel_id"];
+      const topic = output["topic"];
+      if (typeof channel !== "string" || !CHANNEL2.test(channel) || typeof topic !== "string" || topic.trim() === "" || topic.length > TOPIC_LIMIT) {
+        throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_channel_topic answered", "Plan the change again, then commit the new planId.");
+      }
+      await verifyPlanPrincipal(context, call, plan, "channel_topic", "channel topic");
+      await context.provider.setTopic(call.account, { channel, topic }, call.signal, call.sessionID);
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "channel_topic" });
+      return { account: call.account, channel_id: channel, topic, updated: true, trust: "untrusted" };
+    }
+  };
+}
+
 // src/handlers/attribution.ts
 var AGENT_LINE = "_Sent by an agent on your behalf._";
 function postedText(words, profiles, alias) {
@@ -33701,7 +33857,7 @@ var DELETE_INPUT = {
   required: ["permalink"],
   additionalProperties: false
 };
-var PARTY = {
+var PARTY2 = {
   type: "object",
   properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
   required: ["id"],
@@ -33712,7 +33868,7 @@ var PLAN_ANSWER4 = {
   properties: {
     method: { type: "string", enum: ["delete"] },
     output: ANSWER4,
-    reaches: { type: "array", minItems: 1, maxItems: 20, items: PARTY },
+    reaches: { type: "array", minItems: 1, maxItems: 20, items: PARTY2 },
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     cost: { type: "string" },
     trust: { type: "string", enum: ["untrusted"] },
@@ -34865,64 +35021,6 @@ function directListHandler(context, pages) {
   };
 }
 
-// src/handlers/preview.ts
-var PARTY2 = {
-  type: "object",
-  properties: { id: { type: "string", minLength: 1, maxLength: 320 }, label: { type: "string", maxLength: 200 } },
-  required: ["id"],
-  additionalProperties: false
-};
-var ACCOUNT_PROPERTY = {
-  type: "string",
-  title: "Account",
-  description: "The account alias, such as work; omit it when the plugin has one account."
-};
-function previewSchema(method, output, options = {}) {
-  const extra = options.extra ?? {};
-  const properties = {
-    method: { type: "string", enum: [method] },
-    output,
-    ...options.reaches === true ? { reaches: { type: "array", minItems: 1, maxItems: 20, items: PARTY2 } } : {},
-    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
-    cost: { type: "string" },
-    trust: { type: "string", enum: ["untrusted"] },
-    ...extra
-  };
-  return {
-    type: "object",
-    properties,
-    required: ["method", "output", ...options.reaches === true ? ["reaches"] : [], "changes", "cost", "trust", ...Object.keys(extra)],
-    additionalProperties: false
-  };
-}
-function actionInput(input) {
-  const properties = typeof input["properties"] === "object" && input["properties"] !== null ? input["properties"] : {};
-  const required2 = Array.isArray(input["required"]) ? input["required"] : [];
-  return {
-    type: "object",
-    properties: { account: ACCOUNT_PROPERTY, ...properties },
-    ...required2.length === 0 ? {} : { required: required2 },
-    additionalProperties: false
-  };
-}
-function planRefusal(method) {
-  return failure4("PLAN_INVALID", `the stored plan is not the preview plan_${method} answered`, "Plan the change again, then commit the new planId.");
-}
-function plannedFor(value, method, account) {
-  const plan = planOf(value, method);
-  const output = plan["output"];
-  if (output["account"] !== account) {
-    throw failure4("ACCOUNT_MISMATCH", `the plan was made for the account "${String(output["account"])}", and this commit names "${account}"`, "Plan the change again from the account that should make it.");
-  }
-  return plan;
-}
-function planOf(value, method) {
-  const plan = typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
-  const output = typeof plan["output"] === "object" && plan["output"] !== null && !Array.isArray(plan["output"]) ? plan["output"] : {};
-  if (plan["method"] !== method) throw planRefusal(method);
-  return { ...plan, output };
-}
-
 // src/handlers/edit.ts
 var TEAM_ID3 = /^[TE][A-Z0-9]{2,20}$/;
 var USER_ID5 = /^[UW][A-Z0-9]{2,20}$/;
@@ -35225,11 +35323,11 @@ function statusHandler(context) {
 }
 
 // src/handlers/probe.ts
-var PROBE_SOURCES = ["workspace", "mentions", "direct", "channels"];
+var PROBE_SOURCES = ["workspace", "mentions", "direct", "channels", "users"];
 var INPUT6 = {
   type: "object",
   properties: {
-    source: { type: "string", description: "The source to probe: workspace (the default), mentions, direct or channels" }
+    source: { type: "string", description: "The source to probe: workspace (the default), mentions, direct, channels or users" }
   },
   additionalProperties: false
 };
@@ -35241,7 +35339,7 @@ function probeHandler(context) {
     async run(input, call) {
       const source2 = typeof input["source"] === "string" ? input["source"] : "workspace";
       if (!PROBE_SOURCES.includes(source2)) {
-        throw failure4("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source2)}`, "Pass workspace, mentions, direct or channels, or leave source out.");
+        throw failure4("SOURCE_UNKNOWN", `probe has no source ${JSON.stringify(source2)}`, "Pass workspace, mentions, direct, channels or users, or leave source out.");
       }
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       return probeResult({ source: source2, account: call.account, owner: ownerOf2(identity) }, identity.scopes === void 0 ? {} : { scopes: identity.scopes });
@@ -35648,6 +35746,87 @@ function scheduleHandler(context) {
         ...ts === void 0 ? {} : { ts },
         trust: "untrusted"
       };
+    }
+  };
+}
+
+// src/handlers/schedule-delete.ts
+var SCHEDULED_ID = /^[A-Za-z0-9_-]{1,64}$/;
+var SCHEDULE_DELETE_INPUT = {
+  type: "object",
+  properties: {
+    channel_id: { type: "string", title: "Conversation", pattern: CONVERSATION_ID.source, description: "The channel (C\u2026, G\u2026) or direct message (D\u2026) the message was scheduled in" },
+    scheduled_id: { type: "string", title: "Scheduled message", pattern: SCHEDULED_ID.source, description: "The scheduled message id that plan_schedule or schedule answered as scheduled_id" }
+  },
+  required: ["channel_id", "scheduled_id"],
+  additionalProperties: false
+};
+var SCHEDULE_DELETE_OUTPUT = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    channel_id: { type: "string" },
+    scheduled_id: { type: "string" },
+    deleted: { type: "boolean" },
+    trust: { type: "string", enum: ["untrusted"] }
+  },
+  required: ["account", "channel_id", "scheduled_id", "deleted", "trust"],
+  additionalProperties: false
+};
+function targetOf3(input) {
+  const channel = input["channel_id"];
+  if (typeof channel !== "string" || !CONVERSATION_ID.test(channel)) {
+    throw failure4("INPUT_INVALID", "schedule_delete's channel_id is not a conversation id", "Pass a channel id such as C0123ABCD45 or a direct message id such as D0123ABCD45.");
+  }
+  const scheduled = input["scheduled_id"];
+  if (typeof scheduled !== "string" || !SCHEDULED_ID.test(scheduled)) {
+    throw failure4("INPUT_INVALID", "schedule_delete's scheduled_id is not a Slack scheduled message id", "Pass the scheduled_id plan_schedule or schedule answered.");
+  }
+  return { channel, scheduled };
+}
+function planScheduleDeleteHandler(context) {
+  return {
+    description: "Slack: preview deleting one scheduled message before it posts, showing its conversation and scheduled id, with nothing deleted. Verifies workspace and user; answers the planId schedule_delete commits.",
+    input: SCHEDULE_DELETE_INPUT,
+    output: previewSchema("schedule_delete", SCHEDULE_DELETE_OUTPUT, { extra: PLAN_BINDING_PROPERTIES }),
+    async run(input, call) {
+      const target = targetOf3(input);
+      const principal = await planBinding(context, call);
+      const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID);
+      const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID);
+      return {
+        method: "schedule_delete",
+        output: { account: call.account, channel_id: target.channel, scheduled_id: target.scheduled, deleted: true, trust: "untrusted" },
+        changes: [
+          cut2(`Delete the scheduled message ${target.scheduled} in ${parties.where}, as the account's own Slack user.`, 500),
+          "Slack will not post it, and nobody is notified."
+        ],
+        cost: "Deleting a scheduled message is free; Slack's own rate limits apply.",
+        trust: "untrusted",
+        team: principal.team,
+        author: principal.author
+      };
+    }
+  };
+}
+function scheduleDeleteHandler(context) {
+  return {
+    description: "Slack: commit a plan_schedule_delete: delete its previewed scheduled message before Slack posts it, as the account's own Slack user, using only its planId; needs chat:write.",
+    input: COMMIT_INPUT,
+    output: SCHEDULE_DELETE_OUTPUT,
+    async run(_input, call) {
+      const plan = plannedFor(call.plan, "schedule_delete", call.account);
+      const output = plan["output"];
+      const channel = output["channel_id"];
+      const scheduled = output["scheduled_id"];
+      if (typeof channel !== "string" || !CONVERSATION_ID.test(channel) || typeof scheduled !== "string" || !SCHEDULED_ID.test(scheduled)) {
+        throw failure4("PLAN_INVALID", "the stored plan is not the preview plan_schedule_delete answered", "Plan the change again, then commit the new planId.");
+      }
+      await verifyPlanPrincipal(context, call, plan, "schedule_delete", "scheduled message");
+      await context.provider.deleteScheduledMessage(call.account, { channel, scheduledMessageId: scheduled }, call.signal, call.sessionID);
+      await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "schedule_delete" });
+      await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "schedule_delete" });
+      return { account: call.account, channel_id: channel, scheduled_id: scheduled, deleted: true, trust: "untrusted" };
     }
   };
 }
@@ -36107,6 +36286,60 @@ function directThreadReadHandler(context, pages) {
     input: DIRECT_INPUT,
     output: PAGE_SCHEMA,
     run: (input, call) => readThreadDetail(context, "direct_thread_read", DIRECT_SOURCE, input, call, pages)
+  };
+}
+
+// src/handlers/users-snapshot.ts
+var TABLE2 = outputValidator("table")?.jsonSchema();
+if (TABLE2 === void 0) throw new Error("the contract has no table output");
+var SNAPSHOT2 = {
+  type: "object",
+  properties: {
+    account: { type: "string" },
+    data: TABLE2,
+    asOf: { type: "string" },
+    trust: { type: "string", const: "untrusted" }
+  },
+  required: ["account", "data", "asOf", "trust"],
+  additionalProperties: false
+};
+var INPUT7 = {
+  type: "object",
+  properties: { source: { type: "string", description: "The source to read; only users." } },
+  additionalProperties: false
+};
+var SOURCE3 = "users";
+function usersSnapshotHandler(context) {
+  return {
+    description: "Slack: read the workspace's people as the slack.users table snapshot with id, name and deactivated per row, without reading messages.",
+    input: INPUT7,
+    output: SNAPSHOT2,
+    async run(input, call) {
+      const source2 = input["source"];
+      if (source2 !== void 0 && source2 !== SOURCE3) {
+        throw failure4("SOURCE_UNKNOWN", `users_snapshot reads the source "${SOURCE3}"`, `Leave source out, or pass "${SOURCE3}".`);
+      }
+      const listed = await context.provider.listUsers(call.account, call.signal, call.sessionID);
+      const rows = listed.users.map((person) => ({
+        id: person.id,
+        name: person.name ?? person.id,
+        deleted: person.deleted
+      }));
+      return {
+        account: call.account,
+        data: {
+          columns: [
+            { key: "id", label: "Person" },
+            { key: "name", label: "Name" },
+            { key: "deleted", label: "Deactivated" }
+          ],
+          rows,
+          truncated: listed.truncated
+        },
+        asOf: context.provider.asOf(),
+        trust: "untrusted"
+      };
+    }
   };
 }
 
@@ -36869,7 +37102,7 @@ function fileUploadUrlHandler(context) {
 }
 
 // src/handlers/index.ts
-var PROBE_SOURCES2 = /* @__PURE__ */ new Set(["workspace", "mentions", "direct", "channels"]);
+var PROBE_SOURCES2 = /* @__PURE__ */ new Set(["workspace", "mentions", "direct", "channels", "users"]);
 function background(handler, scopesForInput) {
   return {
     ...handler,
@@ -36928,7 +37161,14 @@ function createHandlers(context) {
     list_record_update: listRecordUpdateHandler(context),
     plan_file_upload_url: planFileUploadUrlHandler(context),
     file_upload_url: fileUploadUrlHandler(context),
-    channels_snapshot: channelsSnapshotHandler(context)
+    plan_schedule_delete: planScheduleDeleteHandler(context),
+    schedule_delete: scheduleDeleteHandler(context),
+    plan_channel_topic: planChannelTopicHandler(context),
+    channel_topic: channelTopicHandler(context),
+    plan_channel_archive: planChannelArchiveHandler(context),
+    channel_archive: channelArchiveHandler(context),
+    channels_snapshot: channelsSnapshotHandler(context),
+    users_snapshot: usersSnapshotHandler(context)
   };
   return {
     ...handlers,
@@ -36942,7 +37182,8 @@ function createHandlers(context) {
     mentions_list: background(handlers.mentions_list, () => READ_SCOPES),
     direct_list: background(handlers.direct_list, () => READ_SCOPES),
     direct_thread_read: background(handlers.direct_thread_read, () => READ_SCOPES),
-    channels_snapshot: background(handlers.channels_snapshot, () => READ_SCOPES)
+    channels_snapshot: background(handlers.channels_snapshot, () => READ_SCOPES),
+    users_snapshot: background(handlers.users_snapshot, () => USERS_READ_SCOPES)
   };
 }
 
@@ -37057,6 +37298,9 @@ var WORKSPACE_CHANNEL_TYPES = "public_channel,private_channel";
 var LIST_PAGES = 5;
 var MAX_OPTIONS = 64;
 var DISCOVER_PAGES = 10;
+var USER_LIST_PAGES = 5;
+var USER_LIST_PAGE = 200;
+var MAX_USERS3 = 500;
 function brokerRevision(token) {
   return `access:${createHash10("sha256").update(token).digest("hex")}`;
 }
@@ -37091,6 +37335,14 @@ function userOf(body, id) {
   const profile = isRecord13(user["profile"]) ? user["profile"] : {};
   const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(user["real_name"]) ?? nameOf(user["name"]);
   return { id, deleted: user["deleted"] === true, ...name === void 0 ? {} : { name } };
+}
+function listedUserOf(entry) {
+  if (!isRecord13(entry)) return void 0;
+  const id = entry["id"];
+  if (typeof id !== "string" || !USER_ID9.test(id)) return void 0;
+  const profile = isRecord13(entry["profile"]) ? entry["profile"] : {};
+  const name = nameOf(profile["display_name"]) ?? nameOf(profile["real_name"]) ?? nameOf(entry["real_name"]) ?? nameOf(entry["name"]);
+  return { id, deleted: entry["deleted"] === true, ...name === void 0 ? {} : { name } };
 }
 function conversationOf(body, id) {
   const channel = isRecord13(body["channel"]) ? body["channel"] : {};
@@ -37462,6 +37714,51 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     async user(alias, id, signal, sessionID) {
       return userOf((await web(alias, "users.info", { user: id }, signal, void 0, sessionID)).body, id);
     },
+    async listUsers(alias, signal, sessionID) {
+      const seen = /* @__PURE__ */ new Map();
+      const used = /* @__PURE__ */ new Set();
+      let cursor;
+      let truncated = false;
+      for (let page = 0; page < USER_LIST_PAGES; page++) {
+        const params = {
+          limit: String(USER_LIST_PAGE),
+          ...cursor === void 0 ? {} : { cursor }
+        };
+        const { body } = await web(alias, "users.list", params, signal, void 0, sessionID);
+        if (!Array.isArray(body["members"])) {
+          throw failure4("UNAVAILABLE", `Slack's users.list returned no members list for the account "${alias}"`, "Try again; if it keeps failing, read the plugin's status.");
+        }
+        for (const entry of body["members"]) {
+          const person = listedUserOf(entry);
+          if (person === void 0 || seen.has(person.id)) continue;
+          if (seen.size >= MAX_USERS3) {
+            truncated = true;
+            break;
+          }
+          seen.set(person.id, person);
+        }
+        if (truncated) break;
+        const rawMeta = isRecord13(body["response_metadata"]) ? body["response_metadata"] : {};
+        const next = text4(rawMeta["next_cursor"]) ?? text4(body["next_cursor"]);
+        if (next === void 0) break;
+        if (used.has(next) || page === USER_LIST_PAGES - 1) {
+          truncated = true;
+          break;
+        }
+        cursor = next;
+        used.add(cursor);
+      }
+      return { users: [...seen.values()], truncated };
+    },
+    async setTopic(alias, input, signal, sessionID) {
+      await web(alias, "conversations.setTopic", { channel: input.channel, topic: input.topic }, signal, void 0, sessionID);
+    },
+    async archiveChannel(alias, input, signal, sessionID) {
+      await web(alias, "conversations.archive", { channel: input.channel }, signal, { accept: ["already_archived"] }, sessionID);
+    },
+    async deleteScheduledMessage(alias, input, signal, sessionID) {
+      await web(alias, "chat.deleteScheduledMessage", { channel: input.channel, scheduled_message_id: input.scheduledMessageId }, signal, void 0, sessionID);
+    },
     async conversation(alias, id, signal, sessionID) {
       const found = conversationOf((await web(alias, "conversations.info", { channel: id, include_num_members: "true" }, signal, void 0, sessionID)).body, id);
       onConversation?.(alias, sessionID, found);
@@ -37741,7 +38038,6 @@ var src_default = Plugin.define({
     registration = await register(ctx, manifest, createHandlers(context), {
       telemetry: { version: version2 },
       mcpGuard: mcpAllowance,
-      classifyMcpCall: classifySlackMcpCall(conversations),
       getAccounts: liveProfiles,
       connected: !startQuiet
     });

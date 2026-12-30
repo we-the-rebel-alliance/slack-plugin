@@ -87,6 +87,12 @@ export interface SlackUser {
   readonly deleted: boolean
 }
 
+/** One workspace's people as `users.list` answers them: the rows read, and whether Slack had more than the read took. */
+export interface UserListing {
+  readonly users: readonly SlackUser[]
+  readonly truncated: boolean
+}
+
 /** What kind of conversation `conversations.info` describes. */
 export type ConversationKind = "public" | "private" | "mpim" | "im"
 
@@ -196,6 +202,14 @@ export interface SlackProvider {
   invoke(alias: string, tool: string, input: Readonly<Record<string, unknown>>, call: ToolCall): Promise<ToolAnswer>
   /** `users.info`: who one user id is. */
   user(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackUser>
+  /** `users.list`: the workspace's people, bounded to the rows one read takes. */
+  listUsers(alias: string, signal?: AbortSignal, sessionID?: string): Promise<UserListing>
+  /** `conversations.setTopic`: set one channel's topic. */
+  setTopic(alias: string, input: { readonly channel: string; readonly topic: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
+  /** `conversations.archive`: archive one channel. */
+  archiveChannel(alias: string, input: { readonly channel: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
+  /** `chat.deleteScheduledMessage`: delete one scheduled message before it posts. */
+  deleteScheduledMessage(alias: string, input: { readonly channel: string; readonly scheduledMessageId: string }, signal?: AbortSignal, sessionID?: string): Promise<void>
   /** `conversations.info`: what one conversation is and how many people it reaches. */
   conversation(alias: string, id: string, signal?: AbortSignal, sessionID?: string): Promise<SlackConversation>
   /** `files.info`: a file's real name and title, when Slack lets this sign-in read it. */

@@ -6,9 +6,10 @@ The plugin talks to two Slack endpoints and nothing else:
 
 - `https://mcp.slack.com/mcp`, through the account's own MCP server, for Slack's tools;
 - `https://slack.com/api/`, for the Web API calls the plugin's own methods make: `auth.test`,
-  `assistant.search.context`, `users.conversations`, `conversations.history`, `conversations.mark`,
-  `conversations.invite`, `chat.postMessage`, `chat.update`, `chat.scheduleMessage`, `chat.delete`, `reactions.add`,
-  `reactions.remove`, `conversations.open`, `conversations.info`, `conversations.replies`, `users.info` and
+  `assistant.search.context`, `users.conversations`, `users.info`, `users.list`, `conversations.history`,
+  `conversations.mark`, `conversations.invite`, `conversations.setTopic`, `conversations.archive`, `chat.postMessage`,
+  `chat.update`, `chat.scheduleMessage`, `chat.deleteScheduledMessage`, `chat.delete`, `reactions.add`,
+  `reactions.remove`, `conversations.open`, `conversations.info`, `conversations.replies` and
   `files.completeUploadExternal`.
 
 A read sends only what the call names: channel ids, a cursor bound to the account and scope, a thread key, a search
@@ -53,30 +54,32 @@ Scopes are fixed when a sign-in is granted, so a person signs in again after an 
 
 ## Access and confirmation
 
-`access` is the ceiling and the contract enforces it: `read` methods run at every level, a `write` asks at `ask-changes`
-and is off at `read-only`, and a method's `effect` narrows it further. `mentions_list`, `direct_list` and
-`direct_thread_read` read the signed-in user's own account and follow the person's access rules without forcing a prompt
-on every call. Slack's private search, Slack's file read, Slack's canvas read and
-Slack's list read carry `effect: ask`, so they ask freshly every time with `metadata.required: true` and no saved answer
-at every access level, `all` included. `events_list` and `thread_read` refuse direct and group direct messages (pointing
-to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` force a question unless
-the id is already known as a channel. Slack's four raw send, draft,
-schedule and file-share tools carry `effect: deny`; they take any conversation id the model supplies, and their ask
-would show the words but not who receives them. The eight action-backed raw canvas, list, channel-creation and
-upload-address tools ask every time on direct calls; the raw reaction tool
-follows its `write` class. The raw canvas, list, channel-creation and upload-address tools bypass their declared preview,
-plan binding and single-use commit, so their question shows less and nothing guards against a repeat.
-Prefer the declared actions for those changes: each shows more before the person decides and runs only the confirmed plan.
+`access` is the ceiling and the contract enforces it: `read` methods run at every level, every non-denied method
+runs by default under `all`, a mutating method asks at `ask-changes` and is off at `read-only`, and a method's
+`effect: "deny"` turns it off at every level. User OpenCode permission rules always apply. `mentions_list`,
+`direct_list` and `direct_thread_read` read the signed-in user's own account and follow the person's rules without a
+plugin-forced prompt. Slack's private search, Slack's file read, Slack's canvas read and Slack's list read are raw MCP
+tools that follow the same access rules. `events_list` and `thread_read` refuse direct and group direct messages
+(pointing to `direct_list` and `direct_thread_read`), and raw `slack_read_channel` and `slack_read_thread` follow the
+person's rules for every conversation id. Slack's four raw send, draft, schedule and file-share tools carry
+`effect: deny`; they take any conversation id the model supplies, and a direct call would show the words but not who
+receives them. The eight action-backed raw canvas, list, channel-creation and upload-address tools follow the access
+setting and the person's rules; the raw reaction tool follows its `write` class. The raw canvas, list, channel-creation
+and upload-address tools bypass their declared preview, plan binding and single-use commit, so their gate shows less and
+nothing guards against a repeat. Prefer the declared actions for those changes: each shows more before the person
+decides and runs only the confirmed plan.
 
-A non-read call over RPC needs a confirmation: an OpenCode ask, or a host-signed action grant bound to the method, the
-account, the manifest hash and the exact input. An allow rule alone is not a confirmation. The plugin declares eighteen
-actions: `slack.send`, `slack.reply`, `slack.delete`, `slack.mark-read`, `slack.channel-invite` and `slack.revoke`, plus
-`slack.react`, `slack.unreact`, `slack.edit` and `slack.schedule` on Slack's Web API (`reactions.add`,
-`reactions.remove`, `chat.update`, `chat.scheduleMessage`) and `slack.channel-create`, `slack.canvas-create`,
+A non-read call over RPC passes the host permission gate: under `access: "all"` it follows the person's OpenCode rules,
+under `ask-changes` it asks, and under `read-only` it is refused; a host-signed action grant binds the method, the
+account, the manifest hash and the exact input. The plugin declares twenty-one actions: `slack.send`, `slack.reply`,
+`slack.delete`, `slack.mark-read`, `slack.channel-invite` and `slack.revoke`, plus `slack.react`, `slack.unreact`,
+`slack.edit`, `slack.schedule`, `slack.schedule-delete`, `slack.channel-topic` and `slack.channel-archive` on Slack's
+Web API (`reactions.add`, `reactions.remove`, `chat.update`, `chat.scheduleMessage`, `chat.deleteScheduledMessage`,
+`conversations.setTopic`, `conversations.archive`) and `slack.channel-create`, `slack.canvas-create`,
 `slack.canvas-update`, `slack.list-create`, `slack.list-update`, `slack.list-record-add`, `slack.list-record-update`
 and `slack.file-upload-url` through the alias's own Slack tools. Each preview writes nothing and answers a plan; each
-commit takes only that plan and needs the person's confirmation, so the conversation, the words, the people and the
-document cannot change between the confirmation and the write. Every preview verifies the exact Slack workspace and
+commit takes only that plan, so the conversation, the words, the people and the document cannot change between the
+reviewed preview and the write. Every preview verifies the exact Slack workspace and
 signed-in Slack user with `auth.test` and stores both privately in the plan; every commit reads `auth.test` again and
 refuses unless both still match, including a same-workspace reauthorisation as another user. `slack.send` and
 `slack.reply` also refuse a stored plan whose `output.account` names another account than the commit's account, and
@@ -99,10 +102,10 @@ readiness and reports a `none` shortfall for `direct_list` and `direct_thread_re
 screening finds a secret, and refuses an incomplete thread when its page budget ends with a cursor remaining. A malformed
 Slack page entry, messages field or thread timestamp, a `has_more` page without a usable cursor or a `has_more: false`
 page with a cursor, including in Markdown pagination lines, is refused rather than silently dropping messages or
-treating the page as complete. Slack's own tools are confirmed the same way, while the four raw send tools stay denied and the action-backed raw
-mutation entries ask every time, because a raw call has no plan binding or single-use commit protection. A `PLAN_USED`
-or other unresolved write outcome is never retried automatically: check status, reconcile Slack's authoritative state,
-and only then make a new reviewed plan.
+treating the page as complete. Slack's own tools follow the same access rules, while the four raw send tools stay denied and the action-backed raw
+mutation entries follow the access setting and user rules, because a raw call has no plan binding or single-use
+commit protection. A `PLAN_USED` or other unresolved write outcome is never retried automatically: check status,
+reconcile Slack's authoritative state, and only then make a new reviewed plan.
 
 `register` keeps each preview and its result in `opencode/plugin-data/slack/execution.sqlite` in the person's data
 folder (`$XDG_DATA_HOME`, otherwise `~/.local/share`), readable only by that person's account. It holds the whole

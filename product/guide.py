@@ -92,7 +92,8 @@ def inventory(commit, raw, handlers):
         for item in caps[group]:
             if group == "actions":
                 preview, action = item["preview"], item["commit"]
-                require(methods[preview]["class"] == "read" and methods[action]["effect"] == "ask",
+                require(methods[preview]["class"] == "read" and methods[action].get("commits") == preview
+                        and methods[action]["class"] != "read" and methods[action].get("effect") != "deny",
                         "review action policy")
                 note = f'Preview with {preview}. Confirm with {action}. Effects: {", ".join(item["effects"])}.'
             else:

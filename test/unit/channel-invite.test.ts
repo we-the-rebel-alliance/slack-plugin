@@ -57,7 +57,7 @@ test("the manifest declares slack.channel-invite, previewed by plan_channel_invi
   assert.equal(method.class, "share", "inviting people grants them access to the conversation")
   assert.equal(method.accounts, "optional")
   assert.equal(method.commits, "plan_channel_invite")
-  assert.equal(method.effect, "ask")
+  assert.equal(method.effect, undefined)
   assert.deepEqual(method.operations, ["auth.test", "conversations.invite"])
 })
 
@@ -211,7 +211,7 @@ test("through the register, channel_invite takes only the planId, invites exactl
 
 test("channel_invite asks at every level but read-only, where it is off", () => {
   const rule = (level: "all" | "ask-changes" | "read-only") => evaluate(rulesFor(manifest, level, ["work", "personal"]), "slack.channel_invite")
-  assert.equal(rule("all"), "ask", "a share asks before it runs")
+  assert.equal(rule("all"), "allow", "a share runs by default under all")
   assert.equal(rule("ask-changes"), "ask")
   assert.equal(rule("read-only"), "deny", "read-only refuses every write")
 })

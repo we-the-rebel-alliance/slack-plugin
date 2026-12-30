@@ -45,15 +45,14 @@ automatically retry a write or replace its plan. Check `tools.slack.status` and 
 Slack state by reading the conversation, thread, reaction, canvas, list or upload as appropriate. Tell the person what
 is known, and make a new reviewed plan only after confirming no effect occurred.
 
-## A private read asks
+## Private reads and access rules
 
 `slack_slack_search_public_and_private`, `slack_slack_read_file`, `slack_slack_read_canvas` and `slack_slack_read_list`
-carry `effect: ask`. They ask freshly every time with `metadata.required: true` and no saved answer at every access
-level, `all` included. A declined ask runs nothing. The own-account reads `mentions_list`, `direct_list` and
-`direct_thread_read` read without prompting once connected, while keeping secret screening and binding checks.
-`events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
-`direct_thread_read`), and raw `slack_slack_read_channel` and `slack_slack_read_thread` force a question unless the id
-is already known as a channel.
+reach private content, files or documents. They follow the person's access setting and OpenCode rules, as do the
+own-account reads `mentions_list`, `direct_list` and `direct_thread_read`, while keeping secret screening and binding
+checks. `events_list` and `thread_read` refuse direct and group direct messages (pointing to `direct_list` and
+`direct_thread_read`), and raw `slack_slack_read_channel` and `slack_slack_read_thread` follow the person's rules for
+every conversation id.
 
 ## Raw mutation tools
 
@@ -62,25 +61,27 @@ Slack's four raw send, draft, schedule and file-share tools (`slack_slack_send_m
 `effect: deny` at every access level, all included, because they have no preview, plan or duplicate protection. The
 eight action-backed raw canvas, list, channel-creation and upload-address tools (`slack_slack_create_canvas`,
 `slack_slack_update_canvas`, `slack_slack_create_list`, `slack_slack_update_list`, `slack_slack_add_list_record`,
-`slack_slack_update_list_record`, `slack_slack_create_conversation` and `slack_slack_get_file_upload_url`) carry
-`effect: ask` and ask every time on direct calls, because they bypass their declared actions and
-cannot give the same preview and replay safety. The raw reaction tool `slack_slack_add_reaction` is class
-`write` and follows the access level. Use the declared action instead: for example `slack.send` previews with
-`plan_send` using the person's user id, found with a user lookup now, or a channel id, then commits with `send` and its
-`planId`. A direct message's `D…` id is refused; pass the person's user id. The other actions follow the same preview
-then commit pattern.
+`slack_slack_update_list_record`, `slack_slack_create_conversation` and `slack_slack_get_file_upload_url`) follow the
+access setting and OpenCode rules, because they bypass their declared actions and cannot give the same preview and
+replay safety. The raw reaction tool `slack_slack_add_reaction` is class `write` and follows the access level. Use the
+declared action instead: for example `slack.send` previews with `plan_send` using the person's user id, found with a
+user lookup now, or a channel id, then commits with `send` and its `planId`. A direct message's `D…` id is refused;
+pass the person's user id. The other actions follow the same preview then commit pattern.
 
 ## A write does not run
 
-Every write needs a confirmation: an OpenCode ask, or a host-signed action grant over RPC. An allow rule alone is not a
-confirmation. `read-only` turns every write off; `ask-changes` asks first. The actions are the same: a preview writes
-nothing, and its commit runs only with the person's confirmation, at every access level but `read-only`.
+Every write passes the host permission gate: under `access: "all"` every non-denied method follows the person's
+OpenCode rules, `ask-changes` asks for writes, `read-only` turns them off, and a host-signed action grant over RPC can
+cover one call. `effect: "deny"` is always off. The actions are the same: a preview writes nothing, and its commit runs
+under the access setting and OpenCode rules.
 
 The Web API commits are `reply`, `send`, `delete`, `mark_read`, `channel_invite`, `revoke`, `react` and `unreact`
-(`reactions.add` and `reactions.remove`), `edit` (`chat.update`) and `schedule` (`chat.scheduleMessage`), each with its
-`plan_*` preview. The commits whose write is one of Slack's own tools are `channel_create`, `canvas_create`,
-`canvas_update`, `list_create`, `list_update`, `list_record_add`, `list_record_update` and `file_upload_url`, each with
-its `plan_*` preview; each commit asks once in total and runs its declared vendor tool. A tool missing from the account's server is a `NEEDS_SIGN_IN` refusal. `direct_thread_read` requires a stable thread key and live bounded immutable snapshot(s) of a
+(`reactions.add` and `reactions.remove`), `edit` (`chat.update`), `schedule` (`chat.scheduleMessage`),
+`schedule_delete` (`chat.deleteScheduledMessage`), `channel_topic` (`conversations.setTopic`) and `channel_archive`
+(`conversations.archive`), each with its `plan_*` preview. The commits whose write is one of Slack's own tools are
+`channel_create`, `canvas_create`, `canvas_update`, `list_create`, `list_update`, `list_record_add`,
+`list_record_update` and `file_upload_url`, each with its `plan_*` preview and running its declared vendor tool. A tool
+missing from the account's server is a `NEEDS_SIGN_IN` refusal. `direct_thread_read` requires a stable thread key and live bounded immutable snapshot(s) of a
 selected `direct_list` page pinned at entry for the same account, workspace, user, session, scopes and trusted
 credential revision; it revalidates the binding, revocation and pinned snapshots after async work before delivery and
 requires exact membership in both directions. Paths without a trusted credential revision, missing, unknown, expired,
