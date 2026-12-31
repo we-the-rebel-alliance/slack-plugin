@@ -192,17 +192,27 @@ async function readThreadDetail(
   for (let page = 0; page < THREAD_PAGES; page++) {
     const answer = await context.provider.readThread(call.account, { channel_id: thread.channel, message_ts: thread.ts, limit: THREAD_PAGE_SIZE, ...(next === undefined ? {} : { cursor: next }) }, call as ToolCall)
     for (const message of answer.messages) {
-      // Select only exact members of the requested thread and bind reply channel, thread and time: a message before
-      // the root, bound to another thread, or with an original permalink that does not verify for this workspace,
-      // channel and message is not part of this detail.
+      // Select only exact members of the requested thread and bind reply channel, thread and time. Reconcile every
+      // piece of original evidence before assignment: a message before the root; an explicit Thread TS that names
+      // another thread; an unverified original permalink; a permalink that names another parent; or a non-root reply
+      // without any verified parent linkage, including a top-level permalink with no thread identity, is not part of
+      // this detail.
       if (micros(message.ts) < micros(thread.ts)) continue
-      if (message.threadTs !== undefined) {
-        if (message.threadTs !== thread.ts) continue
-      } else if (message.permalink !== undefined) {
+      const root = message.ts === thread.ts
+      if (message.threadTs !== undefined && message.threadTs !== thread.ts) continue
+      let linkThread: string | undefined
+      let hasVerifiedPermalink = false
+      if (message.permalink !== undefined) {
         const original = verifiedLinkThread(message.permalink, thread.channel, message.ts, identity.host)
         if (original === undefined) continue
+        hasVerifiedPermalink = true
         if (original.threadTs !== undefined && original.threadTs !== thread.ts) continue
+        if (!root && original.threadTs !== thread.ts) continue
+        linkThread = original.threadTs
       }
+      const hasExplicitLinkage = message.threadTs === thread.ts
+      const hasPermalinkLinkage = hasVerifiedPermalink && linkThread === thread.ts
+      if (!root && !hasExplicitLinkage && !hasPermalinkLinkage) continue
       found.set(message.ts, { ...message, threadTs: message.threadTs ?? thread.ts })
     }
     next = answer.next

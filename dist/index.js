@@ -36281,13 +36281,21 @@ async function readThreadDetail(context, methodName2, sourceName, input, call, p
     const answer = await context.provider.readThread(call.account, { channel_id: thread2.channel, message_ts: thread2.ts, limit: THREAD_PAGE_SIZE, ...next === void 0 ? {} : { cursor: next } }, call);
     for (const message2 of answer.messages) {
       if (micros(message2.ts) < micros(thread2.ts)) continue;
-      if (message2.threadTs !== void 0) {
-        if (message2.threadTs !== thread2.ts) continue;
-      } else if (message2.permalink !== void 0) {
+      const root = message2.ts === thread2.ts;
+      if (message2.threadTs !== void 0 && message2.threadTs !== thread2.ts) continue;
+      let linkThread;
+      let hasVerifiedPermalink = false;
+      if (message2.permalink !== void 0) {
         const original = verifiedLinkThread(message2.permalink, thread2.channel, message2.ts, identity.host);
         if (original === void 0) continue;
+        hasVerifiedPermalink = true;
         if (original.threadTs !== void 0 && original.threadTs !== thread2.ts) continue;
+        if (!root && original.threadTs !== thread2.ts) continue;
+        linkThread = original.threadTs;
       }
+      const hasExplicitLinkage = message2.threadTs === thread2.ts;
+      const hasPermalinkLinkage = hasVerifiedPermalink && linkThread === thread2.ts;
+      if (!root && !hasExplicitLinkage && !hasPermalinkLinkage) continue;
       found.set(message2.ts, { ...message2, threadTs: message2.threadTs ?? thread2.ts });
     }
     next = answer.next;

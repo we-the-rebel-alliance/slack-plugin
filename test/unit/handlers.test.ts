@@ -253,7 +253,7 @@ test("thread_read missing or empty scope inherits events.channels and never expa
 test("thread_read answers TOO_LARGE rather than cutting a thread", async () => {
   const long = "a".repeat(4096)
   const provider = withProvider({
-    readThread: async () => ({ messages: Array.from({ length: 24 }, (_, index) => ({ ts: `179499${String(7000 + index).padStart(4, "0")}.000100`, user: "U0AAKAI001", text: long })) }),
+    readThread: async () => ({ messages: Array.from({ length: 24 }, (_, index) => ({ ts: `179499${String(7000 + index).padStart(4, "0")}.000100`, user: "U0AAKAI001", text: long, threadTs: "1794996900.000100" })) }),
   })
   const table = handlersWith(provider)
   await assert.rejects(() => table["thread_read"]!.run({ scope: WORK_SCOPE, fields: { thread: WORK_THREAD } }, callFor("work")), /TOO_LARGE:/)
@@ -628,7 +628,7 @@ test("Markdown pages derive a parent thread only from a verified original permal
   assert.equal(validEvent.thread, "slack-thread:G0AAWORK02:1795081000.000400")
 })
 
-test("thread_read accepts Markdown replies only when their original permalink names the requested thread", async () => {
+test("thread_read reconciles explicit Thread TS and original permalink evidence for roots and replies", async () => {
   const markdown = channelPage({
     text: [
       "### Root",
@@ -649,11 +649,49 @@ test("thread_read accepts Markdown replies only when their original permalink na
       "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997890000300?thread_ts=1794996900.000100&cid=G0AAWORK02",
       "- **Text:** Reply with a contradictory conversation query.",
       "---",
-      "### Valid reply",
+      "### Explicit matches permalink",
       "- **From:** Kai Mensah (ID: U0AAKAI001)",
       "- **Message TS:** 1794997900.000400",
+      "- **Thread TS:** 1794996900.000100",
       "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997900000400?thread_ts=1794996900.000100&cid=C0AAWORK01",
-      "- **Text:** Reply in the requested thread.",
+      "- **Text:** Valid reply with both links.",
+      "---",
+      "### Explicit only",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997910.000500",
+      "- **Thread TS:** 1794996900.000100",
+      "- **Text:** Valid reply with explicit linkage only.",
+      "---",
+      "### Permalink only",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997920.000600",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997920000600?thread_ts=1794996900.000100&cid=C0AAWORK01",
+      "- **Text:** Valid reply with permalink linkage only.",
+      "---",
+      "### Explicit matches but permalink is another parent",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997930.000700",
+      "- **Thread TS:** 1794996900.000100",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997930000700?thread_ts=1794990000.000100&cid=C0AAWORK01",
+      "- **Text:** Contradictory reply must be refused.",
+      "---",
+      "### Top-level permalink without thread identity",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997940.000800",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997940000800",
+      "- **Text:** Reply with a top-level permalink must be refused.",
+      "---",
+      "### Top-level permalink with explicit thread",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997950.000900",
+      "- **Thread TS:** 1794996900.000100",
+      "- **Permalink:** https://acme.slack.com/archives/C0AAWORK01/p1794997950000900",
+      "- **Text:** Contradictory top-level reply must be refused.",
+      "---",
+      "### Reply without any linkage",
+      "- **From:** Kai Mensah (ID: U0AAKAI001)",
+      "- **Message TS:** 1794997960.001000",
+      "- **Text:** Reply with no linkage must be refused.",
     ].join("\n"),
   })
   const base = createFakeProvider()
@@ -663,12 +701,14 @@ test("thread_read accepts Markdown replies only when their original permalink na
     callFor("work"),
   )) as { events: { external_id: string; url: string | null; thread: string | null }[] }
   assert.deepEqual(
-    page.events.map((event) => [event.external_id, event.url ?? event.thread]),
+    page.events.map((event) => [event.external_id, event.url, event.thread]),
     [
-      ["C0AAWORK01:1794996900.000100", "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100"],
-      ["C0AAWORK01:1794997900.000400", "https://acme.slack.com/archives/C0AAWORK01/p1794997900000400?thread_ts=1794996900.000100&cid=C0AAWORK01"],
+      ["C0AAWORK01:1794996900.000100", "https://acme.slack.com/archives/C0AAWORK01/p1794996900000100", "slack-thread:C0AAWORK01:1794996900.000100"],
+      ["C0AAWORK01:1794997900.000400", "https://acme.slack.com/archives/C0AAWORK01/p1794997900000400?thread_ts=1794996900.000100&cid=C0AAWORK01", "slack-thread:C0AAWORK01:1794996900.000100"],
+      ["C0AAWORK01:1794997910.000500", "https://acme.slack.com/archives/C0AAWORK01/p1794997910000500?thread_ts=1794996900.000100&cid=C0AAWORK01", "slack-thread:C0AAWORK01:1794996900.000100"],
+      ["C0AAWORK01:1794997920.000600", "https://acme.slack.com/archives/C0AAWORK01/p1794997920000600?thread_ts=1794996900.000100&cid=C0AAWORK01", "slack-thread:C0AAWORK01:1794996900.000100"],
     ],
-    "replies from another thread or with a contradictory cid are not accepted or rewritten into the requested thread",
+    "only roots and replies whose original evidence agrees with the requested thread are accepted",
   )
 })
 

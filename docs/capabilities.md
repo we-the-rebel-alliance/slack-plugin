@@ -136,7 +136,10 @@ when `events.channels` is empty (omitting `events.excludeChannels`). Its scope k
 confirm. `groups:history` is a default scope, so private `G…` channels are read out of the box when granted. The source's detail
 read is `thread_read`, from a listed event's own `thread` field. A missing or empty `scope` on `thread_read` inherits
 the configured `events.channels`, and an explicit scope must name the thread's channel; a missing or empty scope with no
-configured channel refuses rather than reading every channel the account can see.
+configured channel refuses rather than reading every channel the account can see. Thread details reconcile every piece of
+original evidence before assigning membership: an explicit Thread TS and a Markdown or permalink identity must agree with
+the requested root, roots may carry a top-level permalink, and non-root replies fail closed when their parent linkage is
+absent, unverified or contradictory.
 
 `slack.mentions` is the messages that mention the signed-in user, found with `assistant.search.context` as that user. It
 has no scope: the search is the person's own mentions, and nothing narrower is available. Each event carries its sender,
@@ -156,7 +159,8 @@ open loops when the person replies in Slack. Once caught up, its bound cursor ke
 so late-indexed search results are not missed, and consumers deduplicate by `external_id` and `hash`. Its detail read is
 `direct_thread_read` (`slack.direct.thread`), from a listed event's own stable `thread` field
 (`slack-thread:<channel>:<ts>`), which returns `source: "direct"` and marks the signed-in user's own replies with
-`actors[].self: true`. Each selected `direct_list` page is retained as its own immutable bounded in-memory snapshot of
+`actors[].self: true`. Both thread detail readers reconcile explicit Thread TS and original permalink evidence before
+accepting membership, and fail closed for a non-root reply whose linkage is absent, unverified or contradictory. Each selected `direct_list` page is retained as its own immutable bounded in-memory snapshot of
 exact thread memberships (thread keys and external ids only, never message content), bound to its account, workspace,
 user, session, scopes and trusted credential revision with expiry; the event hash contains no random handle. The
 detail pins the live selected-page snapshot(s) at entry, re-reads the binding, revocation and pinned snapshots after
