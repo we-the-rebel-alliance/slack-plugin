@@ -18,7 +18,7 @@ import { manifest } from "../../src/manifest.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
 import { actPreview } from "../support/act.ts"
 import { callFor, fakeTable, handlersWith, recordingBus } from "../support/context.ts"
-import { createFakeProvider } from "../support/fake.ts"
+import { AS_OF, createFakeProvider } from "../support/fake.ts"
 import { registered } from "../support/register.ts"
 
 const WORK_PUBLIC = "C0AAWORK01"
@@ -26,6 +26,8 @@ const OWN_MESSAGE = "https://acme.slack.com/archives/C0AAWORK01/p179499690000010
 const OTHER_MESSAGE = "https://acme.slack.com/archives/C0AAWORK01/p1794997860000200"
 const TS = "1794996900.000100"
 const POST_AT = 1795525200
+const NOW = Math.floor(Date.parse(AS_OF) / 1000)
+const DAY = 24 * 60 * 60
 
 /** A preview's answer, as the handlers see it. */
 interface Preview {
@@ -258,6 +260,61 @@ test("plan_schedule refuses a past time, a direct message's own id, and schedule
   await assert.rejects(() => plan(table, "plan_schedule", { to: "U0AAKAI001", text: "Hello.", post_at: 1 }), /INPUT_INVALID: post_at is not in the future/)
   await assert.rejects(() => plan(table, "plan_schedule", { to: "D0AAKAI001", text: "Hello.", post_at: POST_AT }), /INPUT_INVALID: to names a direct message/)
   assert.deepEqual(fake.scheduled, [])
+})
+
+test("plan_schedule enforces Slack's 120-day limit at frozen boundaries without calling Slack", async () => {
+  const fake = createFakeProvider({ asOf: AS_OF })
+  const table = handlersWith(fake)
+  const input = (post_at: number) => ({ to: WORK_PUBLIC, text: "Hello.", post_at })
+
+  await assert.rejects(() => plan(table, "plan_schedule", input(NOW)), /INPUT_INVALID: post_at is not in the future/)
+  const near = await plan(table, "plan_schedule", input(NOW + 60))
+  assert.equal(near.output["post_at"], NOW + 60)
+  const exact = await plan(table, "plan_schedule", input(NOW + 120 * DAY))
+  assert.equal(exact.output["post_at"], NOW + 120 * DAY)
+
+  for (const postAt of [NOW + 120 * DAY + 1, NOW + 180 * DAY, NOW + 366 * DAY]) {
+    await assert.rejects(
+      () => plan(table, "plan_schedule", input(postAt)),
+      /INPUT_INVALID: post_at is more than 120 days ahead.*Next step: Pass a time within the next 120 days/,
+    )
+  }
+  assert.deepEqual(fake.scheduled, [], "no rejected boundary schedules a message")
+  assert.deepEqual(fake.opened, [], "no rejected boundary opens a conversation")
+})
+
+test("a schedule 180 days ahead fails planning through RPC with no pending approval and no write", async () => {
+  const fake = createFakeProvider({ asOf: AS_OF })
+  const plugin = await registered(fake)
+  try {
+    await assert.rejects(
+      () => plugin.callRpc("plan_schedule", { account: "work", to: WORK_PUBLIC, text: "Hello.", post_at: NOW + 180 * DAY }),
+      (error: unknown) => (error as { readonly data?: { readonly code?: string } }).data?.code === "INPUT_INVALID",
+    )
+    assert.equal(plugin.asked.some((ask) => ask.action === "slack.schedule"), false, "planning never asks for approval")
+    assert.deepEqual(fake.scheduled, [], "planning schedules nothing")
+    assert.deepEqual(fake.opened, [], "planning opens nothing")
+  } finally {
+    await plugin.dispose()
+  }
+})
+
+test("schedule rechecks the planned time before commit and writes nothing when it has expired", async () => {
+  const fake = createFakeProvider({ asOf: AS_OF })
+  let now = NOW
+  const table = handlersWith({ ...fake, asOf: () => new Date(now * 1000).toISOString() })
+  const input = (post_at: number) => ({ to: WORK_PUBLIC, text: "Hello.", post_at })
+
+  const expired = await plan(table, "plan_schedule", input(NOW + 60))
+  now = NOW + 61
+  await assert.rejects(() => commit(table, "schedule", expired), /INPUT_INVALID: the planned post_at is no longer in the future/)
+
+  const tooFar = await plan(table, "plan_schedule", input(now + 120 * DAY))
+  now -= 1
+  await assert.rejects(() => commit(table, "schedule", tooFar), /INPUT_INVALID: the planned post_at is more than 120 days ahead/)
+
+  assert.deepEqual(fake.scheduled, [], "an expired plan schedules nothing")
+  assert.deepEqual(fake.opened, [], "an expired plan opens nothing")
 })
 
 test("an alias that turns the agent line off schedules only its words", async () => {

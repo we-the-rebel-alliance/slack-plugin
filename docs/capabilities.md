@@ -333,12 +333,13 @@ and it needs `chat:write`. An edit keeps an existing agent line and never adds o
 ### Schedule
 
 `slack.schedule` posts a message at a future time. Its input is `to` (a person's user id, or a channel id), the exact
-`text` and "post_at", a Unix time in seconds in the future. The preview, `plan_schedule`, resolves the conversation the
-way `plan_send` does, binds the verified workspace and Slack user, and shows who it reaches, the text and the time; the
-text ends with the line that says an agent sent it, which an alias turns off for itself alone. The commit, `schedule`,
-takes only `{ planId }`, checks the same verified workspace and user, and schedules the planned text with
-`chat.scheduleMessage`. A direct message's `D…` id is refused, as for a send. The action is `notify`, and it needs
-`chat:write`.
+`text` and "post_at", a Unix time in seconds in the future and at most 120 days ahead. The preview, `plan_schedule`,
+refuses a time in the past or more than 120 days ahead, resolves the conversation the way `plan_send` does, binds the
+verified workspace and Slack user, and shows who it reaches, the text and the time; the text ends with the line that
+says an agent sent it, which an alias turns off for itself alone. The commit, `schedule`, takes only `{ planId }`,
+checks the same verified workspace and user and that the planned time is still valid, and schedules the planned text
+with `chat.scheduleMessage`. Slack's own refusal beyond its 120-day limit is an input error too. A direct message's
+`D…` id is refused, as for a send. The action is `notify`, and it needs `chat:write`.
 
 ### Channel, canvas and list changes
 

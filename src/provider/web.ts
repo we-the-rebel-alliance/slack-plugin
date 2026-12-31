@@ -173,6 +173,7 @@ const INPUT_ERRORS = new Set([
   "invalid_name_specials",
   "too_many_emoji",
   "time_in_past",
+  "time_too_far",
   "invalid_time",
   "too_many_attachments",
   "too_long",
@@ -199,7 +200,9 @@ function inputNext(method: SlackApiMethod, error: string): string {
     case "chat.scheduleMessage":
       return error === "time_in_past" || error === "invalid_time"
         ? "Pass a post_at time in the future, as a Unix time in seconds."
-        : "Check the conversation and the post_at time, then try again."
+        : error === "time_too_far"
+          ? "Pass a post_at time within Slack's 120-day limit, as a Unix time in seconds."
+          : "Check the conversation and the post_at time, then try again."
     default:
       return "Check the ids and the timestamp, then try again."
   }

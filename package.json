@@ -1838,7 +1838,7 @@
       {
         "id": "slack.schedule",
         "title": "Schedule message",
-        "description": "Schedule a message to a person or channel for a future time.",
+        "description": "Schedule a message to a person or channel for a future time, up to 120 days ahead.",
         "reversible": false,
         "appliesTo": {
           "sources": [
@@ -1876,7 +1876,7 @@
               "type": "integer",
               "title": "Post at",
               "minimum": 1,
-              "description": "When Slack posts the message, as a Unix time in seconds, in the future."
+              "description": "When Slack posts the message, as a Unix time in seconds, in the future and at most 120 days ahead."
             }
           },
           "required": [

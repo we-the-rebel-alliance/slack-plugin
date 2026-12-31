@@ -789,6 +789,21 @@ test("scheduleMessage keeps the planned channel when Slack answers no channel or
   })
 })
 
+test("scheduleMessage maps Slack's time_too_far refusal to INPUT_INVALID with a supported date", async () => {
+  const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "time_too_far" }) })) as unknown as typeof globalThis.fetch
+  const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
+  await assert.rejects(
+    () => withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt: "1805533200" })),
+    (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      assert.match(message, /^INPUT_INVALID: Slack's chat\.scheduleMessage refused the input \(time_too_far\)/)
+      assert.match(message, /Next step: Pass a post_at time within Slack's 120-day limit/)
+      assert.equal(message.includes(ACCESS), false, "the token never appears in a refusal")
+      return true
+    },
+  )
+})
+
 test("react adds the account's reaction with reactions.add, and already_reacted is the intent met", async () => {
   let seen: { url: string; body: string } | undefined
   const stub = (async (url: string, init: RequestInit) => {

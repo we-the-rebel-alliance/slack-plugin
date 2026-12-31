@@ -178,8 +178,8 @@ that alias as `needs_sign_in` until the person signs in again.
   with `tools.slack.edit`. It changes only the account's own message, refuses anyone else's, and refuses if the message
   changed since the preview. The edit keeps the line its first send or reply gave it: do not remove it or add a second one.
 - `slack.schedule`: preview with `tools.slack.plan_schedule`, passing `to` (a person's user id, or a channel id), the
-  `text` and "post_at", a Unix time in seconds in the future, then commit with `tools.slack.schedule`. A direct message's
-  `D…` id is refused, as for a send, and the text ends with the agent line.
+  `text` and "post_at", a Unix time in seconds in the future and at most 120 days ahead, then commit with
+  `tools.slack.schedule`. A direct message's `D…` id is refused, as for a send, and the text ends with the agent line.
 - `slack.schedule-delete`: preview with `tools.slack.plan_schedule_delete` using the conversation id and the
   `scheduled_id` that `plan_schedule` or `schedule` answered, then commit with `tools.slack.schedule_delete` to stop it
   before Slack posts it.

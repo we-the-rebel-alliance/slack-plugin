@@ -31321,6 +31321,7 @@ var INPUT_ERRORS = /* @__PURE__ */ new Set([
   "invalid_name_specials",
   "too_many_emoji",
   "time_in_past",
+  "time_too_far",
   "invalid_time",
   "too_many_attachments",
   "too_long",
@@ -31338,7 +31339,7 @@ function inputNext(method, error2) {
     case "chat.update":
       return error2 === "edit_window_closed" ? "Slack does not edit a message this old. Post a new message with slack.send instead." : "Check the conversation and the message ts, then try again.";
     case "chat.scheduleMessage":
-      return error2 === "time_in_past" || error2 === "invalid_time" ? "Pass a post_at time in the future, as a Unix time in seconds." : "Check the conversation and the post_at time, then try again.";
+      return error2 === "time_in_past" || error2 === "invalid_time" ? "Pass a post_at time in the future, as a Unix time in seconds." : error2 === "time_too_far" ? "Pass a post_at time within Slack's 120-day limit, as a Unix time in seconds." : "Check the conversation and the post_at time, then try again.";
     default:
       return "Check the ids and the timestamp, then try again.";
   }
@@ -35560,7 +35561,8 @@ var RECIPIENT = /^[CGUW][A-Z0-9]{8,12}$/;
 var PERSON = /^[UW][A-Z0-9]{8,12}$/;
 var TEAM_ID4 = /^[TE][A-Z0-9]{2,20}$/;
 var USER_ID6 = /^[UW][A-Z0-9]{2,20}$/;
-var AHEAD_LIMIT = 366 * 24 * 60 * 60;
+var AHEAD_LIMIT = 120 * 24 * 60 * 60;
+var AHEAD_DAYS = AHEAD_LIMIT / (24 * 60 * 60);
 var ANSWER6 = {
   type: "object",
   properties: {
@@ -35593,7 +35595,12 @@ var SCHEDULE_INPUT = {
       maxLength: TEXT_LIMIT,
       description: "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off."
     },
-    post_at: { type: "integer", title: "Post at", minimum: 1, description: "When Slack posts the message, as a Unix time in seconds, in the future." }
+    post_at: {
+      type: "integer",
+      title: "Post at",
+      minimum: 1,
+      description: "When Slack posts the message, as a Unix time in seconds, in the future and at most 120 days ahead."
+    }
   },
   required: ["to", "text", "post_at"],
   additionalProperties: false
@@ -35633,9 +35640,18 @@ function postAtOf(value, now) {
     throw failure4("INPUT_INVALID", "post_at is not in the future", "Pass a time after now, as a Unix time in seconds.");
   }
   if (value - now > AHEAD_LIMIT) {
-    throw failure4("INPUT_INVALID", "post_at is more than a year ahead", "Pass a time within the next year.");
+    throw failure4("INPUT_INVALID", `post_at is more than ${AHEAD_DAYS} days ahead`, `Pass a time within the next ${AHEAD_DAYS} days, or use slack.send on the day.`);
   }
   return value;
+}
+function plannedPostAtOf(postAt, now) {
+  if (postAt <= now) {
+    throw failure4("INPUT_INVALID", "the planned post_at is no longer in the future", "Plan the message again with a time after now.");
+  }
+  if (postAt - now > AHEAD_LIMIT) {
+    throw failure4("INPUT_INVALID", `the planned post_at is more than ${AHEAD_DAYS} days ahead`, `Plan the message again with a time within the next ${AHEAD_DAYS} days.`);
+  }
+  return postAt;
 }
 function planned7(value, account) {
   const plan = plannedFor(value, "schedule", account);
@@ -35656,7 +35672,7 @@ function atWords(postAt) {
 }
 function planScheduleHandler(context) {
   return {
-    description: "Slack: preview a message for later to one person by user id (U\u2026) or one channel id (C\u2026), with text and post_at as a future Unix time in seconds. A D\u2026 id is refused. The text ends with the agent line; nothing is scheduled. Answers the planId schedule commits.",
+    description: "Slack: preview a message for later to one person by user id (U\u2026) or one channel id (C\u2026), with text and post_at as a future Unix time in seconds, up to 120 days ahead. A D\u2026 id is refused. The text ends with the agent line; nothing is scheduled. Answers the planId schedule commits.",
     input: SCHEDULE_PLAN_INPUT,
     output: PLAN_ANSWER7,
     async run(input, call) {
@@ -35707,6 +35723,7 @@ function scheduleHandler(context) {
     output: SCHEDULE_OUTPUT,
     async run(_input, call) {
       const plan = planned7(call.plan, call.account);
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1e3));
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       checkPlanPrincipal(identity, call.plan, "schedule", call, "message");
       let channel = plan.channel;
