@@ -342,7 +342,7 @@ test("schedule rechecks the planned time before commit and writes nothing when i
   assert.deepEqual(fake.opened, [], "an expired plan opens nothing")
 })
 
-test("schedule rechecks the plan time after the identity await before dispatch", async () => {
+test("schedule rechecks the plan time after the identity await before opening a direct message", async () => {
   const fake = createFakeProvider({ asOf: AS_OF })
   let now = NOW
   let advance = false
@@ -356,12 +356,23 @@ test("schedule rechecks the plan time after the identity await before dispatch",
     },
   }
   const table = handlersWith(provider)
-  const preview = await plan(table, "plan_schedule", { to: WORK_PUBLIC, text: "Hello.", post_at: NOW + 1 })
+  const preview = await plan(table, "plan_schedule", { to: "U0AAKAI001", text: "Hello.", post_at: NOW + 1 })
   assert.equal(preview.output["post_at"], NOW + 1)
   advance = true
   await assert.rejects(() => commit(table, "schedule", preview), /INPUT_INVALID: the planned post_at is no longer in the future/)
   assert.deepEqual(fake.scheduled, [], "a plan expired during identity is not dispatched")
-  assert.deepEqual(fake.opened, [], "a plan expired during identity opens nothing")
+  assert.deepEqual(fake.opened, [], "a direct-message plan expired during identity opens no conversation")
+})
+
+test("an already expired direct-message schedule opens no conversation before refusal", async () => {
+  const fake = createFakeProvider({ asOf: AS_OF })
+  let now = NOW
+  const table = handlersWith({ ...fake, asOf: () => new Date(now * 1000).toISOString() })
+  const preview = await plan(table, "plan_schedule", { to: "U0AAKAI001", text: "Hello.", post_at: NOW + 1 })
+  now = NOW + 2
+  await assert.rejects(() => commit(table, "schedule", preview), /INPUT_INVALID: the planned post_at is no longer in the future/)
+  assert.deepEqual(fake.opened, [], "an already expired direct-message plan opens no conversation")
+  assert.deepEqual(fake.scheduled, [], "an already expired direct-message plan schedules nothing")
 })
 
 test("schedule rechecks the plan time after a direct-message conversation await before dispatch", async () => {

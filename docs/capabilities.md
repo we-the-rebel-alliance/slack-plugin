@@ -350,8 +350,9 @@ An edit keeps an existing agent line and never adds one to a message that did no
 refuses a time in the past or more than 120 days ahead, resolves the conversation the way `plan_send` does, binds the
 verified workspace and Slack user, and shows who it reaches, the text and the time; the text ends with the line that
 says an agent sent it, which an alias turns off for itself alone. The commit, `schedule`, takes only `{ planId }`,
-checks the same verified workspace and user and that the planned time is still valid, and schedules the planned text
-with `chat.scheduleMessage`. Slack's own refusal beyond its 120-day limit is an input error too. A direct message's
+checks the same verified workspace and user and that the planned time is still valid before opening a direct message,
+before dispatch and again at the wire after credential resolution, and schedules the planned text with
+`chat.scheduleMessage`. Slack's own refusal beyond its 120-day limit is an input error too. A direct message's
 `D…` id is refused, as for a send. The action is `notify`, and it needs `chat:write`.
 
 ### Channel, canvas and list changes

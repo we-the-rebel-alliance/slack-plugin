@@ -13,6 +13,7 @@
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { SCHEDULE_AHEAD_SECONDS } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
@@ -32,7 +33,7 @@ const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 /** A Slack user id, `U…` or `W…`. */
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
 /** The most seconds ahead Slack schedules a message: 120 days. */
-const AHEAD_LIMIT = 120 * 24 * 60 * 60
+const AHEAD_LIMIT = SCHEDULE_AHEAD_SECONDS
 const AHEAD_DAYS = AHEAD_LIMIT / (24 * 60 * 60)
 
 const ANSWER: JsonSchema = {
@@ -251,6 +252,7 @@ export function scheduleHandler(context: HandlerContext): MethodHandler {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "schedule", call, "message")
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1000))
       let channel = plan.channel
       if (PERSON.test(plan.to)) {
         const opened = await context.provider.openDirect(call.account, plan.to, call.signal, call.sessionID)

@@ -30853,6 +30853,7 @@ async function registerWithCapability(context, manifest2, handlers, wiring, host
 
 // src/defaults.ts
 var DEFAULT_REDIRECT_URI = "http://localhost:8765/callback";
+var SCHEDULE_AHEAD_SECONDS = 120 * 24 * 60 * 60;
 var SIGN_IN_ACCESS = ["read", "write"];
 var READ_SCOPES = [
   "channels:history",
@@ -31547,10 +31548,27 @@ function parseSlackWebAnswer(alias, method, body, scopesHeader, options = {}, po
   if (INPUT_ERRORS.has(error2)) throw failure4("INPUT_INVALID", `Slack's ${method} refused the input (${error2})`, inputNext(method, error2));
   throw failure4("UNAVAILABLE", `Slack's ${method} failed (${error2})`, "Try again; if it keeps failing, read the plugin's status.");
 }
+function checkScheduleDeadline(method, params, nowMs = Date.now()) {
+  if (method !== "chat.scheduleMessage") return;
+  const raw = params["post_at"];
+  const postAt = typeof raw === "string" && /^\d{1,12}$/.test(raw) ? Number(raw) : NaN;
+  if (!Number.isInteger(postAt) || postAt < 1) {
+    throw failure4("INPUT_INVALID", "post_at is not a Unix time in seconds", "Pass a whole number of seconds since the epoch, in the future.");
+  }
+  const now = Math.floor(nowMs / 1e3);
+  if (postAt <= now) {
+    throw failure4("INPUT_INVALID", "the planned post_at is no longer in the future", "Plan the message again with a time after now.");
+  }
+  const days = SCHEDULE_AHEAD_SECONDS / (24 * 60 * 60);
+  if (postAt - now > SCHEDULE_AHEAD_SECONDS) {
+    throw failure4("INPUT_INVALID", `the planned post_at is more than ${days} days ahead`, `Plan the message again with a time within the next ${days} days.`);
+  }
+}
 async function webCallWithToken(alias, method, params, token, signal, options = {}, policy = DEFAULT_POLICY) {
   const sleep = options.sleep ?? defaultRetrySleep;
   const retryable = READ_METHODS.has(method);
   for (let attempt = 0; ; attempt++) {
+    checkScheduleDeadline(method, params);
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const stop = signal === void 0 ? timeout : AbortSignal.any([signal, timeout]);
     let status;
@@ -35632,7 +35650,7 @@ var RECIPIENT = /^[CGUW][A-Z0-9]{8,12}$/;
 var PERSON = /^[UW][A-Z0-9]{8,12}$/;
 var TEAM_ID4 = /^[TE][A-Z0-9]{2,20}$/;
 var USER_ID6 = /^[UW][A-Z0-9]{2,20}$/;
-var AHEAD_LIMIT = 120 * 24 * 60 * 60;
+var AHEAD_LIMIT = SCHEDULE_AHEAD_SECONDS;
 var AHEAD_DAYS = AHEAD_LIMIT / (24 * 60 * 60);
 var ANSWER6 = {
   type: "object",
@@ -35796,6 +35814,7 @@ function scheduleHandler(context) {
       const plan = planned7(call.plan, call.account);
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       checkPlanPrincipal(identity, call.plan, "schedule", call, "message");
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1e3));
       let channel = plan.channel;
       if (PERSON.test(plan.to)) {
         const opened = await context.provider.openDirect(call.account, plan.to, call.signal, call.sessionID);

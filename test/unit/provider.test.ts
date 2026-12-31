@@ -50,6 +50,17 @@ async function withFetch<T>(stub: typeof globalThis.fetch, work: () => Promise<T
   }
 }
 
+/** Run `work` with `Date.now` replaced, restoring it after. */
+async function withDateNow<T>(now: () => number, work: () => Promise<T>): Promise<T> {
+  const original = Date.now
+  Date.now = now
+  try {
+    return await work()
+  } finally {
+    Date.now = original
+  }
+}
+
 test("channelPage reads Slack's JSON messages", () => {
   const page = channelPage({
     output: { messages: [{ ts: "1794996900.000100", user: "U0AAKAI001", text: "hello", thread_ts: "1794996800.000100", reply_count: 2 }], response_metadata: { next_cursor: "next-page" } },
@@ -758,6 +769,9 @@ test("editMessage maps Slack's refusals to the contract's codes", async () => {
   }
 })
 
+const SCHEDULE_NOW = Date.parse("2026-11-20T09:00:00.000Z")
+const SCHEDULE_POST_AT = String(Math.floor(SCHEDULE_NOW / 1000) + 3600)
+
 test("scheduleMessage posts post_at with chat.scheduleMessage and answers the scheduled id", async () => {
   let seen: { url: string; body: string } | undefined
   const stub = (async (url: string, init: RequestInit) => {
@@ -769,13 +783,15 @@ test("scheduleMessage posts post_at with chat.scheduleMessage and answers the sc
     }
   }) as unknown as typeof globalThis.fetch
   const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
-  const answer = await withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "The queue switch is complete.", postAt: "1795525200", threadTs: "1795081200.000500" }))
+  const answer = await withDateNow(() => SCHEDULE_NOW, () =>
+    withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "The queue switch is complete.", postAt: SCHEDULE_POST_AT, threadTs: "1795081200.000500" })),
+  )
   assert.deepEqual(answer, { channel: "C0AAWORK01", ts: "1795085000.000700", scheduledID: "Q0AASCHED01" })
   assert.equal(seen?.url, "https://slack.com/api/chat.scheduleMessage")
   assert.deepEqual(Object.fromEntries(new URLSearchParams(seen?.body)), {
     channel: "C0AAWORK01",
     text: "The queue switch is complete.",
-    post_at: "1795525200",
+    post_at: SCHEDULE_POST_AT,
     thread_ts: "1795081200.000500",
   })
 })
@@ -783,17 +799,25 @@ test("scheduleMessage posts post_at with chat.scheduleMessage and answers the sc
 test("scheduleMessage keeps the planned channel when Slack answers no channel or ts", async () => {
   const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: true, scheduled_message_id: "Q0AASCHED01" }) })) as unknown as typeof globalThis.fetch
   const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
-  assert.deepEqual(await withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt: "1795525200" })), {
-    channel: "C0AAWORK01",
-    scheduledID: "Q0AASCHED01",
-  })
+  assert.deepEqual(
+    await withDateNow(() => SCHEDULE_NOW, () =>
+      withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt: SCHEDULE_POST_AT })),
+    ),
+    {
+      channel: "C0AAWORK01",
+      scheduledID: "Q0AASCHED01",
+    },
+  )
 })
 
 test("scheduleMessage maps Slack's time_too_far refusal to INPUT_INVALID with a supported date", async () => {
   const stub = (async () => ({ status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "time_too_far" }) })) as unknown as typeof globalThis.fetch
   const provider = createSlackProvider({ ...webContext(), tool: { list: async () => [] } } as never)
   await assert.rejects(
-    () => withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt: "1805533200" })),
+    () =>
+      withDateNow(() => SCHEDULE_NOW, () =>
+        withFetch(stub, () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt: "1805533200" })),
+      ),
     (error: unknown) => {
       const message = error instanceof Error ? error.message : String(error)
       assert.match(message, /^INPUT_INVALID: Slack's chat\.scheduleMessage refused the input \(time_too_far\)/)
@@ -802,6 +826,92 @@ test("scheduleMessage maps Slack's time_too_far refusal to INPUT_INVALID with a 
       return true
     },
   )
+})
+
+test("scheduleMessage rechecks the wire deadline after OAuth credential resolution and dispatches nothing when expired", async () => {
+  const base = Date.parse("2026-11-20T09:00:00.000Z")
+  let nowMs = base
+  const postAt = String(Math.floor(base / 1000) + 1)
+  let fetched = 0
+  const context: WebContext = {
+    mcp: { list: async () => ({ data: SERVERS }) },
+    integration: {
+      connection: {
+        active: async () => ({ type: "credential", id: "int-work" }),
+        resolve: async () => {
+          nowMs = base + 2000
+          return { type: "oauth", access: ACCESS, refresh: "refresh", metadata: { scope: "channels:read" } }
+        },
+      },
+    },
+  }
+  const provider = createSlackProvider({ ...context, tool: { list: async () => [] } } as never)
+  const stub = (async () => {
+    fetched += 1
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, channel: "C0AAWORK01", scheduled_message_id: "Q0AASCHED01" }) }
+  }) as unknown as typeof globalThis.fetch
+  await withDateNow(
+    () => nowMs,
+    () =>
+      withFetch(stub, () =>
+        assert.rejects(
+          () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt }),
+          (error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error)
+            assert.match(message, /^INPUT_INVALID: the planned post_at is no longer in the future/)
+            assert.equal(message.includes(ACCESS), false, "the token never appears in a refusal")
+            return true
+          },
+        ),
+      ),
+  )
+  assert.equal(fetched, 0, "an expired schedule dispatches no request after credentials resolve")
+})
+
+test("scheduleMessage rechecks the wire deadline after broker token refresh before each schedule attempt", async () => {
+  const base = Date.parse("2026-11-20T09:00:00.000Z")
+  let nowMs = base
+  const postAt = String(Math.floor(base / 1000) + 1)
+  let resolved = 0
+  const refreshes: (boolean | undefined)[] = []
+  let fetched = 0
+  const broker = {
+    isBroker: () => true,
+    resolve: async (_alias: string, _method: string, _signal: AbortSignal | undefined, options?: { readonly forceRefresh?: boolean }) => {
+      resolved += 1
+      refreshes.push(options?.forceRefresh)
+      if (resolved > 1) nowMs = base + 2000
+      return `broker-access-${resolved}`
+    },
+    invalidate: () => {},
+  }
+  const provider = createSlackProvider(
+    { tool: { list: async () => [] }, mcp: { list: async () => ({ data: [] }) }, integration: { connection: { active: async () => undefined, resolve: async () => undefined } } } as never,
+    undefined,
+    broker as never,
+  )
+  const stub = (async () => {
+    fetched += 1
+    if (fetched === 1) return { status: 200, headers: { get: () => null }, json: async () => ({ ok: false, error: "invalid_auth" }) }
+    return { status: 200, headers: { get: () => null }, json: async () => ({ ok: true, channel: "C0AAWORK01", scheduled_message_id: "Q0AASCHED01" }) }
+  }) as unknown as typeof globalThis.fetch
+  await withDateNow(
+    () => nowMs,
+    () =>
+      withFetch(stub, () =>
+        assert.rejects(
+          () => provider.scheduleMessage("work", { channel: "C0AAWORK01", text: "Later.", postAt }),
+          (error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error)
+            assert.match(message, /INPUT_INVALID: the planned post_at is no longer in the future/)
+            return true
+          },
+        ),
+      ),
+  )
+  assert.equal(resolved, 2, "the broker refreshed its token once after the auth refusal")
+  assert.deepEqual(refreshes, [undefined, true])
+  assert.equal(fetched, 1, "the refreshed but expired schedule attempt dispatches no request")
 })
 
 test("react adds the account's reaction with reactions.add, and already_reacted is the intent met", async () => {
