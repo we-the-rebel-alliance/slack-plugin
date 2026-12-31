@@ -133,7 +133,7 @@ function classifyConversation(
 }
 
 /** Parse one `assistant.search.context` item for `queryKind`, or undefined when it lacks required fields or does not match the query's role. */
-function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): ParsedHit | undefined {
+function parseHit(value: unknown, queryKind: DirectQueryKind, self: string, host: string | undefined): ParsedHit | undefined {
   const item = record(value)
   const channel = str(item["channel_id"])
   const ts = str(item["message_ts"])
@@ -143,8 +143,15 @@ function parseHit(value: unknown, queryKind: DirectQueryKind, self: string): Par
   if (channel === undefined || !CONVERSATION_ID.test(channel) || ts === undefined || !isTs(ts)) return undefined
   if (user === undefined || !USER.test(user) || text === undefined) return undefined
   if (queryKind === "self" && user !== self) return undefined
-  const thread = str(item["thread_ts"]) ?? (permalink === undefined ? undefined : threadOfLink(permalink))
-  const threadTs = thread !== undefined && isTs(thread) ? thread : undefined
+  const explicitThread = str(item["thread_ts"])
+  const threadTs =
+    explicitThread !== undefined
+      ? isTs(explicitThread)
+        ? explicitThread
+        : undefined
+      : permalink === undefined
+        ? undefined
+        : threadOfLink(permalink, channel, ts, host)
   const name = str(item["author_name"])
   const classified = classifyConversation(channel, item, queryKind)
   return {
@@ -211,7 +218,7 @@ async function fetchDirectHits(
           if (firstRawAt === undefined || at < firstRawAt) firstRawAt = at
           if (lastRawAt === undefined || at > lastRawAt) lastRawAt = at
         }
-        const hit = parseHit(raw, spec.kind, identity.userId)
+        const hit = parseHit(raw, spec.kind, identity.userId, identity.host)
         if (hit === undefined) continue
         if (!afterBound(hit.at, hit.externalId)) continue
         const existing = found.get(hit.externalId)

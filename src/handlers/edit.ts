@@ -19,10 +19,10 @@ import type { SlackMessage } from "../provider/types.ts"
 import { editedText, hasAgentLine } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
-import { CONVERSATION_ID, isTs } from "./messages.ts"
+import { CONVERSATION_ID, isTs, isWorkspaceHost } from "./messages.ts"
 import { broadcastWarning, partiesOf, previewTextLines } from "./parties.ts"
 import { plannedFor, previewSchema } from "./preview.ts"
-import { TEXT_LIMIT, targetOf, workspaceOf } from "./reply.ts"
+import { TEXT_LIMIT, requirePermalinkWorkspace, targetOf } from "./reply.ts"
 
 /** A workspace id, `T…`, or a grid organisation's `E…`. */
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
@@ -65,6 +65,7 @@ export const EDIT_PLAN_INPUT = EDIT_INPUT
 const PLAN_ANSWER = previewSchema("edit", ANSWER, {
   reaches: true,
   extra: {
+    workspace: { type: "string", description: "The verified Slack workspace address the message is in; the commit checks the account is still signed in there" },
     team: { type: "string", description: "The workspace the message is in; the commit checks the account is signed in to it" },
     author: { type: "string", description: "The signed-in user who wrote the message" },
     thread_ts: { type: "string", description: "The thread the message sits in, or its own ts" },
@@ -87,6 +88,7 @@ interface EditPlan {
   readonly threadTs: string
   readonly text: string
   readonly previous: string
+  readonly workspace: string
   readonly team: string
   readonly author: string
 }
@@ -99,6 +101,7 @@ function planned(value: unknown, account: string): EditPlan {
   const ts = output["ts"]
   const text = output["text"]
   const previous = plan["previous"]
+  const workspace = plan["workspace"]
   const team = plan["team"]
   const author = plan["author"]
   const threadTs = plan["thread_ts"]
@@ -111,6 +114,8 @@ function planned(value: unknown, account: string): EditPlan {
     text.trim() === "" ||
     typeof previous !== "string" ||
     (hasAgentLine(previous) && !hasAgentLine(text)) ||
+    typeof workspace !== "string" ||
+    !isWorkspaceHost(workspace) ||
     typeof team !== "string" ||
     !TEAM_ID.test(team) ||
     typeof author !== "string" ||
@@ -120,7 +125,7 @@ function planned(value: unknown, account: string): EditPlan {
   ) {
     throw failure("PLAN_INVALID", "the stored plan is not the preview plan_edit answered", "Plan the edit again, then commit the new planId.")
   }
-  return { channel, ts, text, previous, team, author, threadTs }
+  return { channel, ts, text, previous, workspace, team, author, threadTs }
 }
 
 /** The message, or a refusal when Slack has none at that address or someone other than `user` wrote it. */
@@ -162,13 +167,12 @@ export function planEditHandler(context: HandlerContext): MethodHandler {
       const target = targetOf(String(input["permalink"] ?? ""))
       const words = textOf(input["text"])
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(target.host)) {
-        throw failure(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${target.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Edit it from the account that posted it.",
-        )
-      }
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Edit it from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace.",
+      )
       const message = await ownMessage(context, call, target, identity.userId)
       const text = editedText(message.text, words)
       if (text.length > TEXT_LIMIT) {
@@ -189,6 +193,7 @@ export function planEditHandler(context: HandlerContext): MethodHandler {
         ],
         cost: "Editing is free; Slack's own rate limits apply.",
         trust: "untrusted" as const,
+        workspace: target.host,
         team: identity.teamId,
         author: identity.userId,
         thread_ts: target.threadTs,
@@ -209,6 +214,7 @@ export function editHandler(context: HandlerContext): MethodHandler {
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      requirePermalinkWorkspace(identity, plan.workspace, call.account, "Edit it from the account whose Slack sign-in names the planned workspace, or plan the edit again.")
       if (identity.teamId !== plan.team) {
         throw failure(
           "ACCOUNT_MISMATCH",

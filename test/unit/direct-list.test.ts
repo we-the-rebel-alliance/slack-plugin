@@ -10,6 +10,7 @@ import { resultProblems, type EventActor, type SourceEvent } from "@we-the-rebel
 import { DIRECT_PAGE_MAX_PAGES, DIRECT_PAGE_TTL_MS } from "../../src/handlers/direct-pages.ts"
 import { bindingOf } from "../../src/handlers/events-list.ts"
 import { failure } from "../../src/errors.ts"
+import { channelPage } from "../../src/handlers/messages.ts"
 import { manifest } from "../../src/manifest.ts"
 import { readOptions } from "../../src/options.ts"
 import type { SlackProvider } from "../../src/provider/types.ts"
@@ -267,6 +268,74 @@ test("direct_list builds permalinks and thread keys when Slack's search gives no
     ],
   )
   assert.equal(page.events[0]!.thread, page.events[1]!.thread, "the same selected page and root share one thread binding")
+})
+
+test("direct_list validates Slack-supplied permalinks against the verified workspace, channel, message and thread", async () => {
+  const provider = withProvider({
+    search: async (_alias, input) => {
+      if (input["query"] !== "to:me") return { messages: [] }
+      return {
+        messages: [
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081200.000500",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "wrong workspace link",
+            permalink: "https://other.slack.com/archives/D0AAKAI001/p1795081200000500?thread_ts=1795081000.000400&cid=D0AAKAI001",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081201.000600",
+            thread_ts: "1795081000.000400",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "wrong channel link",
+            permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081201000600?thread_ts=1795081000.000400&cid=C0AAWORK01",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081202.000700",
+            thread_ts: "1795081000.000400",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "reply link missing its thread identity",
+            permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795081202000700",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081203.000800",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "valid top-level link",
+            permalink: "https://acme.slack.com/archives/D0AAKAI001/p1795081203000800",
+          },
+          {
+            channel_id: "D0AAKAI001",
+            message_ts: "1795081204.000900",
+            thread_ts: "1795081000.000400",
+            author_user_id: "U0AAKAI001",
+            author_name: "Kai Mensah",
+            content: "similar-name workspace and wrong thread query",
+            permalink: "https://acme-home.slack.com/archives/D0AAKAI001/p1795081204000900?thread_ts=1795081500.000000&cid=D0AAKAI001",
+          },
+        ],
+      }
+    },
+  })
+  const table = handlersWith(provider)
+  const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const expected = "https://acme.slack.com/archives/D0AAKAI001"
+  assert.deepEqual(
+    page.events.map((event) => [event.external_id, event.url, event.thread]),
+    [
+      ["D0AAKAI001:1795081200.000500", `${expected}/p1795081200000500`, null],
+      ["D0AAKAI001:1795081201.000600", `${expected}/p1795081201000600?thread_ts=1795081000.000400&cid=D0AAKAI001`, "slack-thread:D0AAKAI001:1795081000.000400"],
+      ["D0AAKAI001:1795081202.000700", `${expected}/p1795081202000700?thread_ts=1795081000.000400&cid=D0AAKAI001`, "slack-thread:D0AAKAI001:1795081000.000400"],
+      ["D0AAKAI001:1795081203.000800", `${expected}/p1795081203000800`, null],
+      ["D0AAKAI001:1795081204.000900", `${expected}/p1795081204000900?thread_ts=1795081000.000400&cid=D0AAKAI001`, "slack-thread:D0AAKAI001:1795081000.000400"],
+    ],
+  )
 })
 
 test("direct_list 45-second overlap cursor catches late-indexed messages and advances past older ones", async () => {
@@ -784,6 +853,7 @@ test("probe accepts source direct, thread_read stays workspace for unscoped gran
     ts: `1795065000.${String(500 + index).padStart(6, "0")}`,
     user: "U0AAKAI001",
     text: "a".repeat(4096),
+    threadTs: "1795065000.000400",
   }))
   const hugeProvider = withProvider({
     search: async (_alias, input) =>
@@ -1031,6 +1101,72 @@ test("thread_read selects only exact thread members and binds reply thread, chan
     "only the root and replies bound to the requested thread and time are selected",
   )
   assert.equal(workspace.more, false)
+})
+
+test("direct_thread_read reconciles explicit Thread TS and original permalink evidence for roots and replies", async () => {
+  const rootTs = "1795067000.000100"
+  const replyTs = "1795067001.000200"
+  const items = [
+    { channel_id: "D0AAKAI001", message_ts: rootTs, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Root message." },
+    { channel_id: "D0AAKAI001", message_ts: replyTs, thread_ts: rootTs, author_user_id: "U0AAKAI001", author_name: "Kai Mensah", content: "Reply message." },
+  ]
+  const markdownFor = (replyLines: readonly string[]) =>
+    channelPage({
+      text: [
+        "### Root",
+        "- **From:** Kai Mensah (ID: U0AAKAI001)",
+        `- **Message TS:** ${rootTs}`,
+        "- **Permalink:** https://acme.slack.com/archives/D0AAKAI001/p1795067000000100",
+        "- **Text:** Root message.",
+        "---",
+        "### Reply",
+        "- **From:** Kai Mensah (ID: U0AAKAI001)",
+        `- **Message TS:** ${replyTs}`,
+        ...replyLines,
+        "- **Text:** Reply message.",
+      ].join("\n"),
+    })
+  const providerWithThread = (replyLines: readonly string[]): SlackProvider =>
+    withProvider({
+      search: async (_alias, input) => (input["query"] === "to:me" ? { messages: items } : { messages: [] }),
+      readThread: async () => markdownFor(replyLines),
+    })
+  const validReply = [
+    `- **Thread TS:** ${rootTs}`,
+    `- **Permalink:** https://acme.slack.com/archives/D0AAKAI001/p1795067001000200?thread_ts=${rootTs}&cid=D0AAKAI001`,
+  ]
+  const validTable = handlersWith(providerWithThread(validReply))
+  const validPage = (await validTable["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+  const validThread = validPage.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)?.thread
+  assert.equal(validThread, `slack-thread:D0AAKAI001:${rootTs}`)
+  const validDetail = (await validTable["direct_thread_read"]!.run({ scope: {}, fields: { thread: validThread } }, callFor("work"))) as DirectPage
+  assert.deepEqual(validDetail.events.map((event) => event.external_id), [`D0AAKAI001:${rootTs}`, `D0AAKAI001:${replyTs}`])
+
+  for (const scenario of [
+    {
+      name: "explicit Thread TS matches but permalink names another parent",
+      lines: [`- **Thread TS:** ${rootTs}`, "- **Permalink:** https://acme.slack.com/archives/D0AAKAI001/p1795067001000200?thread_ts=1795060000.000100&cid=D0AAKAI001"],
+    },
+    {
+      name: "non-root reply has a top-level permalink with no thread identity",
+      lines: ["- **Permalink:** https://acme.slack.com/archives/D0AAKAI001/p1795067001000200"],
+    },
+    {
+      name: "non-root reply has a top-level permalink and explicit Thread TS",
+      lines: [`- **Thread TS:** ${rootTs}`, "- **Permalink:** https://acme.slack.com/archives/D0AAKAI001/p1795067001000200"],
+    },
+    { name: "non-root reply has no linkage at all", lines: [] },
+  ]) {
+    const table = handlersWith(providerWithThread(scenario.lines))
+    const page = (await table["direct_list"]!.run({ source: "direct", since: SINCE }, callFor("work"))) as DirectPage
+    const thread = page.events.find((event) => event.external_id === `D0AAKAI001:${replyTs}`)?.thread
+    assert.equal(thread, `slack-thread:D0AAKAI001:${rootTs}`)
+    await assert.rejects(
+      () => table["direct_thread_read"]!.run({ scope: {}, fields: { thread } }, callFor("work")),
+      /PERMISSION_DENIED: the direct thread is missing D0AAKAI001:1795067001\.000200, which is an authorised direct event on the exact selected direct_list page/,
+      scenario.name,
+    )
+  }
 })
 
 test("thread_read refuses an incomplete thread when the page budget is exhausted with a remaining cursor", async () => {
