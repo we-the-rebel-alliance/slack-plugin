@@ -35794,7 +35794,6 @@ function scheduleHandler(context) {
     output: SCHEDULE_OUTPUT,
     async run(_input, call) {
       const plan = planned7(call.plan, call.account);
-      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1e3));
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID);
       checkPlanPrincipal(identity, call.plan, "schedule", call, "message");
       let channel = plan.channel;
@@ -35812,6 +35811,7 @@ function scheduleHandler(context) {
       if (channel === void 0) {
         throw failure4("PLAN_INVALID", "the stored plan names no conversation to schedule in", "Plan the message again, then commit the new planId.");
       }
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1e3));
       const scheduled = await context.provider.scheduleMessage(
         call.account,
         { channel, text: plan.text, postAt: String(plan.postAt) },

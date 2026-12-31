@@ -342,6 +342,46 @@ test("schedule rechecks the planned time before commit and writes nothing when i
   assert.deepEqual(fake.opened, [], "an expired plan opens nothing")
 })
 
+test("schedule rechecks the plan time after the identity await before dispatch", async () => {
+  const fake = createFakeProvider({ asOf: AS_OF })
+  let now = NOW
+  let advance = false
+  const provider: SlackProvider = {
+    ...fake,
+    asOf: () => new Date(now * 1000).toISOString(),
+    identity: async (alias, signal, sessionID) => {
+      const result = await fake.identity(alias, signal, sessionID)
+      if (advance) now = NOW + 2
+      return result
+    },
+  }
+  const table = handlersWith(provider)
+  const preview = await plan(table, "plan_schedule", { to: WORK_PUBLIC, text: "Hello.", post_at: NOW + 1 })
+  assert.equal(preview.output["post_at"], NOW + 1)
+  advance = true
+  await assert.rejects(() => commit(table, "schedule", preview), /INPUT_INVALID: the planned post_at is no longer in the future/)
+  assert.deepEqual(fake.scheduled, [], "a plan expired during identity is not dispatched")
+  assert.deepEqual(fake.opened, [], "a plan expired during identity opens nothing")
+})
+
+test("schedule rechecks the plan time after a direct-message conversation await before dispatch", async () => {
+  const fake = createFakeProvider({ asOf: AS_OF })
+  let now = NOW
+  const provider: SlackProvider = {
+    ...fake,
+    asOf: () => new Date(now * 1000).toISOString(),
+    openDirect: async (alias, user, signal, sessionID) => {
+      const result = await fake.openDirect(alias, user, signal, sessionID)
+      now = NOW + 2
+      return result
+    },
+  }
+  const table = handlersWith(provider)
+  const preview = await plan(table, "plan_schedule", { to: "U0AAKAI001", text: "Hello.", post_at: NOW + 1 })
+  await assert.rejects(() => commit(table, "schedule", preview), /INPUT_INVALID: the planned post_at is no longer in the future/)
+  assert.deepEqual(fake.scheduled, [], "a plan expired during the conversation await is not dispatched")
+})
+
 test("an alias that turns the agent line off schedules only its words", async () => {
   const fake = createFakeProvider()
   const table = handlersWith(fake, [], undefined, [{ alias: "work", profile: { attribution: false } }, { alias: "personal", profile: {} }])

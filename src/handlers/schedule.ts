@@ -249,7 +249,6 @@ export function scheduleHandler(context: HandlerContext): MethodHandler {
     output: SCHEDULE_OUTPUT,
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
-      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1000))
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "schedule", call, "message")
       let channel = plan.channel
@@ -267,6 +266,7 @@ export function scheduleHandler(context: HandlerContext): MethodHandler {
       if (channel === undefined) {
         throw failure("PLAN_INVALID", "the stored plan names no conversation to schedule in", "Plan the message again, then commit the new planId.")
       }
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1000))
       const scheduled = await context.provider.scheduleMessage(
         call.account,
         { channel, text: plan.text, postAt: String(plan.postAt) },
