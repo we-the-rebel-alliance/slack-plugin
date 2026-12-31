@@ -37669,7 +37669,7 @@ function createSlackProvider(ctx, policyFor, broker, mcpAllowance, onConversatio
     return { options: [...seen.values()], truncated };
   };
   return {
-    asOf: () => (/* @__PURE__ */ new Date()).toISOString(),
+    asOf: () => new Date(Date.now()).toISOString(),
     async identity(alias, signal, sessionID) {
       if (useServiceRead(alias)) {
         const result = await serviceRead2.call(alias, "auth.test", {}, signal, void 0, sessionID, policyFor?.(alias));
