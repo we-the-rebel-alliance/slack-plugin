@@ -15,6 +15,8 @@ import { DEFAULT_SCOPES } from "../../src/defaults.ts"
 import { manifest, packageName, version } from "../../src/manifest.ts"
 import presentation from "../../presentation.v1.json" with { type: "json" }
 import type { SlackProvider } from "../../src/provider/types.ts"
+import { createSlackProvider } from "../../src/provider/slack.ts"
+import { targetOf } from "../../src/handlers/reply.ts"
 import { callFor, handlersWith, recordingBus } from "../support/context.ts"
 import { createFakeProvider } from "../support/fake.ts"
 import { registered } from "../support/register.ts"
@@ -657,49 +659,49 @@ test("Decision 0091: an untested host starts and reports untested status while a
   )
 })
 
-test("a search over public threads through the registered handler asks and returns messages with links to them", async () => {
-  const base = createFakeProvider()
-  const fake = {
-    ...base,
-    search: async () => ({
-      messages: [
-        {
-          channel_id: "C0AAWORK01",
-          message_ts: "1795081200.000500",
-          thread_ts: "1795081000.000400",
-          author_user_id: "U0AAKAI001",
-          author_name: "Example Kai",
-          content: "example-reply in public thread",
-        },
-        {
-          channel_id: "C0AAWORK01",
-          message_ts: "1795081000.000400",
-          author_user_id: "U0AAKAI001",
-          author_name: "Example Kai",
-          content: "example-root in public channel",
-        },
-      ],
-    }),
-  }
-  const plugin = await registered(fake, "allow", { rules: [{ action: "*", resource: "*", effect: "allow" }] })
-  try {
-    const page = (await plugin.callRpc("mentions_list", { account: "work", source: "mentions", since: SINCE })) as {
-      readonly events: readonly { readonly external_id: string; readonly url: string | null; readonly thread: string | null }[]
-    }
-    const question = plugin.asked.find((ask) => ask.action === "slack.mentions_list")
-    assert.notEqual((question?.metadata as { readonly required?: unknown } | undefined)?.required, true, "mentions_list does not force a prompt at access all")
-    assert.deepEqual(
-      page.events.map((event) => [event.external_id, event.url, event.thread]),
-      [
-        ["C0AAWORK01:1795081000.000400", "https://acme.slack.com/archives/C0AAWORK01/p1795081000000400", null],
-        [
-          "C0AAWORK01:1795081200.000500",
-          "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
-          "slack-thread:C0AAWORK01:1795081000.000400",
-        ],
-      ],
-    )
-  } finally {
-    await plugin.dispose()
-  }
+test("Slack's public search tool forwards the query to the alias's server and returns public-thread messages whose links lead to them", async () => {
+  const calls: { readonly id: string; readonly input: Readonly<Record<string, unknown>> }[] = []
+  const publicThread = [
+    {
+      ts: "1795081000.000400",
+      user: "U0AAKAI001",
+      user_name: "Example Kai",
+      text: "example-root in public channel",
+      permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081000000400",
+    },
+    {
+      ts: "1795081200.000500",
+      user: "U0AAKAI001",
+      user_name: "Example Kai",
+      text: "example-reply in public thread",
+      thread_ts: "1795081000.000400",
+      permalink: "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500?thread_ts=1795081000.000400&cid=C0AAWORK01",
+    },
+  ]
+  const executor = (id: string) => ({
+    id,
+    async execute(input: Readonly<Record<string, unknown>>) {
+      calls.push({ id, input })
+      if (id === "slack-personal_slack_search_public") throw new Error("the work call reached the personal alias's server")
+      assert.equal(input["query"], "queue migration in:public", "the public search query is forwarded unchanged")
+      assert.equal(input["sort"], "timestamp")
+      assert.equal(input["sort_dir"], "asc")
+      assert.equal(input["limit"], 20)
+      return { output: { ok: true, messages: publicThread }, content: "" }
+    },
+  })
+  const provider = createSlackProvider({
+    tool: { list: async () => [executor("slack-work_slack_search_public"), executor("slack-personal_slack_search_public")] },
+  } as never)
+  const input = { query: "queue migration in:public", sort: "timestamp", sort_dir: "asc", limit: 20 }
+  const answer = await provider.invoke("work", "slack_search_public", input, callFor("work") as never)
+  assert.deepEqual(calls, [{ id: "slack-work_slack_search_public", input }], "only the work alias's public search tool ran, with the exact query")
+  const output = answer.output as { readonly ok: boolean; readonly messages: readonly { readonly ts: string; readonly permalink: string }[] }
+  assert.equal(output.ok, true)
+  assert.deepEqual(output.messages.map((message) => message.permalink), publicThread.map((message) => message.permalink))
+  const targets = output.messages.map((message) => targetOf(message.permalink))
+  assert.deepEqual(targets, [
+    { channel: "C0AAWORK01", ts: "1795081000.000400", threadTs: "1795081000.000400", host: "acme.slack.com" },
+    { channel: "C0AAWORK01", ts: "1795081200.000500", threadTs: "1795081000.000400", host: "acme.slack.com" },
+  ])
 })

@@ -707,7 +707,7 @@
                 ],
                 "title": "Thanks Kai, all clear on my side.",
                 "text": "Thanks Kai, all clear on my side.",
-                "url": "https://acme.slack.com/archives/D0AAKAI001/p1795065120000500?thread_ts=1795065000000400&cid=D0AAKAI001",
+                "url": "https://acme.slack.com/archives/D0AAKAI001/p1795065120000500?thread_ts=1795065000.000400&cid=D0AAKAI001",
                 "labels": [
                   "self-reply",
                   "dm",
@@ -719,7 +719,7 @@
                   "channel_id": "D0AAKAI001",
                   "ts": "1795065120.000500"
                 },
-                "hash": "sha256:f44f0cbc157aa8dfd40397149a3be8792698afa163994e482670377806195590"
+                "hash": "sha256:81fffc707b94e122671c490c972f111f0e10c236f7fd861ef825cbc68c9acd3b"
               },
               {
                 "source": "direct",

@@ -17,15 +17,13 @@ import { failure } from "../errors.ts"
 import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
 import { DIRECT_CAPABILITY, WORKSPACE_CAPABILITY } from "./mark-read.ts"
-import { CONVERSATION_ID, isTs } from "./messages.ts"
+import { CONVERSATION_ID, isTs, isWorkspaceHost, sameWorkspaceHost } from "./messages.ts"
 import { broadcastWarning, partiesOf, previewTextLines } from "./parties.ts"
-import { checkPlanPrincipal, PLAN_BINDING_PROPERTIES, planBinding } from "./principal.ts"
+import { checkPlanPrincipal, PLAN_BINDING_PROPERTIES, principalOf } from "./principal.ts"
 
 /** The most characters Slack keeps in one message; a longer text is refused rather than truncated. */
 export const TEXT_LIMIT = 40_000
 
-/** A workspace address: `acme.slack.com`, or a grid's `acme.enterprise.slack.com`. */
-const WORKSPACE_HOST = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.slack\.com$/
 /** A permalink's path: the conversation and the message's ts, without its dot. */
 const ARCHIVES = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/
 
@@ -38,9 +36,14 @@ export interface ReplyTarget {
   readonly host: string
 }
 
-/** The workspace label a host starts with, so `acme.slack.com` and `acme.enterprise.slack.com` are one workspace. */
-export function workspaceOf(host: string): string {
-  return host.split(".", 1)[0] ?? host
+/** Refuse a permalink whose workspace is missing, malformed or not the account's verified workspace. */
+export function requirePermalinkWorkspace(identity: { readonly host?: string }, targetHost: string, account: string, next: string): void {
+  if (sameWorkspaceHost(identity.host, targetHost)) return
+  const reason =
+    identity.host === undefined || !isWorkspaceHost(identity.host)
+      ? `the account "${account}" has no verified Slack workspace address, so the permalink's workspace ${targetHost} cannot be verified`
+      : `the permalink is from the Slack workspace ${targetHost}, and the account "${account}" is signed in to ${identity.host}`
+  throw failure("ACCOUNT_MISMATCH", reason, next)
 }
 
 /**
@@ -55,7 +58,7 @@ export function targetOf(permalink: string): ReplyTarget {
   } catch {
     throw failure("INPUT_INVALID", "the permalink is not a URL", "Pass the message's Slack permalink, as a mention carries it.")
   }
-  if (url.protocol !== "https:" || !WORKSPACE_HOST.test(url.hostname)) {
+  if (url.protocol !== "https:" || !isWorkspaceHost(url.hostname)) {
     throw failure("INPUT_INVALID", "the permalink is not an https address on a Slack workspace", "Pass a permalink such as https://acme.slack.com/archives/C0123ABCD45/p1700000000000100.")
   }
   const path = ARCHIVES.exec(url.pathname)
@@ -156,7 +159,7 @@ function planned(value: unknown, account: string): Omit<ReplyTarget, "ts"> & { r
     typeof text !== "string" ||
     text.trim() === "" ||
     typeof workspace !== "string" ||
-    !WORKSPACE_HOST.test(workspace)
+    !isWorkspaceHost(workspace)
   ) {
     throw failure("PLAN_INVALID", "the stored plan is not the preview plan_reply answered", "Plan the reply again, then commit the new planId.")
   }
@@ -196,7 +199,14 @@ export function planReplyHandler(context: HandlerContext): MethodHandler {
       if (text.length > TEXT_LIMIT) {
         throw failure("INPUT_INVALID", `the reply's text is ${text.length} characters with the line that says an agent sent it, and Slack keeps ${TEXT_LIMIT}`, "Shorten the reply, then plan it again.")
       }
-      const principal = await planBinding(context, call)
+      const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
+      requirePermalinkWorkspace(
+        identity,
+        target.host,
+        call.account,
+        "Reply from an account whose Slack sign-in names its workspace, or use a permalink from this account's workspace.",
+      )
+      const principal = principalOf(identity, call.account)
       const conversation = await context.provider.conversation(call.account, target.channel, call.signal, call.sessionID)
       const parties = await partiesOf(context.provider, call.account, conversation, call.signal, call.sessionID)
       const mention = broadcastWarning(text, parties.where)
@@ -231,15 +241,29 @@ export function replyHandler(context: HandlerContext): MethodHandler {
     async run(_input, call: MethodCall) {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
-      if (identity.host !== undefined && workspaceOf(identity.host) !== workspaceOf(plan.host)) {
-        throw failure(
-          "ACCOUNT_MISMATCH",
-          `the permalink is from the Slack workspace ${plan.host}, and the account "${call.account}" is signed in to ${identity.host}`,
-          "Reply from the account that can see that message, or use a permalink from this account's workspace.",
-        )
-      }
+      requirePermalinkWorkspace(
+        identity,
+        plan.host,
+        call.account,
+        "Reply from an account whose Slack sign-in names the workspace that can see that message, or plan the reply again.",
+      )
       checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "reply", call, "reply")
       const posted = await context.provider.postMessage(call.account, { channel: plan.channel, text: plan.text, threadTs: plan.threadTs }, call.signal, call.sessionID)
+      if (posted.channel !== plan.channel) {
+        throw failure(
+          "UNAVAILABLE",
+          `Slack answered the conversation ${posted.channel}, not the planned ${plan.channel}`,
+          "Read the thread in Slack, and delete the reply there if it is wrong.",
+        )
+      }
+      if (typeof posted.ts !== "string" || !isTs(posted.ts)) {
+        throw failure(
+          "UNAVAILABLE",
+          "Slack answered the reply without a valid message timestamp",
+          "Read the thread in Slack, and delete the reply there if it is wrong.",
+        )
+      }
+      const ts = posted.ts
       await call.bus.emit("changed", { capability: WORKSPACE_CAPABILITY, account: call.account, reason: "reply" })
       await call.bus.emit("changed", { capability: DIRECT_CAPABILITY, account: call.account, reason: "reply" })
       return {
@@ -247,8 +271,8 @@ export function replyHandler(context: HandlerContext): MethodHandler {
         channel_id: posted.channel,
         thread_ts: plan.threadTs,
         text: plan.text,
-        ts: posted.ts,
-        ...(identity.host === undefined ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, posted.ts) }),
+        ts,
+        ...(identity.host === undefined ? {} : { permalink: replyLink(identity.host, posted.channel, plan.threadTs, ts) }),
         trust: "untrusted" as const,
       }
     },

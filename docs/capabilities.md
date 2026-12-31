@@ -136,12 +136,18 @@ when `events.channels` is empty (omitting `events.excludeChannels`). Its scope k
 confirm. `groups:history` is a default scope, so private `G…` channels are read out of the box when granted. The source's detail
 read is `thread_read`, from a listed event's own `thread` field. A missing or empty `scope` on `thread_read` inherits
 the configured `events.channels`, and an explicit scope must name the thread's channel; a missing or empty scope with no
-configured channel refuses rather than reading every channel the account can see.
+configured channel refuses rather than reading every channel the account can see. Thread details reconcile every piece of
+original evidence before assigning membership: an explicit Thread TS and a Markdown or permalink identity must agree with
+the requested root, roots may carry a top-level permalink, and non-root replies fail closed when their parent linkage is
+absent, unverified or contradictory.
 
 `slack.mentions` is the messages that mention the signed-in user, found with `assistant.search.context` as that user. It
 has no scope: the search is the person's own mentions, and nothing narrower is available. Each event carries its sender,
-its conversation and thread and its Slack permalink; when Slack's answer gives no permalink, the plugin builds one from
-the workspace's own address. That permalink is what the attention feed opens and what `slack.reply` targets.
+its conversation and thread and its Slack permalink. A permalink Slack supplies is kept only when it names the same
+verified workspace, channel, message timestamp and parent or reply thread; otherwise the plugin builds the canonical
+link from the verified workspace address and ids, so a link never points at another workspace or message. A missing
+workspace host, or a host with an arbitrary suffix, never verifies a link or a permalink action. That permalink is what
+the attention feed opens and what `slack.reply` targets.
 
 `slack.direct` is the signed-in user's direct messages (`to:me`), group direct messages, `<@self>` mentions and own
 replies (`from:me`) across the workspace, read oldest first with `assistant.search.context` and deduplicated by
@@ -153,7 +159,8 @@ open loops when the person replies in Slack. Once caught up, its bound cursor ke
 so late-indexed search results are not missed, and consumers deduplicate by `external_id` and `hash`. Its detail read is
 `direct_thread_read` (`slack.direct.thread`), from a listed event's own stable `thread` field
 (`slack-thread:<channel>:<ts>`), which returns `source: "direct"` and marks the signed-in user's own replies with
-`actors[].self: true`. Each selected `direct_list` page is retained as its own immutable bounded in-memory snapshot of
+`actors[].self: true`. Both thread detail readers reconcile explicit Thread TS and original permalink evidence before
+accepting membership, and fail closed for a non-root reply whose linkage is absent, unverified or contradictory. Each selected `direct_list` page is retained as its own immutable bounded in-memory snapshot of
 exact thread memberships (thread keys and external ids only, never message content), bound to its account, workspace,
 user, session, scopes and trusted credential revision with expiry; the event hash contains no random handle. The
 detail pins the live selected-page snapshot(s) at entry, re-reads the binding, revocation and pinned snapshots after
@@ -236,11 +243,14 @@ the stored `output.account` with the commit's account.
 
 `slack.reply` answers a message in its thread. A client previews it with `plan_reply`, whose input is a message's
 permalink and the text: the preview verifies the signed-in workspace and Slack user with `auth.test`, reads the
-permalink into the conversation and thread, and shows the exact text and who it reaches; it writes nothing. The text the
-preview shows ends with the line that says an agent sent it, so the person reads exactly what will be posted; a profile
-with `"attribution": false` turns that line off for its alias alone. The person then confirms, and the commit posts the
-same words with `chat.postMessage` as the account's own Slack user after rechecking the exact verified workspace and
-principal. The commit refuses a permalink from another workspace, and it answers the reply's ts and permalink.
+permalink into the conversation and thread, and shows the exact text and who it reaches; it writes nothing. The preview
+refuses a permalink from another workspace, or one whose workspace host cannot be verified, before it reads the
+conversation. The text the preview shows ends with the line
+that says an agent sent it, so the person reads exactly what will be posted; a profile with `"attribution": false` turns
+that line off for its alias alone. The person then confirms, and the commit posts the same words with `chat.postMessage`
+as the account's own Slack user after rechecking the exact verified workspace and principal. The commit also refuses a
+permalink from another workspace or without a verified workspace host, and a Slack answer that names another
+conversation than the planned one or carries no valid timestamp, and it answers the reply's ts and permalink.
 
 The action is `notify`, because a reply reaches other people, and its commit follows the access setting and OpenCode rules. The
 `chat:write` scope is a default, so a sign-in can post.
@@ -275,11 +285,12 @@ The action is `notify`, and its commit follows the access setting and OpenCode r
 ### Delete
 
 `slack.delete` removes a message the account itself posted. Its input is the message's permalink, as `send` or `reply`
-answered it. The preview, `plan_delete`, reads the message with `conversations.replies` and refuses it unless the
-signed-in user wrote it, so a workspace admin's sign-in never deletes another person's message through it. It shows the
-conversation, who it reached and the text. The commit, `delete`, takes only `{ planId }`, reads the message again,
-checks the same author and the exact previous text, refuses a message that changed since the preview, and deletes it
-with `chat.delete`.
+answered it. The preview, `plan_delete`, verifies and stores the exact Slack workspace address, reads the message with
+`conversations.replies`, and refuses it unless the signed-in user wrote it, so a workspace admin's sign-in never
+deletes another person's message through it. It shows the conversation, who it reached and the text. The commit,
+`delete`, takes only `{ planId }`, rechecks the same verified preview workspace address and user, reads the message
+again, checks the same author and the exact previous text, refuses a message that changed since the preview, and deletes
+it with `chat.delete`. A stored plan without the verified workspace field fails closed as `PLAN_INVALID`.
 
 The action is `irreversible`, and its commit follows the access setting and OpenCode rules. Reading a message in a private channel uses
 `groups:history`, which is a default scope; an older sign-in without it answers `SCOPE_MISSING`.
@@ -324,11 +335,13 @@ reference. They need `reactions:write`, which is a default scope.
 ### Edit
 
 `slack.edit` replaces the text of a message the account itself posted. Its input is the message's permalink and the new
-text. The preview, `plan_edit`, reads the message with `conversations.replies`, refuses it unless the signed-in user
-wrote it, and shows the conversation, who can read it, the current text and the new one. The commit, `edit`, takes only
-`{ planId }`, reads the message again, checks the same author and the exact previous text, refuses a message that changed
-since the preview, and replaces its text with `chat.update`. Slack marks the message as edited. The action is `notify`,
-and it needs `chat:write`. An edit keeps an existing agent line and never adds one to a message that did not carry it.
+text. The preview, `plan_edit`, verifies and stores the exact Slack workspace address, reads the message with
+`conversations.replies`, refuses it unless the signed-in user wrote it, and shows the conversation, who can read it, the
+current text and the new one. The commit, `edit`, takes only `{ planId }`, rechecks the same verified preview workspace
+address and user, reads the message again, checks the same author and the exact previous text, refuses a message that
+changed since the preview, and replaces its text with `chat.update`. A stored plan without the verified workspace field
+fails closed as `PLAN_INVALID`. Slack marks the message as edited. The action is `notify`, and it needs `chat:write`.
+An edit keeps an existing agent line and never adds one to a message that did not carry it.
 
 ### Schedule
 

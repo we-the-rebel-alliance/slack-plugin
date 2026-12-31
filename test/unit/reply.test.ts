@@ -12,7 +12,7 @@ import { REPLY_OUTPUT } from "../../src/handlers/reply.ts"
 import { manifest } from "../../src/manifest.ts"
 import { actPreview } from "../support/act.ts"
 import { callFor, fakeTable, handlersWith, recordingBus, testAccountEvents } from "../support/context.ts"
-import { createFakeProvider, REPLY_TS, type Posted } from "../support/fake.ts"
+import { createFakeProvider, REPLY_TS, WORK, type Posted } from "../support/fake.ts"
 
 const WORK_MENTION = "https://acme.slack.com/archives/C0AAWORK01/p1795081200000500"
 const WORK_THREAD_REPLY = "https://acme.slack.com/archives/C0AAWORK01/p1795081300000600?thread_ts=1795081200.000500&cid=C0AAWORK01"
@@ -180,6 +180,125 @@ test("reply refuses a plan from another account or workspace, and a tampered pla
   await assert.rejects(() => commitOf(table, { ...preview, team: "T0BBPERS01" }), /ACCOUNT_MISMATCH: the reply was planned in the Slack workspace T0BBPERS01/)
   await assert.rejects(() => commitOf(table, { ...preview, author: "U0AAKAI001" }), /PERMISSION_DENIED: the account is now signed in as another Slack user/)
   assert.deepEqual(fake.posts, [])
+})
+
+test("plan_reply refuses a permalink from a similar-named workspace, and a tampered plan cannot cross both workspace checks", async () => {
+  const fake = createFakeProvider()
+  const provider = {
+    ...fake,
+    identity: async (alias: string, signal?: AbortSignal, sessionID?: string) => {
+      const identity = await fake.identity(alias, signal, sessionID)
+      return alias === "personal" ? { ...identity, host: "acme-home.slack.com" } : identity
+    },
+  }
+  const table = handlersWith(provider)
+  const personalLink = "https://acme-home.slack.com/archives/D0BBROWAN1/p1794942300000100"
+  await assert.rejects(
+    () => previewOf(table, personalLink, REPLY_TEXT, "work"),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme-home\.slack\.com, and the account "work" is signed in to acme\.slack\.com/,
+  )
+  await assert.rejects(
+    () => previewOf(table, WORK_MENTION, REPLY_TEXT, "personal"),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com, and the account "personal" is signed in to acme-home\.slack\.com/,
+  )
+  const personal = await previewOf(table, personalLink, REPLY_TEXT, "personal")
+  assert.equal(personal.workspace, "acme-home.slack.com")
+  const work = await previewOf(table, WORK_MENTION, REPLY_TEXT, "work")
+  // Even if the stored account and workspace are edited to the personal alias and its similar host, the verified team
+  // and user still refuse the plan.
+  const tampered = { ...work, workspace: "acme-home.slack.com", output: { ...work.output, account: "personal" } }
+  await assert.rejects(() => commitOf(table, tampered, { account: "personal" }), /ACCOUNT_MISMATCH: the reply was planned in the Slack workspace T0AAWORK01/)
+  await assert.rejects(() => commitOf(table, work, { account: "personal" }), /ACCOUNT_MISMATCH: the reply was planned for the Slack account "work"/)
+  assert.deepEqual(fake.posts, [])
+})
+
+test("reply refuses a success answer that names another conversation than the planned thread", async () => {
+  const fake = createFakeProvider()
+  const table = handlersWith({
+    ...fake,
+    postMessage: async (alias, input) => {
+      fake.posts.push({ alias, channel: "G0AAWORK02", ...(input.threadTs === undefined ? {} : { threadTs: input.threadTs }), text: input.text })
+      return { channel: "G0AAWORK02", ts: REPLY_TS }
+    },
+  })
+  const preview = await previewOf(table)
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /UNAVAILABLE: Slack answered the conversation G0AAWORK02, not the planned C0AAWORK01/,
+    "the reply reports an uncertain wrong-conversation answer instead of a successful receipt",
+  )
+})
+
+test("reply refuses a missing workspace host at preview and revalidates the host at commit", async () => {
+  const fake = createFakeProvider()
+  let host: string | undefined
+  const table = handlersWith({
+    ...fake,
+    identity: async (alias, signal, sessionID) => {
+      const identity = await fake.identity(alias, signal, sessionID)
+      if (host === undefined) {
+        const { host: _host, ...withoutHost } = identity
+        return withoutHost
+      }
+      return { ...identity, host }
+    },
+  })
+  await assert.rejects(
+    () => previewOf(table),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address, so the permalink's workspace acme\.slack\.com cannot be verified/,
+  )
+  assert.deepEqual(fake.posts, [], "no preview or post happens when no workspace host is verified")
+
+  host = "acme.slack.com"
+  const preview = await previewOf(table)
+  host = undefined
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address, so the permalink's workspace acme\.slack\.com cannot be verified/,
+    "a commit refuses when the sign-in no longer names a workspace host",
+  )
+  host = "acme-home.slack.com"
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /ACCOUNT_MISMATCH: the permalink is from the Slack workspace acme\.slack\.com, and the account "work" is signed in to acme-home\.slack\.com/,
+    "a commit revalidates the host after the preview",
+  )
+  host = "acme.other.slack.com"
+  await assert.rejects(
+    () => commitOf(table, preview),
+    /ACCOUNT_MISMATCH: the account "work" has no verified Slack workspace address/,
+    "an arbitrary Slack DNS suffix is not a validated workspace host",
+  )
+  assert.deepEqual(fake.posts, [], "no rejected preview or commit posted")
+})
+
+test("targetOf refuses arbitrary Slack DNS suffixes and accepts the enterprise form of the same workspace", async () => {
+  await assert.rejects(
+    () => previewOf(fakeTable(), "https://acme.other.slack.com/archives/C0AAWORK01/p1795081200000500"),
+    /INPUT_INVALID: the permalink is not an https address on a Slack workspace/,
+  )
+  const table = handlersWith({
+    ...createFakeProvider(),
+    identity: async () => ({ ...WORK.identity, host: "acme.enterprise.slack.com" }),
+  })
+  const preview = await previewOf(table, WORK_MENTION)
+  assert.equal(preview.workspace, "acme.slack.com")
+})
+
+test("reply refuses a provider answer without a valid message timestamp", async () => {
+  for (const ts of ["not-a-ts", "", undefined]) {
+    const fake = createFakeProvider()
+    const table = handlersWith({
+      ...fake,
+      postMessage: async () => ({ channel: "C0AAWORK01", ts: ts as unknown as string }),
+    })
+    const preview = await previewOf(table)
+    await assert.rejects(
+      () => commitOf(table, preview),
+      /UNAVAILABLE: Slack answered the reply without a valid message timestamp/,
+      `invalid response ts ${String(ts)} is refused`,
+    )
+  }
 })
 
 test("reply refuses a plan that is not the preview plan_reply answered, and posts nothing", async () => {
