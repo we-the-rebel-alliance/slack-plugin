@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { createHost } from "@we-the-rebel-alliance/plugin-contract/kit"
+import { createHost, syntheticProviderFixture } from "@we-the-rebel-alliance/plugin-contract/kit"
 
 const REPO = new URL("../..", import.meta.url).pathname
 const PACKAGE = "@we-the-rebel-alliance/slack-plugin"
@@ -20,6 +20,49 @@ const OWN_METHODS = ["status", "accounts_list", "probe", "events_list", "thread_
 
 function run(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: "utf8", env: { ...process.env, npm_config_update_notifier: "false" } })
+}
+
+const WORK_CHANNEL = "C0AAWORK01"
+const SCHEDULED_ID = "Q0AASCHED01"
+
+/** A deterministic synthetic Slack for the packed schedule RPC roundtrip: one channel, one scheduled item. */
+function scheduleFixture(postAt: number) {
+  return syntheticProviderFixture({
+    plugin: "slack",
+    accounts: [{ alias: "work", credential: "synthetic-work-credential" }],
+    state: { scheduled: [] as readonly Record<string, unknown>[] },
+    inputs: {
+      plan_schedule: { to: WORK_CHANNEL, text: "The queue switch is complete.", post_at: postAt },
+      plan_schedule_delete: { channel_id: WORK_CHANNEL, scheduled_id: SCHEDULED_ID },
+    },
+    fetch: (request, context) => {
+      const method = request.url.slice(request.url.lastIndexOf("/") + 1)
+      const params = new URLSearchParams(request.body)
+      if (method === "auth.test") {
+        return { body: { ok: true, team_id: "T0AAWORK01", team: "Acme", user_id: "U0AAANA001", user: "Ana Silva", url: "https://acme.slack.com/" } }
+      }
+      if (method === "conversations.info") {
+        const id = params.get("channel") ?? ""
+        return { body: { ok: true, channel: { id, name: "research", is_private: false, is_im: false, is_mpim: false, is_archived: false, num_members: 3 } } }
+      }
+      if (method === "chat.scheduleMessage") {
+        const channel = params.get("channel") ?? ""
+        const held = Array.isArray(context.state["scheduled"]) ? (context.state["scheduled"] as readonly Record<string, unknown>[]) : []
+        context.state["scheduled"] = [...held, { channel, scheduled_id: SCHEDULED_ID, post_at: params.get("post_at"), text: params.get("text") }]
+        context.recordEffect({ operation: "chat.scheduleMessage", target: channel, detail: { scheduled_id: SCHEDULED_ID } })
+        return { body: { ok: true, channel, ts: "1795085000.000700", scheduled_message_id: SCHEDULED_ID } }
+      }
+      if (method === "chat.deleteScheduledMessage") {
+        const channel = params.get("channel") ?? ""
+        const id = params.get("scheduled_message_id")
+        const held = Array.isArray(context.state["scheduled"]) ? (context.state["scheduled"] as readonly Record<string, unknown>[]) : []
+        context.state["scheduled"] = held.filter((item) => item["scheduled_id"] !== id)
+        context.recordEffect({ operation: "chat.deleteScheduledMessage", target: channel, detail: { scheduled_message_id: id } })
+        return { body: { ok: true } }
+      }
+      return { status: 500, body: { ok: false, error: "unexpected_method" } }
+    },
+  })
 }
 
 test("the tarball holds the files whitelist, installs with no runtime dependencies, and starts", { timeout: 300_000 }, async () => {
@@ -89,6 +132,74 @@ test("the tarball holds the files whitelist, installs with no runtime dependenci
       } finally {
         await untested.close()
       }
+    }
+
+    const postAt = Math.floor(Date.now() / 1000) + 3600
+    const scheduleHost = await createHost({
+      directory: installed,
+      version: "2.6.7",
+      pluginId: "slack",
+      options: { accounts: { work: {} } },
+      fixture: scheduleFixture(postAt),
+    })
+    try {
+      assert.equal(scheduleHost.failure, undefined, scheduleHost.failure)
+      assert.equal(scheduleHost.refusal, undefined)
+      const synthetic = scheduleHost.synthetic
+      assert.ok(synthetic !== undefined, "the deterministic synthetic provider is attached")
+      const allow = [{ action: "*", resource: "*", effect: "allow" as const }]
+      const ask = (action: string) => [{ action, resource: "*", effect: "ask" as const }]
+      const requestsTo = (method: string) => synthetic.requests.filter((item) => item.url.endsWith(`/${method}`)).length
+      const scheduledItems = () => (Array.isArray(synthetic.state["scheduled"]) ? (synthetic.state["scheduled"] as readonly Record<string, unknown>[]) : [])
+
+      const input = { account: "work", to: WORK_CHANNEL, text: "The queue switch is complete.", post_at: postAt }
+      const preview = await scheduleHost.call("plan_schedule", input, { rules: allow, askProbe: "approval" })
+      assert.equal(preview.ok, true, preview.ok ? "" : preview.message)
+      const planId = (preview.output as { readonly planId?: unknown }).planId
+      assert.equal(typeof planId, "string")
+      assert.equal(synthetic.effects.length, 0, "a valid preview has zero effects")
+      assert.equal(requestsTo("chat.scheduleMessage"), 0, "a valid preview calls no schedule write")
+      assert.deepEqual(scheduledItems(), [], "a valid preview schedules nothing")
+
+      const declined = await scheduleHost.call("schedule", { planId }, { rules: ask("slack.schedule"), askProbe: "refusal" })
+      assert.equal(declined.ok, false)
+      assert.equal(declined.ok ? "" : declined.code, "PERMISSION_DENIED")
+      assert.equal(synthetic.effects.length, 0, "a declined ask has zero effects")
+      assert.equal(requestsTo("chat.scheduleMessage"), 0, "a declined ask calls no schedule write")
+
+      const second = await scheduleHost.call("plan_schedule", input, { rules: allow, askProbe: "approval" })
+      assert.equal(second.ok, true, second.ok ? "" : second.message)
+      const secondId = (second.output as { readonly planId?: unknown }).planId
+      assert.equal(typeof secondId, "string")
+      const approved = await scheduleHost.call("schedule", { planId: secondId }, { rules: ask("slack.schedule"), askProbe: "approval" })
+      assert.equal(approved.ok, true, approved.ok ? "" : approved.message)
+      const receipt = approved.output as Record<string, unknown>
+      assert.equal(receipt["scheduled_id"], SCHEDULED_ID)
+      assert.equal(receipt["post_at"], postAt)
+      assert.equal(synthetic.effects.length, 1, "the approved commit has one effect")
+      assert.equal(requestsTo("chat.scheduleMessage"), 1, "the approved commit calls schedule once")
+      assert.deepEqual(scheduledItems(), [{ channel: WORK_CHANNEL, scheduled_id: SCHEDULED_ID, post_at: String(postAt), text: receipt["text"] }])
+
+      const replay = await scheduleHost.call("schedule", { planId: secondId }, { rules: ask("slack.schedule"), askProbe: "approval" })
+      assert.deepEqual(replay, approved, "replaying the plan returns the stored receipt")
+      assert.equal(synthetic.effects.length, 1, "a replay has no duplicate effect")
+      assert.equal(requestsTo("chat.scheduleMessage"), 1, "a replay does not schedule a duplicate")
+      assert.equal(scheduledItems().length, 1, "one scheduled item remains")
+
+      const cancelPreview = await scheduleHost.call("plan_schedule_delete", { account: "work", channel_id: WORK_CHANNEL, scheduled_id: SCHEDULED_ID }, { rules: allow, askProbe: "approval" })
+      assert.equal(cancelPreview.ok, true, cancelPreview.ok ? "" : cancelPreview.message)
+      const cancelPlanId = (cancelPreview.output as { readonly planId?: unknown }).planId
+      assert.equal(typeof cancelPlanId, "string")
+      assert.equal(requestsTo("chat.deleteScheduledMessage"), 0, "the cancellation preview deletes nothing")
+      assert.equal(scheduledItems().length, 1, "the scheduled item remains before cancellation")
+      const cancelled = await scheduleHost.call("schedule_delete", { planId: cancelPlanId }, { rules: ask("slack.schedule_delete"), askProbe: "approval" })
+      assert.equal(cancelled.ok, true, cancelled.ok ? "" : cancelled.message)
+      assert.deepEqual(cancelled.output, { account: "work", channel_id: WORK_CHANNEL, scheduled_id: SCHEDULED_ID, deleted: true, trust: "untrusted" })
+      assert.equal(synthetic.effects.length, 2, "cancellation adds one delete effect")
+      assert.equal(requestsTo("chat.deleteScheduledMessage"), 1, "cancellation calls delete once")
+      assert.deepEqual(scheduledItems(), [], "no scheduled item remains after cancellation")
+    } finally {
+      await scheduleHost.close()
     }
   } finally {
     rmSync(work, { recursive: true, force: true })

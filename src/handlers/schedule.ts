@@ -13,6 +13,7 @@
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { SCHEDULE_AHEAD_SECONDS } from "../defaults.ts"
 import { failure } from "../errors.ts"
 import { postedText } from "./attribution.ts"
 import type { HandlerContext } from "./index.ts"
@@ -31,8 +32,9 @@ const PERSON = /^[UW][A-Z0-9]{8,12}$/
 const TEAM_ID = /^[TE][A-Z0-9]{2,20}$/
 /** A Slack user id, `U…` or `W…`. */
 const USER_ID = /^[UW][A-Z0-9]{2,20}$/
-/** The most seconds ahead Slack schedules a message. */
-const AHEAD_LIMIT = 366 * 24 * 60 * 60
+/** The most seconds ahead Slack schedules a message: 120 days. */
+const AHEAD_LIMIT = SCHEDULE_AHEAD_SECONDS
+const AHEAD_DAYS = AHEAD_LIMIT / (24 * 60 * 60)
 
 const ANSWER: JsonSchema = {
   type: "object",
@@ -71,7 +73,12 @@ const SCHEDULE_INPUT: JsonSchema = {
       maxLength: TEXT_LIMIT,
       description: "The message's text, exactly as it will be posted, with the line that says an agent sent it unless the account turned that line off.",
     },
-    post_at: { type: "integer", title: "Post at", minimum: 1, description: "When Slack posts the message, as a Unix time in seconds, in the future." },
+    post_at: {
+      type: "integer",
+      title: "Post at",
+      minimum: 1,
+      description: "When Slack posts the message, as a Unix time in seconds, in the future and at most 120 days ahead.",
+    },
   },
   required: ["to", "text", "post_at"],
   additionalProperties: false,
@@ -130,9 +137,20 @@ function postAtOf(value: unknown, now: number): number {
     throw failure("INPUT_INVALID", "post_at is not in the future", "Pass a time after now, as a Unix time in seconds.")
   }
   if (value - now > AHEAD_LIMIT) {
-    throw failure("INPUT_INVALID", "post_at is more than a year ahead", "Pass a time within the next year.")
+    throw failure("INPUT_INVALID", `post_at is more than ${AHEAD_DAYS} days ahead`, `Pass a time within the next ${AHEAD_DAYS} days, or use slack.send on the day.`)
   }
   return value
+}
+
+/** Recheck a stored plan's time at commit: it may have passed while waiting for approval. */
+function plannedPostAtOf(postAt: number, now: number): number {
+  if (postAt <= now) {
+    throw failure("INPUT_INVALID", "the planned post_at is no longer in the future", "Plan the message again with a time after now.")
+  }
+  if (postAt - now > AHEAD_LIMIT) {
+    throw failure("INPUT_INVALID", `the planned post_at is more than ${AHEAD_DAYS} days ahead`, `Plan the message again with a time within the next ${AHEAD_DAYS} days.`)
+  }
+  return postAt
 }
 
 /** The plan a stored value is, or a refusal naming the preview that should have answered it. */
@@ -176,7 +194,7 @@ export function planScheduleHandler(context: HandlerContext): MethodHandler {
   return {
     description:
       "Slack: preview a message for later to one person by user id (U…) or one channel id (C…), with text and post_at as a future " +
-      "Unix time in seconds. A D… id is refused. The text ends with the agent line; nothing is scheduled. Answers the planId schedule commits.",
+      "Unix time in seconds, up to 120 days ahead. A D… id is refused. The text ends with the agent line; nothing is scheduled. Answers the planId schedule commits.",
     input: SCHEDULE_PLAN_INPUT,
     output: PLAN_ANSWER,
     async run(input, call: MethodCall) {
@@ -234,6 +252,7 @@ export function scheduleHandler(context: HandlerContext): MethodHandler {
       const plan = planned(call.plan, call.account)
       const identity = await context.provider.identity(call.account, call.signal, call.sessionID)
       checkPlanPrincipal(identity, call.plan as Readonly<Record<string, unknown>>, "schedule", call, "message")
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1000))
       let channel = plan.channel
       if (PERSON.test(plan.to)) {
         const opened = await context.provider.openDirect(call.account, plan.to, call.signal, call.sessionID)
@@ -249,6 +268,7 @@ export function scheduleHandler(context: HandlerContext): MethodHandler {
       if (channel === undefined) {
         throw failure("PLAN_INVALID", "the stored plan names no conversation to schedule in", "Plan the message again, then commit the new planId.")
       }
+      plannedPostAtOf(plan.postAt, Math.floor(Date.parse(context.provider.asOf()) / 1000))
       const scheduled = await context.provider.scheduleMessage(
         call.account,
         { channel, text: plan.text, postAt: String(plan.postAt) },

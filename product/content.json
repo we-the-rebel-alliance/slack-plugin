@@ -62,7 +62,7 @@
       "area": "Messages",
       "status": "Conditional",
       "benefit": "Review the destination, text and time before sending, editing or scheduling a message or a reply.",
-      "setup": "Use a writable alias with the required Slack scopes. A commit needs confirmation or a matching host grant.",
+      "setup": "Use a writable alias with the required Slack scopes. A commit needs confirmation or a matching host grant. Scheduled messages must be within the next 120 days.",
       "operations": [
         "plan_reply",
         "reply",

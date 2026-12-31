@@ -16,6 +16,9 @@
 /** The loopback redirect the Slack app should list; the plugin's default. */
 export const DEFAULT_REDIRECT_URI = "http://localhost:8765/callback"
 
+/** The most seconds ahead Slack schedules a message: 120 days. */
+export const SCHEDULE_AHEAD_SECONDS = 120 * 24 * 60 * 60
+
 /** What a sign-in may do: read only, or read and write. */
 export const SIGN_IN_ACCESS = ["read", "write"] as const
 export type SlackAccess = (typeof SIGN_IN_ACCESS)[number]

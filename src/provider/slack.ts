@@ -374,7 +374,7 @@ export function createSlackProvider(
     return { options: [...seen.values()], truncated }
   }
   return {
-    asOf: () => new Date().toISOString(),
+    asOf: () => new Date(Date.now()).toISOString(),
 
     async identity(alias, signal, sessionID) {
       if (useServiceRead(alias)) {

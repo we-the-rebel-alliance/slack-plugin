@@ -92,8 +92,8 @@ file-share tools stay denied (`effect: "deny"`).
   `mentions_list`, `direct_list`, `direct_thread_read`, `accounts_list` and `probe` use the same account's sign-in.
 - **Twenty-one declared actions.** `slack.send` resolves the conversation from a person's user id or a channel id and names
   who the message reaches; `slack.reply` answers the message a permalink names in its thread; `slack.edit` replaces the
-  account's own text; `slack.schedule` posts a message later and `slack.schedule-delete` deletes one before it posts;
-  `slack.react` and `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own
+  account's own text; `slack.schedule` posts a message later, up to 120 days ahead, and `slack.schedule-delete` deletes
+  one before it posts; `slack.react` and `slack.unreact` add and remove the account's reaction; `slack.delete` removes the account's own
   message; `slack.mark-read` marks a conversation read; `slack.channel-invite` adds people to an existing channel;
   `slack.channel-create` creates one with named people; `slack.channel-topic` sets a channel topic and
   `slack.channel-archive` archives one; the canvas, list and upload actions change canvases and lists and request an

@@ -16,7 +16,7 @@ import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Shortfall } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { secretKinds } from "@we-the-rebel-alliance/plugin-contract/events"
 import { stripTraceHeaders } from "@we-the-rebel-alliance/plugin-contract/telemetry"
-import { DEFAULT_SCOPES } from "../defaults.ts"
+import { DEFAULT_SCOPES, SCHEDULE_AHEAD_SECONDS } from "../defaults.ts"
 import { failure, needsSignIn, rateLimited, scopeMissing } from "../errors.ts"
 import { shortfallFor, type ScopePolicy } from "../scopes.ts"
 import { SLACK_API_URL } from "./endpoints.ts"
@@ -173,6 +173,7 @@ const INPUT_ERRORS = new Set([
   "invalid_name_specials",
   "too_many_emoji",
   "time_in_past",
+  "time_too_far",
   "invalid_time",
   "too_many_attachments",
   "too_long",
@@ -199,7 +200,9 @@ function inputNext(method: SlackApiMethod, error: string): string {
     case "chat.scheduleMessage":
       return error === "time_in_past" || error === "invalid_time"
         ? "Pass a post_at time in the future, as a Unix time in seconds."
-        : "Check the conversation and the post_at time, then try again."
+        : error === "time_too_far"
+          ? "Pass a post_at time within Slack's 120-day limit, as a Unix time in seconds."
+          : "Check the conversation and the post_at time, then try again."
     default:
       return "Check the ids and the timestamp, then try again."
   }
@@ -485,11 +488,30 @@ export function parseSlackWebAnswer(
   throw failure("UNAVAILABLE", `Slack's ${method} failed (${error})`, "Try again; if it keeps failing, read the plugin's status.")
 }
 
+/** Recheck a scheduled message's deadline at the wire, after credentials resolve and before each attempt. */
+function checkScheduleDeadline(method: SlackApiMethod, params: Readonly<Record<string, string>>, nowMs: number = Date.now()): void {
+  if (method !== "chat.scheduleMessage") return
+  const raw = params["post_at"]
+  const postAt = typeof raw === "string" && /^\d{1,12}$/.test(raw) ? Number(raw) : NaN
+  if (!Number.isInteger(postAt) || postAt < 1) {
+    throw failure("INPUT_INVALID", "post_at is not a Unix time in seconds", "Pass a whole number of seconds since the epoch, in the future.")
+  }
+  const now = Math.floor(nowMs / 1000)
+  if (postAt <= now) {
+    throw failure("INPUT_INVALID", "the planned post_at is no longer in the future", "Plan the message again with a time after now.")
+  }
+  const days = SCHEDULE_AHEAD_SECONDS / (24 * 60 * 60)
+  if (postAt - now > SCHEDULE_AHEAD_SECONDS) {
+    throw failure("INPUT_INVALID", `the planned post_at is more than ${days} days ahead`, `Plan the message again with a time within the next ${days} days.`)
+  }
+}
+
 /** One Web API request with a credential already resolved: used for an account that is not the active one. */
 export async function webCallWithToken(alias: string, method: SlackApiMethod, params: Readonly<Record<string, string>>, token: string, signal?: AbortSignal, options: WebCallOptions = {}, policy: ScopePolicy = DEFAULT_POLICY): Promise<WebAnswer> {
   const sleep = options.sleep ?? defaultRetrySleep
   const retryable = READ_METHODS.has(method)
   for (let attempt = 0; ; attempt++) {
+    checkScheduleDeadline(method, params)
     const timeout = AbortSignal.timeout(TIMEOUT_MS)
     const stop = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
     let status: number
