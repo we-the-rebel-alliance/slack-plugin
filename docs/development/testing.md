@@ -81,7 +81,18 @@ coverage, fragment links, reproducibility, audience separation and release archi
 | `test/unit/status-events.test.ts` | the status path writes one account event per change, and none when nothing changed |
 | `test/unit/tool-route.test.ts` | the eight tool-backed actions: preview and commit on stock OpenCode, the permission gate metadata, raw calls following the access level, and each commit's single inner call allowance |
 | `test/pack/pack.test.ts` | the packed tarball's file set, v2 manifest, consumer imports of both JSON exports and all three icons, its start in the real embedded 2.6.7 host and untested status on another OpenCode version, the packed schedule RPC preview, declined ask, approved commit, replay and scheduled-message cancellation against a deterministic synthetic provider, refusing only when a required host function is missing |
+| `test/pack/installed-evidence.test.ts` | an isolated installed tarball on the real embedded 2.6.7 SDK host with no model turns: two similar-named synthetic workspaces' public-thread search links, intended-viewer permalink and thread identity checks, wrong-alias, unlinked, contradictory-link and revocation controls, and `send` and `reply` through RPC with declined asks, cancelled calls, exact approved effect and state deltas, lost responses and replay across a host reopen over the same durable database and execution journal |
 | `test/host/skills.test.ts` | the skills and the `/slack` command on the real 2.6.7 host |
+
+## Installed tarball evidence
+
+`npm run test:pack` runs `test/pack/installed-evidence.test.ts`, which packs an isolated snapshot of the working tree and installs it in a temporary consumer beside `@opencode/plugin@2.6.7`. To run the same evidence against an already built tarball instead, supply its path:
+
+```sh
+SLACK_PLUGIN_TGZ=/path/to/we-the-rebel-alliance-slack-plugin-0.0.17.tgz node --test test/pack/installed-evidence.test.ts
+```
+
+The test lets npm install the tarball from the local cache when possible. It blocks the host's network fetch, captures synthetic Slack Web API and MCP traffic in memory, uses synthetic credentials and workspaces, activates the installed plugin with a queued `resume: false` input, asserts zero model requests and propagates activation errors. It leaves the bare `plugin-kit check` conformance path and the model-backed packed path in `test/pack/pack.test.ts` unchanged.
 
 ## The conformance fixture
 
