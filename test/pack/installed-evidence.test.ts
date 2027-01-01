@@ -31,6 +31,12 @@ const HOME_CHANNEL = "C0ACMEHOME1"
 const ROOT_TS = "1795081000.000100"
 const REPLY_TS = "1795081060.000200"
 const SECOND_TS = "1795081120.000300"
+const THIRD_TS = "1795081180.000400"
+const UNLINKED_TS = "1795081090.000250"
+const HOME_ROOT_TS = "1795082000.000100"
+const HOME_REPLY_TS = "1795082060.000200"
+const WORKSPACE_ALIASES = ["acme", "acmehome"] as const
+const PUBLIC_SEARCH_QUERY = "queue migration in:public"
 
 function run(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: "utf8", env: { ...process.env, npm_config_update_notifier: "false" } })
@@ -109,6 +115,7 @@ interface ChannelState {
   readonly id: string
   readonly name: string
   messages: Message[]
+  readonly unlinkedReplies?: readonly Message[]
 }
 
 interface SlackWorkspace {
@@ -144,6 +151,41 @@ interface Effect {
   readonly detail: Readonly<Record<string, unknown>>
 }
 
+interface WriteCall {
+  readonly alias: string | null
+  readonly method: string
+  readonly target: string | null
+  readonly parent: string | null
+  readonly body: string | null
+}
+
+interface AppliedEffect {
+  readonly operation: string
+  readonly account: string
+  readonly target: string
+  readonly parent: string | null
+  readonly body: string | null
+}
+
+interface HostToolContext {
+  readonly sessionID: string
+  readonly agent: string
+  readonly messageID: string
+  readonly id: string
+  readonly signal: AbortSignal
+  readonly progress: (update: Record<string, unknown>) => Promise<void>
+  readonly tool: { readonly call: () => never }
+}
+
+interface HostTool {
+  readonly id: string
+  readonly execute: (input: unknown, context: HostToolContext) => Promise<unknown>
+}
+
+interface HostToolDomain {
+  readonly list: () => Promise<readonly HostTool[]>
+}
+
 interface EvidenceState {
   readonly workspaces: Record<"acme" | "acmehome", SlackWorkspace>
   readonly aliasByToken: Map<string, string>
@@ -152,6 +194,7 @@ interface EvidenceState {
   readonly mcpCalls: McpCall[]
   readonly effects: Effect[]
   readonly mcpServers: Map<string, Record<string, unknown>>
+  toolDomain: HostToolDomain | undefined
   modelRequests: number
   activationError: unknown
   loseNext: { readonly alias: string; readonly method: string } | undefined
@@ -174,6 +217,28 @@ function workspaceState(alias: "acme" | "acmehome"): SlackWorkspace {
           messages: [
             { ts: ROOT_TS, user: "U0AAANA001", user_name: "Ana Silva", text: "Root queue migration notes" },
             { ts: REPLY_TS, user: "U0AAKAI001", user_name: "Kai Mensah", text: "<@U0AAANA001> Reply in the public thread", thread_ts: ROOT_TS },
+            {
+              ts: SECOND_TS,
+              user: "U0AAKAI001",
+              user_name: "Kai Mensah",
+              text: "<@U0AAANA001> Link with a contradictory conversation query",
+              thread_ts: ROOT_TS,
+            },
+            {
+              ts: THIRD_TS,
+              user: "U0AAKAI001",
+              user_name: "Kai Mensah",
+              text: "<@U0AAANA001> Reply with no permalink supplied by search",
+              thread_ts: ROOT_TS,
+            },
+          ],
+          unlinkedReplies: [
+            {
+              ts: UNLINKED_TS,
+              user: "U0AAKAI001",
+              user_name: "Kai Mensah",
+              text: "Reply returned by the provider without thread_ts or permalink linkage",
+            },
           ],
         },
       },
@@ -197,6 +262,14 @@ function workspaceState(alias: "acme" | "acmehome"): SlackWorkspace {
           content: "<@U0AAANA001> Link with a contradictory conversation query",
           permalink: `https://acme.slack.com/archives/${ACME_CHANNEL}/p${SECOND_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${HOME_CHANNEL}`,
         },
+        {
+          channel_id: ACME_CHANNEL,
+          message_ts: THIRD_TS,
+          thread_ts: ROOT_TS,
+          author_user_id: "U0AAKAI001",
+          author_name: "Kai Mensah",
+          content: "<@U0AAANA001> Reply with no permalink supplied by search",
+        },
       ],
     }
   }
@@ -213,8 +286,8 @@ function workspaceState(alias: "acme" | "acmehome"): SlackWorkspace {
         id: HOME_CHANNEL,
         name: "home",
         messages: [
-          { ts: "1795082000.000100", user: "U0AAAHOME01", user_name: "Ana Home", text: "Home root" },
-          { ts: "1795082060.000200", user: "U0AAKAI001", user_name: "Kai Mensah", text: "Home reply", thread_ts: "1795082000.000100" },
+          { ts: HOME_ROOT_TS, user: "U0AAAHOME01", user_name: "Ana Home", text: "Home root" },
+          { ts: HOME_REPLY_TS, user: "U0AAKAI001", user_name: "Kai Mensah", text: "Home reply", thread_ts: HOME_ROOT_TS },
         ],
       },
     },
@@ -236,6 +309,7 @@ function freshState(): EvidenceState {
     mcpCalls: [],
     effects: [],
     mcpServers: new Map<string, Record<string, unknown>>(),
+    toolDomain: undefined,
     modelRequests: 0,
     activationError: undefined,
     loseNext: undefined,
@@ -302,12 +376,18 @@ function syntheticFetch(state: EvidenceState): typeof fetch {
   }) as typeof fetch
 }
 
+function syntheticMcpTools(): readonly { readonly alias: "acme" | "acmehome"; readonly tool: string }[] {
+  return WORKSPACE_ALIASES.flatMap((alias) =>
+    ["slack_search_public", "slack_read_thread", "slack_read_channel"].map((tool) => ({ alias, tool })),
+  )
+}
+
 function calledMcp(state: EvidenceState, alias: "acme" | "acmehome", tool: string, input: Readonly<Record<string, unknown>>): unknown {
   const server = `slack-${alias}`
   state.mcpCalls.push({ server, alias, tool, arguments: input })
   const ws = state.workspaces[alias]
   if (tool === "slack_search_public") {
-    if (input["query"] !== "queue migration in:public") throw new Error("public search query mismatch")
+    if (input["query"] !== PUBLIC_SEARCH_QUERY) throw new Error("public search query mismatch")
     const channel = Object.values(ws.channels)[0]!
     const root = channel.messages[0]!
     const reply = channel.messages.find((message) => message.thread_ts === root.ts)!
@@ -338,7 +418,13 @@ function calledMcp(state: EvidenceState, alias: "acme" | "acmehome", tool: strin
   if (tool === "slack_read_thread") {
     const channel = ws.channels[String(input["channel_id"] ?? "")]
     const messageTS = String(input["message_ts"] ?? "")
-    const messages = channel === undefined ? [] : channel.messages.filter((message) => message.ts === messageTS || message.thread_ts === messageTS)
+    const messages =
+      channel === undefined
+        ? []
+        : [
+            ...channel.messages.filter((message) => message.ts === messageTS || message.thread_ts === messageTS),
+            ...(channel.unlinkedReplies ?? []),
+          ]
     return { output: { messages, response_metadata: { next_cursor: "" } }, content: "" }
   }
   if (tool === "slack_read_channel") {
@@ -415,28 +501,50 @@ function createWrapper(state: EvidenceState, control: WrapperControl = {}): unkn
           },
           reload: async () => undefined,
         }
-        const syntheticTools = (["acme", "acmehome"] as const).flatMap((alias) =>
-          ["slack_search_public", "slack_read_thread", "slack_read_channel"].map((tool) => ({
-            id: `slack-${alias}_${tool}`,
-            execute: async (input: Readonly<Record<string, unknown>>) => calledMcp(state, alias, tool, input),
-          })),
-        )
-        const tool = {
-          transform: context.tool.transform.bind(context.tool),
-          hook: context.tool.hook.bind(context.tool),
-          reload: context.tool.reload.bind(context.tool),
-          list: async () => [...(await context.tool.list().catch(() => [])), ...syntheticTools],
-        }
+        state.toolDomain = context.tool as HostToolDomain
+        // Register the synthetic Slack MCP server's raw tools in the host tool registry before the installed plugin's
+        // MCP guard and provider transforms run. The installed package's own tool list and guard then see real tools.
+        const toolRegistration = await context.tool.transform((editor: any) => {
+          for (const { alias, tool } of syntheticMcpTools()) {
+            const id = `slack-${alias}_${tool}`
+            editor.add({
+              name: tool,
+              options: { namespace: `slack-${alias}` },
+              description: `Synthetic Slack ${tool} for the ${alias} workspace`,
+              input: { type: "object", additionalProperties: true },
+              output: { type: "object", additionalProperties: true },
+              execute: async (input: Readonly<Record<string, unknown>>, call: any) => {
+                await context.permission.assert({
+                  sessionID: call.sessionID,
+                  agent: call.agent,
+                  action: id,
+                  resources: ["*"],
+                  metadata: { input: input ?? {} },
+                  source: { type: "tool", messageID: call.messageID, id: call.id },
+                })
+                return calledMcp(state, alias, tool, input)
+              },
+            })
+          }
+        })
         const proxy = new Proxy(context, {
           get(target, property) {
             if (property === "options") return options
             if (property === "integration") return integration
             if (property === "mcp") return mcp
-            if (property === "tool") return tool
             return Reflect.get(target, property)
           },
         })
-        return await installedPlugin.setup(proxy)
+        try {
+          const dispose = await installedPlugin.setup(proxy)
+          return async () => {
+            await dispose?.()
+            await (toolRegistration as { readonly dispose?: () => Promise<void> | void } | undefined)?.dispose?.()
+          }
+        } catch (error) {
+          await (toolRegistration as { readonly dispose?: () => Promise<void> | void } | undefined)?.dispose?.()
+          throw error
+        }
       } catch (error) {
         state.activationError = error
         throw error
@@ -572,6 +680,53 @@ function workspaceSnapshot(state: EvidenceState): Record<string, unknown> {
   }) as unknown as Record<string, unknown>
 }
 
+const READ_API_METHODS = new Set(["auth.test", "conversations.info", "assistant.search.context"])
+
+function outboundWrites(state: EvidenceState): readonly WriteCall[] {
+  return state.httpCalls
+    .filter((call) => !READ_API_METHODS.has(call.method))
+    .map((call) => ({
+      alias: call.alias ?? null,
+      method: call.method,
+      target: call.params["channel"] ?? null,
+      parent: call.params["thread_ts"] ?? null,
+      body: call.params["text"] ?? null,
+    }))
+}
+
+function appliedEffects(state: EvidenceState): readonly AppliedEffect[] {
+  return state.effects.map((effect) => ({
+    operation: effect.operation,
+    account: effect.account,
+    target: effect.target,
+    parent: typeof effect.detail["thread_ts"] === "string" ? effect.detail["thread_ts"] : null,
+    body: typeof effect.detail["text"] === "string" ? effect.detail["text"] : null,
+  }))
+}
+
+let hostToolCall = 0
+
+async function invokeHostTool(state: EvidenceState, sessionID: string, toolID: string, input: Readonly<Record<string, unknown>>): Promise<unknown> {
+  assert.ok(state.toolDomain !== undefined, "the wrapper captured the host tool registry")
+  const registered = await state.toolDomain.list()
+  const entry = registered.find((tool) => tool.id === toolID)
+  assert.ok(entry !== undefined, `the host exposes the raw tool ${toolID}`)
+  hostToolCall += 1
+  return entry.execute(input, {
+    sessionID,
+    agent: "build",
+    messageID: "msg_installed_evidence",
+    id: `call_installed_${hostToolCall}`,
+    signal: new AbortController().signal,
+    progress: async () => undefined,
+    tool: {
+      call: () => {
+        throw new Error("synthetic Slack tools call no other tool")
+      },
+    },
+  })
+}
+
 function expectedPostWorkspace(ws: SlackWorkspace, channelId: string, text: string, ts: string, threadTs?: string): SlackWorkspace {
   const copy = structuredClone(ws)
   copy.channels[channelId]!.messages.push({
@@ -605,55 +760,96 @@ test("installed package keeps public search links, permalink viewing and alias r
     assert.equal((state.mcpServers.get("slack-acme") as { readonly url?: string }).url, "https://mcp.slack.com/mcp")
     assert.equal((state.mcpServers.get("slack-acmehome") as { readonly url?: string }).url, "https://mcp.slack.com/mcp")
 
-    // The per-alias Slack MCP public-search fixture validates its query and returns a public root and threaded reply.
-    const searched = calledMcp(state, "acme", "slack_search_public", { query: "queue migration in:public" }) as {
-      readonly output: { readonly messages: readonly { readonly ts: string; readonly permalink: string; readonly thread_ts?: string }[] }
+    assert.deepEqual(outboundWrites(state), [])
+    assert.deepEqual(appliedEffects(state), [])
+    assert.ok(state.toolDomain !== undefined, "the wrapper captured the host tool registry")
+    const rawToolIds = (await state.toolDomain.list())
+      .map((tool) => tool.id)
+      .filter((id) => id.startsWith("slack-acme"))
+      .sort()
+    assert.deepEqual(
+      rawToolIds,
+      [
+        "slack-acme_slack_read_channel",
+        "slack-acme_slack_read_thread",
+        "slack-acme_slack_search_public",
+        "slack-acmehome_slack_read_channel",
+        "slack-acmehome_slack_read_thread",
+        "slack-acmehome_slack_search_public",
+      ],
+      "the host exposes each alias's synthetic Slack MCP tools under its own namespace",
+    )
+
+    // Exercise the host-facing raw public search tool through its registered method, with exact per-alias permission rules.
+    const scopedSession = await newSession(opened.host, opened.location, [
+      { action: "slack-acme_slack_search_public", resource: "*", effect: "allow" },
+      { action: "slack-acmehome_slack_search_public", resource: "*", effect: "deny" },
+    ])
+    const mcpBeforeDenied = state.mcpCalls.length
+    await assert.rejects(
+      () => invokeHostTool(state, scopedSession, "slack-acmehome_slack_search_public", { query: PUBLIC_SEARCH_QUERY }),
+      /permission|denied/i,
+      "a session's deny rule blocks the other alias's raw public search tool",
+    )
+    assert.equal(state.mcpCalls.length, mcpBeforeDenied, "the denied raw tool never reaches the synthetic MCP server")
+    const searched = (await invokeHostTool(state, scopedSession, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
+      readonly output: {
+        readonly ok: boolean
+        readonly messages: readonly { readonly ts: string; readonly user: string; readonly text: string; readonly permalink: string; readonly thread_ts?: string }[]
+      }
     }
+    assert.equal(searched.output.ok, true)
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acme",
       alias: "acme",
       tool: "slack_search_public",
-      arguments: { query: "queue migration in:public" },
+      arguments: { query: PUBLIC_SEARCH_QUERY },
     })
+    assert.equal(searched.output.messages.length, 2)
     const rootLink = parsePermalink(searched.output.messages[0]!.permalink)
     const replyLink = parsePermalink(searched.output.messages[1]!.permalink)
     assert.deepEqual(rootLink, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: ROOT_TS, threadTs: ROOT_TS, cid: null })
     assert.deepEqual(replyLink, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL })
-    assert.equal(searched.output.messages[1]!.thread_ts, ROOT_TS)
-    const homeSearch = calledMcp(state, "acmehome", "slack_search_public", { query: "queue migration in:public" }) as {
+    assert.equal(searched.output.messages[1]!.thread_ts, rootLink.ts)
+    assert.equal(replyLink.channel, rootLink.channel)
+    assert.equal(replyLink.threadTs, rootLink.ts)
+
+    const homeSearch = (await invokeHostTool(state, sessionID, "slack-acmehome_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
       readonly output: { readonly messages: readonly { readonly permalink: string }[] }
     }
-    assert.deepEqual(parsePermalink(homeSearch.output.messages[0]!.permalink), {
-      host: "acmehome.slack.com",
-      channel: HOME_CHANNEL,
-      ts: "1795082000.000100",
-      threadTs: "1795082000.000100",
-      cid: null,
-    }, "the other alias's search tool resolves its own workspace")
-
-    // Installed RPC search over the public thread forwards the viewer's query and repairs a contradictory permalink.
-    const mentions = okOutput<{
-      readonly owner: { readonly id: string }
-      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
-    }>(
-      await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
-      "installed mentions_list",
-    )
-    assert.equal(mentions.owner.id, "slack:U0AAANA001", "the search runs as the intended workspace viewer")
-    const searchCall = state.httpCalls.find((call) => call.alias === "acme" && call.method === "assistant.search.context")
-    assert.ok(searchCall !== undefined)
-    assert.equal(searchCall.params["query"], "<@U0AAANA001>", "the search query is the intended viewer's user id")
+    assert.deepEqual(state.mcpCalls.at(-1), {
+      server: "slack-acmehome",
+      alias: "acmehome",
+      tool: "slack_search_public",
+      arguments: { query: PUBLIC_SEARCH_QUERY },
+    })
     assert.deepEqual(
-      mentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
-      [
-        [ `${ACME_CHANNEL}:${REPLY_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, `slack-thread:${ACME_CHANNEL}:${ROOT_TS}` ],
-        [ `${ACME_CHANNEL}:${SECOND_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: SECOND_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, `slack-thread:${ACME_CHANNEL}:${ROOT_TS}` ],
-      ],
-      "valid links keep identity and a contradictory cid is replaced by the verified workspace/channel/thread link",
+      parsePermalink(homeSearch.output.messages[0]!.permalink),
+      {
+        host: "acmehome.slack.com",
+        channel: HOME_CHANNEL,
+        ts: HOME_ROOT_TS,
+        threadTs: HOME_ROOT_TS,
+        cid: null,
+      },
+      "the other alias's registered search tool resolves its own workspace",
     )
 
-    // Opening the returned public thread permalink as the intended viewer.
-    const threadKey = `slack-thread:${ACME_CHANNEL}:${ROOT_TS}`
+    // Derive the intended viewer's thread identity from the exact link returned by the host-facing search tool.
+    const threadKey = `slack-thread:${replyLink.channel}:${replyLink.threadTs}`
+    const rawThread = (await invokeHostTool(state, sessionID, "slack-acme_slack_read_thread", {
+      channel_id: replyLink.channel,
+      message_ts: replyLink.threadTs,
+      limit: 100,
+    })) as {
+      readonly output: {
+        readonly messages: readonly { readonly ts: string; readonly thread_ts?: string; readonly permalink?: string; readonly text: string }[]
+      }
+    }
+    assert.ok(
+      rawThread.output.messages.some((message) => message.ts === UNLINKED_TS && message.thread_ts === undefined && message.permalink === undefined),
+      "the provider thread result contains a genuine unlinked reply",
+    )
     const thread = okOutput<{
       readonly owner: { readonly id: string }
       readonly events: readonly {
@@ -666,7 +862,7 @@ test("installed package keeps public search links, permalink viewing and alias r
     }>(
       await rpc(opened.host, opened.location, sessionID, "thread_read", {
         account: "acme",
-        scope: { channels: [ACME_CHANNEL] },
+        scope: { channels: [replyLink.channel] },
         fields: { thread: threadKey },
       }),
       "installed thread_read",
@@ -682,30 +878,77 @@ test("installed package keeps public search links, permalink viewing and alias r
       ]),
       [
         [
-          `${ACME_CHANNEL}:${ROOT_TS}`,
-          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: ROOT_TS, threadTs: ROOT_TS, cid: null },
+          `${replyLink.channel}:${rootLink.ts}`,
+          { host: "acme.slack.com", channel: replyLink.channel, ts: rootLink.ts, threadTs: replyLink.threadTs, cid: null },
           threadKey,
           "Root queue migration notes",
           [["slack:U0AAANA001", true]],
         ],
         [
-          `${ACME_CHANNEL}:${REPLY_TS}`,
-          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
+          `${replyLink.channel}:${replyLink.ts}`,
+          replyLink,
           threadKey,
           "<@U0AAANA001> Reply in the public thread",
           [["slack:U0AAKAI001", false]],
         ],
+        [
+          `${replyLink.channel}:${SECOND_TS}`,
+          { host: "acme.slack.com", channel: replyLink.channel, ts: SECOND_TS, threadTs: replyLink.threadTs, cid: ACME_CHANNEL },
+          threadKey,
+          "<@U0AAANA001> Link with a contradictory conversation query",
+          [["slack:U0AAKAI001", false]],
+        ],
+        [
+          `${replyLink.channel}:${THIRD_TS}`,
+          { host: "acme.slack.com", channel: replyLink.channel, ts: THIRD_TS, threadTs: replyLink.threadTs, cid: ACME_CHANNEL },
+          threadKey,
+          "<@U0AAANA001> Reply with no permalink supplied by search",
+          [["slack:U0AAKAI001", false]],
+        ],
       ],
-      "thread_read opens the intended public root and reply with independent workspace/channel/message/parent/reply checks",
+      "thread_read opens the intended public root and replies with independent workspace/channel/message/parent/reply checks and excludes the unlinked provider reply",
     )
+    assert.equal(thread.events.some((event) => event.external_id === `${replyLink.channel}:${UNLINKED_TS}`), false)
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acme",
       alias: "acme",
       tool: "slack_read_thread",
-      arguments: { channel_id: ACME_CHANNEL, message_ts: ROOT_TS, limit: 100 },
+      arguments: { channel_id: replyLink.channel, message_ts: replyLink.threadTs, limit: 100 },
     })
 
+    // mentions_list is separate: it reads the viewer's mentions and repairs the contradictory cid on the second reply.
+    const mentions = okOutput<{
+      readonly owner: { readonly id: string }
+      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
+    }>(
+      await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
+      "installed mentions_list",
+    )
+    assert.equal(mentions.owner.id, "slack:U0AAANA001", "the mentions read runs as the intended workspace viewer")
+    const searchCall = state.httpCalls.find((call) => call.alias === "acme" && call.method === "assistant.search.context")
+    assert.ok(searchCall !== undefined)
+    assert.equal(searchCall.params["query"], "<@U0AAANA001>", "the mentions query is the intended viewer's user id")
+    assert.equal(mentions.events.length, 3)
+    const expectedMentions = [
+      [`${ACME_CHANNEL}:${REPLY_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, threadKey],
+      [`${ACME_CHANNEL}:${SECOND_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: SECOND_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, threadKey],
+      [`${ACME_CHANNEL}:${THIRD_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: THIRD_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, threadKey],
+    ] as const
+    assert.deepEqual(
+      mentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
+      expectedMentions,
+      "valid links keep identity, a contradictory cid is repaired and an absent link gets the verified workspace/channel/thread canonical link",
+    )
+    const correctedLink = mentions.events[1]!.url
+    const fallbackLink = mentions.events[2]!.url
+    assert.equal(mentions.events[2]!.url, `https://acme.slack.com/archives/${ACME_CHANNEL}/p${THIRD_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`)
+    const readableByUrl = new Map(thread.events.map((event) => [event.url, event]))
+    assert.equal(readableByUrl.get(correctedLink)?.external_id, `${ACME_CHANNEL}:${SECOND_TS}`, "the corrected returned link opens its readable referenced reply")
+    assert.equal(readableByUrl.get(fallbackLink)?.external_id, `${ACME_CHANNEL}:${THIRD_TS}`, "the absent-link fallback opens its readable referenced reply")
+
     const before = workspaceSnapshot(state)
+    const writesBeforeControls = outboundWrites(state)
+    assert.deepEqual(writesBeforeControls, [])
     const preview = okOutput<{ readonly planId: string; readonly output: { readonly account: string; readonly channel_id: string; readonly thread_ts: string } }>(
       await rpc(opened.host, opened.location, sessionID, "plan_reply", {
         account: "acme",
@@ -715,12 +958,43 @@ test("installed package keeps public search links, permalink viewing and alias r
       "installed plan_reply",
     )
     assert.equal(preview.output.account, "acme")
-    assert.equal(preview.output.channel_id, ACME_CHANNEL)
-    assert.equal(preview.output.thread_ts, ROOT_TS)
+    assert.equal(preview.output.channel_id, replyLink.channel)
+    assert.equal(preview.output.thread_ts, replyLink.threadTs)
     assert.deepEqual(workspaceSnapshot(state), before, "opening a permalink preview changes no workspace state")
-    assert.deepEqual(state.effects, [])
+    assert.deepEqual(outboundWrites(state), writesBeforeControls, "a reply preview sends no outbound write")
+    assert.deepEqual(appliedEffects(state), [])
 
-    // Wrong alias, unlinked permalink and contradictory cid are refused before any write or read redirect.
+    const correctedPreview = okOutput<{ readonly planId: string; readonly output: { readonly account: string; readonly channel_id: string; readonly thread_ts: string } }>(
+      await rpc(opened.host, opened.location, sessionID, "plan_reply", {
+        account: "acme",
+        permalink: correctedLink,
+        text: "Open the corrected contradictory link as the intended viewer.",
+      }),
+      "installed plan_reply from the corrected mention link",
+    )
+    assert.equal(correctedPreview.output.account, "acme")
+    assert.equal(correctedPreview.output.channel_id, ACME_CHANNEL)
+    assert.equal(correctedPreview.output.thread_ts, ROOT_TS)
+    assert.deepEqual(workspaceSnapshot(state), before, "the corrected link preview changes no workspace state")
+    assert.deepEqual(outboundWrites(state), writesBeforeControls, "the corrected link preview sends no outbound write")
+    assert.deepEqual(appliedEffects(state), [])
+
+    const fallbackPreview = okOutput<{ readonly planId: string; readonly output: { readonly account: string; readonly channel_id: string; readonly thread_ts: string } }>(
+      await rpc(opened.host, opened.location, sessionID, "plan_reply", {
+        account: "acme",
+        permalink: fallbackLink,
+        text: "Open the absent-link fallback as the intended viewer.",
+      }),
+      "installed plan_reply from the absent-link fallback",
+    )
+    assert.equal(fallbackPreview.output.account, "acme")
+    assert.equal(fallbackPreview.output.channel_id, ACME_CHANNEL)
+    assert.equal(fallbackPreview.output.thread_ts, ROOT_TS)
+    assert.deepEqual(workspaceSnapshot(state), before, "the absent-link fallback preview changes no workspace state")
+    assert.deepEqual(outboundWrites(state), writesBeforeControls, "the absent-link fallback preview sends no outbound write")
+    assert.deepEqual(appliedEffects(state), [])
+
+    // Wrong alias, malformed URL, contradictory cid and another alias's thread are refused before any write or redirect.
     const wrongAlias = await rpc(opened.host, opened.location, sessionID, "plan_reply", {
       account: "acmehome",
       permalink: searched.output.messages[1]!.permalink,
@@ -746,9 +1020,10 @@ test("installed package keeps public search links, permalink viewing and alias r
     })
     assert.equal(wrongThread.ok, false, "thread_read refuses another alias's channel")
     assert.deepEqual(workspaceSnapshot(state), before, "refused permalink openings change no workspace state")
-    assert.deepEqual(state.effects, [])
+    assert.deepEqual(outboundWrites(state), writesBeforeControls, "refused permalink openings send no outbound write")
+    assert.deepEqual(appliedEffects(state), [])
 
-    // Revocation of the similar alias leaves the intended alias live and never redirects its requests.
+    // Revocation of the similar alias leaves exact nonempty results on the intended alias and never redirects.
     const revokePreview = okOutput<{ readonly planId: string }>(
       await rpc(opened.host, opened.location, sessionID, "plan_revoke", { account: "acmehome" }),
       "installed plan_revoke",
@@ -763,20 +1038,98 @@ test("installed package keeps public search links, permalink viewing and alias r
     const callsBeforeRevokedSearch = state.httpCalls.length
     const revokedReply = await rpc(opened.host, opened.location, sessionID, "plan_reply", {
       account: "acmehome",
-      permalink: `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p1795082060000200?thread_ts=1795082000.000100&cid=${HOME_CHANNEL}`,
+      permalink: `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p${HOME_REPLY_TS.replace(".", "")}?thread_ts=${HOME_ROOT_TS}&cid=${HOME_CHANNEL}`,
       text: "Revoked viewer.",
     })
     assert.equal(refusalCode(revokedReply, "revoked alias plan_reply"), "NEEDS_SIGN_IN")
-    assert.equal(
-      state.httpCalls.slice(callsBeforeRevokedSearch).some((call) => call.alias === "acmehome" && call.method === "chat.postMessage"),
-      false,
-      "a revoked alias never posts",
-    )
-    const liveMentions = okOutput<{ readonly events: readonly { readonly url: string }[] }>(
+    assert.equal(state.httpCalls.length, callsBeforeRevokedSearch, "the revoked alias reply attempt makes no Slack request and does not redirect")
+    const revokedMentions = await rpc(opened.host, opened.location, sessionID, "mentions_list", {
+      account: "acmehome",
+      source: "mentions",
+      since: SINCE,
+    })
+    assert.equal(refusalCode(revokedMentions, "revoked alias mentions_list"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeRevokedSearch, "the revoked alias mentions attempt makes no Slack request and does not redirect")
+    const liveMentions = okOutput<{
+      readonly owner: { readonly id: string }
+      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
+    }>(
       await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
       "live alias after revoking the similar alias",
     )
-    assert.equal(liveMentions.events.every((event) => parsePermalink(event.url).host === "acme.slack.com"), true)
+    assert.equal(liveMentions.owner.id, "slack:U0AAANA001")
+    assert.equal(liveMentions.events.length, 3, "the surviving alias returns its exact nonempty results")
+    assert.deepEqual(
+      liveMentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
+      expectedMentions,
+      "the surviving alias keeps its exact search links after the similar alias is revoked",
+    )
+    const liveSearch = (await invokeHostTool(state, sessionID, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
+      readonly output: { readonly messages: readonly { readonly permalink: string }[] }
+    }
+    assert.deepEqual(
+      liveSearch.output.messages.map((message) => parsePermalink(message.permalink)),
+      [rootLink, replyLink],
+      "the surviving alias's host-facing public search tool returns its exact links",
+    )
+    const callsAfterRevoke = state.httpCalls.slice(callsBeforeRevokedSearch)
+    assert.ok(callsAfterRevoke.length > 0)
+    assert.equal(callsAfterRevoke.every((call) => call.alias === "acme"), true, "no request after revocation uses or redirects to the revoked alias")
+    assert.deepEqual(outboundWrites(state), writesBeforeControls, "revocation and surviving reads send no outbound write")
+    assert.deepEqual(appliedEffects(state), [])
+    assert.deepEqual(workspaceSnapshot(state), before, "revocation and surviving reads change no workspace state")
+
+    // Reopen the real host over the same durable database and retained synthetic host state: alias isolation persists.
+    await opened.host.close()
+    opened = await openHost(work, state)
+    const restartSession = await newSession(opened.host, opened.location, allow)
+    await activate({ host: opened.host, sessionID: restartSession, state })
+    assert.equal(state.activationError, undefined, "restart activation succeeds")
+    assert.equal(state.revoked.has("acmehome"), true)
+    assert.equal(state.revoked.has("acme"), false)
+    const callsBeforeRestart = state.httpCalls.length
+    const restartedRevokedReply = await rpc(opened.host, opened.location, restartSession, "plan_reply", {
+      account: "acmehome",
+      permalink: `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p${HOME_REPLY_TS.replace(".", "")}?thread_ts=${HOME_ROOT_TS}&cid=${HOME_CHANNEL}`,
+      text: "Still revoked after restart.",
+    })
+    assert.equal(refusalCode(restartedRevokedReply, "restarted revoked alias plan_reply"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted revoked alias reply attempt makes no Slack request and does not redirect")
+    const restartedRevokedMentions = await rpc(opened.host, opened.location, restartSession, "mentions_list", {
+      account: "acmehome",
+      source: "mentions",
+      since: SINCE,
+    })
+    assert.equal(refusalCode(restartedRevokedMentions, "restarted revoked alias mentions_list"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted revoked alias mentions attempt makes no Slack request and does not redirect")
+    const restartedLiveMentions = okOutput<{
+      readonly owner: { readonly id: string }
+      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
+    }>(
+      await rpc(opened.host, opened.location, restartSession, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
+      "live alias after restarting with the similar alias revoked",
+    )
+    assert.equal(restartedLiveMentions.owner.id, "slack:U0AAANA001")
+    assert.equal(restartedLiveMentions.events.length, 3, "the restarted surviving alias returns its exact nonempty results")
+    assert.deepEqual(
+      restartedLiveMentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
+      expectedMentions,
+      "the restarted surviving alias keeps its exact links",
+    )
+    const restartedLiveSearch = (await invokeHostTool(state, restartSession, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
+      readonly output: { readonly messages: readonly { readonly permalink: string }[] }
+    }
+    assert.deepEqual(
+      restartedLiveSearch.output.messages.map((message) => parsePermalink(message.permalink)),
+      [rootLink, replyLink],
+      "the restarted surviving alias's host-facing public search tool returns its exact links",
+    )
+    const callsAfterRestart = state.httpCalls.slice(callsBeforeRestart)
+    assert.ok(callsAfterRestart.length > 0)
+    assert.equal(callsAfterRestart.every((call) => call.alias === "acme"), true, "no request after restart uses or redirects to the revoked alias")
+    assert.deepEqual(outboundWrites(state), writesBeforeControls, "restart and surviving reads send no outbound write")
+    assert.deepEqual(appliedEffects(state), [])
+    assert.deepEqual(workspaceSnapshot(state), before, "restart and surviving reads change no workspace state")
   } finally {
     if (opened !== undefined) await opened.host.close()
     globalThis.fetch = originalFetch
@@ -829,31 +1182,53 @@ test("installed package sends and replies once through RPC with decline, cancel,
     const approvedPlans: { readonly name: string; readonly planId: string; readonly receipt: unknown }[] = []
     const lostPlans: { readonly name: string; readonly planId: string }[] = []
     const initialHome = structuredClone(state.workspaces.acmehome)
+    const writeFor = (entry: (typeof actionCases)[number]): WriteCall => ({
+      alias: "acme",
+      method: "chat.postMessage",
+      target: ACME_CHANNEL,
+      parent: entry.expectedThread ?? null,
+      body: entry.expectedText,
+    })
+    const effectFor = (entry: (typeof actionCases)[number]): AppliedEffect => ({
+      operation: "chat.postMessage",
+      account: "acme",
+      target: ACME_CHANNEL,
+      parent: entry.expectedThread ?? null,
+      body: entry.expectedText,
+    })
 
     for (const entry of actionCases) {
       const beforePreview = workspaceSnapshot(state)
-      const effectsBeforePreview = state.effects.length
+      const writesBeforePreview = outboundWrites(state)
+      const effectsBeforePreview = appliedEffects(state)
+      const effectsLengthBeforePreview = state.effects.length
       const previewResult = await rpc(opened.host, opened.location, allowSession, entry.plan, entry.planInput)
       const preview = okOutput<{ readonly planId: string; readonly output: { readonly text: string } }>(previewResult, `${entry.plan} preview`)
       assert.equal(preview.output.text, entry.expectedText)
       assert.deepEqual(workspaceSnapshot(state), beforePreview, `${entry.name} preview changes no state`)
-      assert.equal(state.effects.length, effectsBeforePreview, `${entry.name} preview has no effect`)
+      assert.equal(state.effects.length, effectsLengthBeforePreview, `${entry.name} preview has no effect`)
+      assert.deepEqual(appliedEffects(state), effectsBeforePreview)
+      assert.deepEqual(outboundWrites(state), writesBeforePreview, `${entry.name} preview sends no outbound write`)
 
-      // Decline the real host permission ask; zero effect.
+      // Decline the real host permission ask; zero outbound write and zero effect.
       const declinedSession = await newSession(opened.host, opened.location, askRules(entry.commit))
       const declinedPromise = rpc(opened.host, opened.location, declinedSession, entry.commit, { planId: preview.planId })
       const declinedRequest = await waitPermission(opened.host, opened.location, declinedSession, `slack.${entry.commit}`)
       await opened.host.permission.reply({ sessionID: declinedSession, requestID: declinedRequest.id, decision: "reject", message: "declined by installed evidence" })
       const declined = await declinedPromise
       assert.equal(refusalCode(declined, `${entry.name} declined ask`), "PERMISSION_DENIED")
-      assert.equal(state.effects.length, effectsBeforePreview, `${entry.name} decline writes nothing`)
+      assert.equal(state.effects.length, effectsLengthBeforePreview, `${entry.name} decline writes nothing`)
+      assert.deepEqual(appliedEffects(state), effectsBeforePreview)
+      assert.deepEqual(outboundWrites(state), writesBeforePreview, `${entry.name} decline sends no outbound write`)
       assert.deepEqual(workspaceSnapshot(state), beforePreview)
 
-      // Cancel while the real host permission ask is pending; zero effect.
+      // Cancel while the real host permission ask is pending; zero outbound write and zero effect.
       const cancelledPreview = okOutput<{ readonly planId: string }>(
         await rpc(opened.host, opened.location, allowSession, entry.plan, entry.planInput),
         `${entry.plan} preview for cancellation`,
       )
+      assert.deepEqual(outboundWrites(state), writesBeforePreview, `${entry.name} cancellation preview sends no outbound write`)
+      assert.deepEqual(workspaceSnapshot(state), beforePreview)
       const cancelledSession = await newSession(opened.host, opened.location, askRules(entry.commit))
       const controller = new AbortController()
       const cancelledPromise = rpc(opened.host, opened.location, cancelledSession, entry.commit, { planId: cancelledPreview.planId }, { signal: controller.signal })
@@ -862,45 +1237,60 @@ test("installed package sends and replies once through RPC with decline, cancel,
       controller.abort()
       const cancelled = await cancelledPromise
       assert.equal(cancelled.ok, false, `${entry.name} cancellation refuses`)
-      assert.equal(state.effects.length, effectsBeforePreview, `${entry.name} cancellation writes nothing`)
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      assert.equal(state.effects.length, effectsLengthBeforePreview, `${entry.name} cancellation writes nothing`)
+      assert.deepEqual(appliedEffects(state), effectsBeforePreview)
+      assert.deepEqual(outboundWrites(state), writesBeforePreview, `${entry.name} cancellation sends no outbound write`)
       assert.deepEqual(workspaceSnapshot(state), beforePreview)
 
-      // Approved ask executes one write with exact account, target and state delta.
+      // Approved ask executes one exact outbound write and one exact applied effect.
       const approvedSession = await newSession(opened.host, opened.location, askRules(entry.commit))
       const beforeApproved = structuredClone(state.workspaces)
       const approvedPromise = rpc(opened.host, opened.location, approvedSession, entry.commit, { planId: preview.planId })
       const approvedRequest = await waitPermission(opened.host, opened.location, approvedSession, `slack.${entry.commit}`)
       await opened.host.permission.reply({ sessionID: approvedSession, requestID: approvedRequest.id, decision: "once" })
       const approved = okOutput<Record<string, unknown>>(await approvedPromise, `${entry.name} approved commit`)
-      assert.equal(state.effects.length, effectsBeforePreview + 1, `${entry.name} approved commit has one effect`)
+      const expectedWritesAfterApproved = [...writesBeforePreview, writeFor(entry)]
+      const expectedEffectsAfterApproved = [...effectsBeforePreview, effectFor(entry)]
+      assert.deepEqual(outboundWrites(state), expectedWritesAfterApproved, `${entry.name} approved commit sends exactly one intended outbound write`)
+      assert.equal(outboundWrites(state).length, writesBeforePreview.length + 1)
+      assert.equal(state.effects.length, effectsLengthBeforePreview + 1, `${entry.name} approved commit has one effect`)
+      assert.deepEqual(appliedEffects(state), expectedEffectsAfterApproved)
       const approvedEffect = state.effects.at(-1)!
-      assert.deepEqual(approvedEffect.operation, "chat.postMessage")
-      assert.equal(approvedEffect.account, "acme")
-      assert.equal(approvedEffect.target, ACME_CHANNEL)
-      assert.equal(approvedEffect.detail["thread_ts"], entry.expectedThread ?? null)
       assert.equal(approved["account"], "acme")
       assert.equal(approved["channel_id"], ACME_CHANNEL)
       assert.equal(approved["text"], entry.expectedText)
       assert.equal(approved["thread_ts"], entry.expectedThread ?? undefined)
       const postedTs = String(approved["ts"] ?? approvedEffect.detail["ts"])
+      assert.deepEqual(approvedEffect, {
+        operation: "chat.postMessage",
+        account: "acme",
+        target: ACME_CHANNEL,
+        detail: { ts: postedTs, thread_ts: entry.expectedThread ?? null, text: entry.expectedText },
+      })
       assert.deepEqual(
         state.workspaces.acme,
         expectedPostWorkspace(beforeApproved.acme, ACME_CHANNEL, entry.expectedText, postedTs, entry.expectedThread),
         `${entry.name} state delta is exactly the one intended message`,
       )
       assert.deepEqual(state.workspaces.acmehome, initialHome, `${entry.name} never redirects to the other workspace`)
-      assert.equal(state.effects.some((effect) => effect.account === "acmehome"), false)
+      assert.equal(outboundWrites(state).some((write) => write.alias === "acmehome" || write.target === HOME_CHANNEL), false)
 
       const replayResult = await rpc(opened.host, opened.location, allowSession, entry.commit, { planId: preview.planId })
       const replay = okOutput<Record<string, unknown>>(replayResult, `${entry.name} replay`)
       assert.deepEqual(replay, approved, `${entry.name} replay returns the first receipt`)
-      assert.equal(state.effects.length, effectsBeforePreview + 1, `${entry.name} replay adds no effect`)
+      assert.deepEqual(outboundWrites(state), expectedWritesAfterApproved, `${entry.name} replay sends no outbound write`)
+      assert.equal(state.effects.length, effectsLengthBeforePreview + 1, `${entry.name} replay adds no effect`)
+      assert.deepEqual(appliedEffects(state), expectedEffectsAfterApproved)
       assert.deepEqual(state.workspaces.acmehome, initialHome)
       approvedPlans.push({ name: entry.name, planId: preview.planId, receipt: approved })
 
-      // Lost provider response: Slack applies the write then the response is lost. One effect, uncertain plan used once.
+      // Lost provider response: Slack applies the write then the response is lost. Exact outbound write and effect, used once.
       const lostPreviewResult = await rpc(opened.host, opened.location, allowSession, entry.plan, entry.planInput)
       const lostPreview = okOutput<{ readonly planId: string; readonly output: { readonly text: string } }>(lostPreviewResult, `${entry.plan} preview for lost response`)
+      assert.equal(lostPreview.output.text, entry.expectedText)
+      assert.deepEqual(outboundWrites(state), expectedWritesAfterApproved, `${entry.name} lost-response preview sends no outbound write`)
+      assert.deepEqual(appliedEffects(state), expectedEffectsAfterApproved)
       const beforeLost = structuredClone(state.workspaces)
       state.loseNext = { alias: "acme", method: "chat.postMessage" }
       const lostSession = await newSession(opened.host, opened.location, askRules(entry.commit))
@@ -909,33 +1299,61 @@ test("installed package sends and replies once through RPC with decline, cancel,
       await opened.host.permission.reply({ sessionID: lostSession, requestID: lostRequest.id, decision: "once" })
       const lost = await lostPromise
       assert.equal(refusalCode(lost, `${entry.name} lost response`), "UNAVAILABLE")
-      assert.equal(state.effects.length, effectsBeforePreview + 2, `${entry.name} lost response applied one effect`)
+      const expectedWritesAfterLost = [...expectedWritesAfterApproved, writeFor(entry)]
+      const expectedEffectsAfterLost = [...expectedEffectsAfterApproved, effectFor(entry)]
+      assert.deepEqual(outboundWrites(state), expectedWritesAfterLost, `${entry.name} lost response sends exactly one attempted outbound write`)
+      assert.equal(outboundWrites(state).length, writesBeforePreview.length + 2)
+      assert.equal(state.effects.length, effectsLengthBeforePreview + 2, `${entry.name} lost response applied one effect`)
+      assert.deepEqual(appliedEffects(state), expectedEffectsAfterLost)
       const lostEffect = state.effects.at(-1)!
-      assert.equal(lostEffect.account, "acme")
-      assert.equal(lostEffect.target, ACME_CHANNEL)
-      assert.equal(lostEffect.detail["thread_ts"], entry.expectedThread ?? null)
       const lostTs = String(lostEffect.detail["ts"])
+      assert.deepEqual(lostEffect, {
+        operation: "chat.postMessage",
+        account: "acme",
+        target: ACME_CHANNEL,
+        detail: { ts: lostTs, thread_ts: entry.expectedThread ?? null, text: lostPreview.output.text },
+      })
       assert.deepEqual(
         state.workspaces.acme,
         expectedPostWorkspace(beforeLost.acme, ACME_CHANNEL, lostPreview.output.text, lostTs, entry.expectedThread),
         `${entry.name} lost response left exactly one applied message`,
       )
       assert.deepEqual(state.workspaces.acmehome, initialHome)
+      const afterLost = workspaceSnapshot(state)
       const lostRetry = await rpc(opened.host, opened.location, allowSession, entry.commit, { planId: lostPreview.planId })
       assert.equal(refusalCode(lostRetry, `${entry.name} lost plan retry`), "PLAN_USED")
-      assert.equal(state.effects.length, effectsBeforePreview + 2, `${entry.name} retry does not duplicate the write`)
+      assert.deepEqual(outboundWrites(state), expectedWritesAfterLost, `${entry.name} failed retry sends no outbound write`)
+      assert.equal(state.effects.length, effectsLengthBeforePreview + 2, `${entry.name} retry does not duplicate the write`)
+      assert.deepEqual(appliedEffects(state), expectedEffectsAfterLost)
+      assert.deepEqual(workspaceSnapshot(state), afterLost)
       lostPlans.push({ name: entry.name, planId: lostPreview.planId })
     }
 
-    // Wrong alias write cannot redirect to the other workspace or the intended channel.
+    const expectedFinalWrites = actionCases.flatMap((entry) => [writeFor(entry), writeFor(entry)])
+    const expectedFinalEffects = actionCases.flatMap((entry) => [effectFor(entry), effectFor(entry)])
+    assert.deepEqual(outboundWrites(state), expectedFinalWrites, "all previews, declines, cancellations, approvals, replays and lost responses produced exactly the four intended acme posts")
+    assert.equal(outboundWrites(state).length, 4)
+    assert.deepEqual(appliedEffects(state), expectedFinalEffects, "exactly four acme effects applied across send and reply")
+    assert.equal(state.effects.length, 4)
+    assert.deepEqual(state.workspaces.acmehome, initialHome)
+
+    // Wrong alias write cannot redirect to the other workspace or the intended channel, and sends no outbound write.
+    const writesBeforeWrong = outboundWrites(state)
+    const effectsBeforeWrong = appliedEffects(state)
+    const stateBeforeWrong = workspaceSnapshot(state)
     const wrongSend = await rpc(opened.host, opened.location, allowSession, "plan_send", {
       account: "acmehome",
       to: ACME_CHANNEL,
       text: "Wrong workspace target.",
     })
     assert.equal(refusalCode(wrongSend, "wrong alias plan_send"), "INPUT_INVALID")
+    assert.deepEqual(outboundWrites(state), writesBeforeWrong, "the wrong alias write attempt sends no outbound write")
+    assert.equal(outboundWrites(state).length, 4)
+    assert.deepEqual(appliedEffects(state), effectsBeforeWrong)
     assert.equal(state.effects.length, 4)
+    assert.deepEqual(workspaceSnapshot(state), stateBeforeWrong)
     assert.deepEqual(state.workspaces.acmehome, initialHome)
+    assert.equal(outboundWrites(state).some((write) => write.alias === "acmehome" || write.target === HOME_CHANNEL), false)
 
     // Reopen the real host over the same durable database and execution journal: receipts replay and uncertain plans stay used.
     await opened.host.close()
@@ -943,6 +1361,9 @@ test("installed package sends and replies once through RPC with decline, cancel,
     const reopenedSession = await newSession(opened.host, opened.location, allow)
     await activate({ host: opened.host, sessionID: reopenedSession, state })
     assert.equal(state.activationError, undefined, "reopen activation succeeds")
+    const writesBeforeReopenReplay = outboundWrites(state)
+    const effectsBeforeReopenReplay = appliedEffects(state)
+    const stateBeforeReopenReplay = workspaceSnapshot(state)
     for (const entry of approvedPlans) {
       const replayResult = await rpc(opened.host, opened.location, reopenedSession, entry.name === "send" ? "send" : "reply", { planId: entry.planId })
       const replay = okOutput<Record<string, unknown>>(replayResult, `${entry.name} replay after reopen`)
@@ -952,8 +1373,13 @@ test("installed package sends and replies once through RPC with decline, cancel,
       const retry = await rpc(opened.host, opened.location, reopenedSession, entry.name === "send" ? "send" : "reply", { planId: entry.planId })
       assert.equal(refusalCode(retry, `${entry.name} lost plan after reopen`), "PLAN_USED")
     }
+    assert.deepEqual(outboundWrites(state), writesBeforeReopenReplay, "reopen replays and refusals send no outbound write")
+    assert.deepEqual(outboundWrites(state), expectedFinalWrites)
     assert.equal(state.effects.length, 4, "reopen replay adds no effect")
+    assert.deepEqual(appliedEffects(state), effectsBeforeReopenReplay)
+    assert.deepEqual(workspaceSnapshot(state), stateBeforeReopenReplay)
     assert.deepEqual(state.workspaces.acmehome, initialHome, "reopen replay never redirects to the other workspace")
+    assert.equal(outboundWrites(state).some((write) => write.alias === "acmehome" || write.target === HOME_CHANNEL), false)
   } finally {
     if (opened !== undefined) await opened.host.close()
     globalThis.fetch = originalFetch
@@ -984,6 +1410,9 @@ test("installed activation errors propagate with zero model requests", { timeout
     )
     assert.notEqual(state.activationError, undefined)
     assert.equal(state.modelRequests, 0)
+    assert.deepEqual(state.httpCalls, [])
+    assert.deepEqual(outboundWrites(state), [])
+    assert.deepEqual(appliedEffects(state), [])
   } finally {
     if (opened !== undefined) await opened.host.close()
     if (previousXdg === undefined) delete process.env["XDG_DATA_HOME"]
