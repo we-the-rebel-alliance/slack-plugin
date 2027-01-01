@@ -4,8 +4,10 @@
  * This packs or takes a supplied tarball, installs the package in an isolated consumer, and loads the installed server
  * entry into the real embedded OpenCode 2.6.7 SDK host. The host is model-free: activation uses a queued,
  * `resume: false` input and the wrapper asserts zero model requests. Slack HTTP and MCP are synthetic and captured in
- * memory; no test sends a Slack or model request. The repository pins plugin-contract v0.8.3, whose kit host queues
- * activation without `resume: false` and swallows activation errors, so this evidence runs the embedded SDK directly.
+ * memory; no test sends a Slack or model request. The synthetic MCP transport binds a per-alias synthetic credential and
+ * models sign-in refusal in isolation; it is not a live Slack viewer or a live-provider run. The repository pins
+ * plugin-contract v0.8.3, whose kit host queues activation without `resume: false` and swallows activation errors, so
+ * this evidence runs the embedded SDK directly.
  * The model-backed conformance path in `pack.test.ts` stays as it is, including its warnings and failures.
  *
  * Supply an already built tarball with `SLACK_PLUGIN_TGZ=/path/to/slack-plugin-0.0.17.tgz`; otherwise it packs an
@@ -37,6 +39,27 @@ const HOME_ROOT_TS = "1795082000.000100"
 const HOME_REPLY_TS = "1795082060.000200"
 const WORKSPACE_ALIASES = ["acme", "acmehome"] as const
 const PUBLIC_SEARCH_QUERY = "queue migration in:public"
+const ACME_ROOT_URL = `https://acme.slack.com/archives/${ACME_CHANNEL}/p${ROOT_TS.replace(".", "")}`
+const ACME_REPLY_URL = `https://acme.slack.com/archives/${ACME_CHANNEL}/p${REPLY_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`
+const ACME_SECOND_URL = `https://acme.slack.com/archives/${ACME_CHANNEL}/p${SECOND_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`
+const ACME_THIRD_URL = `https://acme.slack.com/archives/${ACME_CHANNEL}/p${THIRD_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`
+const ACME_SECOND_CONTRADICTORY_URL = `https://acme.slack.com/archives/${ACME_CHANNEL}/p${SECOND_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${HOME_CHANNEL}`
+const HOME_ROOT_URL = `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p${HOME_ROOT_TS.replace(".", "")}`
+const HOME_REPLY_URL = `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p${HOME_REPLY_TS.replace(".", "")}?thread_ts=${HOME_ROOT_TS}&cid=${HOME_CHANNEL}`
+const EXPECTED_ACME_SEARCH_OUTPUT = {
+  ok: true,
+  messages: [
+    { ts: ROOT_TS, user: "U0AAANA001", user_name: "Ana Silva", text: "Root queue migration notes", permalink: ACME_ROOT_URL },
+    { ts: REPLY_TS, user: "U0AAKAI001", user_name: "Kai Mensah", text: "<@U0AAANA001> Reply in the public thread", thread_ts: ROOT_TS, permalink: ACME_REPLY_URL },
+  ],
+} as const
+const EXPECTED_HOME_SEARCH_OUTPUT = {
+  ok: true,
+  messages: [
+    { ts: HOME_ROOT_TS, user: "U0AAAHOME01", user_name: "Ana Home", text: "Home root", permalink: HOME_ROOT_URL },
+    { ts: HOME_REPLY_TS, user: "U0AAKAI001", user_name: "Kai Mensah", text: "Home reply", thread_ts: HOME_ROOT_TS, permalink: HOME_REPLY_URL },
+  ],
+} as const
 
 function run(command: string, args: readonly string[], cwd: string): string {
   return execFileSync(command, [...args], { cwd, encoding: "utf8", env: { ...process.env, npm_config_update_notifier: "false" } })
@@ -251,7 +274,7 @@ function workspaceState(alias: "acme" | "acmehome"): SlackWorkspace {
           author_user_id: "U0AAKAI001",
           author_name: "Kai Mensah",
           content: "<@U0AAANA001> Reply in the public thread",
-          permalink: `https://acme.slack.com/archives/${ACME_CHANNEL}/p${REPLY_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`,
+          permalink: ACME_REPLY_URL,
         },
         {
           channel_id: ACME_CHANNEL,
@@ -260,7 +283,7 @@ function workspaceState(alias: "acme" | "acmehome"): SlackWorkspace {
           author_user_id: "U0AAKAI001",
           author_name: "Kai Mensah",
           content: "<@U0AAANA001> Link with a contradictory conversation query",
-          permalink: `https://acme.slack.com/archives/${ACME_CHANNEL}/p${SECOND_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${HOME_CHANNEL}`,
+          permalink: ACME_SECOND_CONTRADICTORY_URL,
         },
         {
           channel_id: ACME_CHANNEL,
@@ -477,6 +500,27 @@ function createWrapper(state: EvidenceState, control: WrapperControl = {}): unkn
           get: async () => undefined,
           transform: async () => ({ dispose: async () => undefined }),
         }
+        // Synthetic per-alias auth binding models the host's MCP sign-in status without contacting Slack; this is not a
+        // live viewer. A revoked, missing or misbound synthetic credential refuses before any synthetic MCP call.
+        const assertSyntheticAuth = async (alias: "acme" | "acmehome"): Promise<void> => {
+          if (!state.mcpServers.has(`slack-${alias}`)) {
+            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport has no registered MCP server for the ${alias} account`)
+          }
+          const active = await integration.connection.active(`slack-${alias}`)
+          const status = active !== null && typeof active === "object" ? (active as { readonly status?: { readonly status?: unknown } }).status?.status : undefined
+          if (active === undefined || status === "needs_auth") {
+            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport has no active sign-in for the ${alias} account`)
+          }
+          const resolved = await integration.connection.resolve(active)
+          const access = resolved !== null && typeof resolved === "object" ? (resolved as { readonly access?: unknown }).access : undefined
+          if (typeof access !== "string") {
+            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport could not resolve the ${alias} credential`)
+          }
+          const credentialAlias = state.aliasByToken.get(access)
+          if (credentialAlias !== alias) {
+            throw new Error(`ACCOUNT_MISMATCH: synthetic Slack transport credential for ${credentialAlias ?? "unknown"} cannot run the ${alias} tool`)
+          }
+        }
         const mcp = {
           list: async () => ({
             data: [...state.mcpServers.keys()].map((name) => ({
@@ -514,6 +558,7 @@ function createWrapper(state: EvidenceState, control: WrapperControl = {}): unkn
               input: { type: "object", additionalProperties: true },
               output: { type: "object", additionalProperties: true },
               execute: async (input: Readonly<Record<string, unknown>>, call: any) => {
+                await assertSyntheticAuth(alias)
                 await context.permission.assert({
                   sessionID: call.sessionID,
                   agent: call.agent,
@@ -655,21 +700,42 @@ interface ParsedPermalink {
   readonly cid: string | null
 }
 
-/** Independent Slack permalink parser for the evidence test, deliberately not the plugin's handler code. */
+/** Independent strict Slack permalink parser for the evidence test, deliberately not the plugin's handler code. */
 function parsePermalink(value: string): ParsedPermalink {
   const url = new URL(value)
   assert.equal(url.protocol, "https:")
+  assert.equal(url.username, "")
+  assert.equal(url.password, "")
+  assert.equal(url.port, "")
+  assert.equal(url.hash, "")
   const match = /^\/archives\/([CDG][A-Z0-9]{8,12})\/p(\d{10,17})$/.exec(url.pathname)
   assert.ok(match !== null, `permalink path is a Slack message: ${value}`)
   const digits = match[2]!
+  const channel = match[1]!
   const ts = `${digits.slice(0, -6)}.${digits.slice(-6)}`
-  const thread = url.searchParams.get("thread_ts")
+  const fields = new Map<string, string>()
+  if (url.search !== "") {
+    assert.ok(url.search.startsWith("?"), `permalink query is malformed: ${value}`)
+    for (const part of url.search.slice(1).split("&")) {
+      assert.match(part, /^(?:thread_ts|cid)=[^&=#?%+]+$/, `permalink query holds only unescaped Slack identity fields: ${value}`)
+      const split = part.indexOf("=")
+      const key = part.slice(0, split)
+      const fieldValue = part.slice(split + 1)
+      assert.equal(fields.has(key), false, `permalink repeats the query field ${key}: ${value}`)
+      fields.set(key, fieldValue)
+    }
+    assert.deepEqual([...fields.keys()].sort(), ["cid", "thread_ts"], `permalink query names exactly thread_ts and cid: ${value}`)
+    assert.match(fields.get("thread_ts")!, /^\d{10}\.\d{6}$/, `permalink thread_ts is malformed: ${value}`)
+    assert.match(fields.get("cid")!, /^[CDG][A-Z0-9]{8,12}$/, `permalink cid is malformed: ${value}`)
+    assert.equal(fields.get("cid"), channel, `permalink cid names another conversation: ${value}`)
+  }
+  const thread = fields.get("thread_ts")
   return {
     host: url.hostname,
-    channel: match[1]!,
+    channel,
     ts,
-    threadTs: thread === null || thread === ts ? ts : thread,
-    cid: url.searchParams.get("cid"),
+    threadTs: thread === undefined || thread === ts ? ts : thread,
+    cid: fields.get("cid") ?? null,
   }
 }
 
@@ -704,15 +770,23 @@ function appliedEffects(state: EvidenceState): readonly AppliedEffect[] {
   }))
 }
 
+function eventTime(ts: string): string {
+  return new Date(Number(ts.split(".")[0]) * 1000).toISOString()
+}
+
 let hostToolCall = 0
 
-async function invokeHostTool(state: EvidenceState, sessionID: string, toolID: string, input: Readonly<Record<string, unknown>>): Promise<unknown> {
+async function hostTool(state: EvidenceState, toolID: string): Promise<HostTool> {
   assert.ok(state.toolDomain !== undefined, "the wrapper captured the host tool registry")
   const registered = await state.toolDomain.list()
   const entry = registered.find((tool) => tool.id === toolID)
   assert.ok(entry !== undefined, `the host exposes the raw tool ${toolID}`)
+  return entry
+}
+
+async function invokeRegisteredHostTool(tool: HostTool, sessionID: string, input: Readonly<Record<string, unknown>>): Promise<unknown> {
   hostToolCall += 1
-  return entry.execute(input, {
+  return tool.execute(input, {
     sessionID,
     agent: "build",
     messageID: "msg_installed_evidence",
@@ -725,6 +799,10 @@ async function invokeHostTool(state: EvidenceState, sessionID: string, toolID: s
       },
     },
   })
+}
+
+async function invokeHostTool(state: EvidenceState, sessionID: string, toolID: string, input: Readonly<Record<string, unknown>>): Promise<unknown> {
+  return invokeRegisteredHostTool(await hostTool(state, toolID), sessionID, input)
 }
 
 function expectedPostWorkspace(ws: SlackWorkspace, channelId: string, text: string, ts: string, threadTs?: string): SlackWorkspace {
@@ -779,6 +857,19 @@ test("installed package keeps public search links, permalink viewing and alias r
       ],
       "the host exposes each alias's synthetic Slack MCP tools under its own namespace",
     )
+    for (const bad of [
+      `${ACME_REPLY_URL}&cid=${HOME_CHANNEL}`,
+      `${ACME_REPLY_URL}&cid=${ACME_CHANNEL}`,
+      `${ACME_REPLY_URL}&extra=1`,
+      `${ACME_REPLY_URL}&thread_ts=${ROOT_TS}`,
+      `${ACME_REPLY_URL.replace(ROOT_TS, "not-a-timestamp")}`,
+      `${ACME_REPLY_URL.replace(`cid=${ACME_CHANNEL}`, `cid=${HOME_CHANNEL}`)}`,
+      `${ACME_ROOT_URL}?thread_ts=${ROOT_TS}`,
+      `${ACME_ROOT_URL}?cid=${ACME_CHANNEL}`,
+      `${ACME_ROOT_URL}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}&extra=1`,
+    ]) {
+      assert.throws(() => parsePermalink(bad), /permalink/, `strict parser rejects repeated, extra or malformed query identities: ${bad}`)
+    }
 
     // Exercise the host-facing raw public search tool through its registered method, with exact per-alias permission rules.
     const scopedSession = await newSession(opened.host, opened.location, [
@@ -795,45 +886,66 @@ test("installed package keeps public search links, permalink viewing and alias r
     const searched = (await invokeHostTool(state, scopedSession, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
       readonly output: {
         readonly ok: boolean
-        readonly messages: readonly { readonly ts: string; readonly user: string; readonly text: string; readonly permalink: string; readonly thread_ts?: string }[]
+        readonly messages: readonly { readonly ts: string; readonly user: string; readonly user_name: string; readonly text: string; readonly permalink: string; readonly thread_ts?: string }[]
       }
     }
-    assert.equal(searched.output.ok, true)
+    assert.deepEqual(searched.output, EXPECTED_ACME_SEARCH_OUTPUT, "the acme search response has the exact unmodified root and reply identities, fields and URLs")
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acme",
       alias: "acme",
       tool: "slack_search_public",
       arguments: { query: PUBLIC_SEARCH_QUERY },
     })
-    assert.equal(searched.output.messages.length, 2)
-    const rootLink = parsePermalink(searched.output.messages[0]!.permalink)
-    const replyLink = parsePermalink(searched.output.messages[1]!.permalink)
+    const searchedRoot = searched.output.messages[0]!
+    const searchedReply = searched.output.messages[1]!
+    assert.equal(searchedRoot.permalink, ACME_ROOT_URL)
+    assert.equal(searchedReply.permalink, ACME_REPLY_URL)
+    assert.notEqual(searchedRoot.permalink, searchedReply.permalink)
+    const rootLink = parsePermalink(searchedRoot.permalink)
+    const replyLink = parsePermalink(searchedReply.permalink)
     assert.deepEqual(rootLink, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: ROOT_TS, threadTs: ROOT_TS, cid: null })
     assert.deepEqual(replyLink, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL })
-    assert.equal(searched.output.messages[1]!.thread_ts, rootLink.ts)
+    assert.equal(searchedRoot.ts, rootLink.ts)
+    assert.equal(searchedReply.ts, replyLink.ts)
+    assert.equal(searchedReply.thread_ts, rootLink.ts)
     assert.equal(replyLink.channel, rootLink.channel)
     assert.equal(replyLink.threadTs, rootLink.ts)
 
     const homeSearch = (await invokeHostTool(state, sessionID, "slack-acmehome_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
-      readonly output: { readonly messages: readonly { readonly permalink: string }[] }
+      readonly output: {
+        readonly ok: boolean
+        readonly messages: readonly { readonly ts: string; readonly user: string; readonly user_name: string; readonly text: string; readonly permalink: string; readonly thread_ts?: string }[]
+      }
     }
+    assert.deepEqual(homeSearch.output, EXPECTED_HOME_SEARCH_OUTPUT, "the acmehome search response has the exact unmodified root and reply identities, fields and URLs")
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acmehome",
       alias: "acmehome",
       tool: "slack_search_public",
       arguments: { query: PUBLIC_SEARCH_QUERY },
     })
+    const homeRoot = homeSearch.output.messages[0]!
+    const homeReply = homeSearch.output.messages[1]!
+    assert.equal(homeRoot.permalink, HOME_ROOT_URL)
+    assert.equal(homeReply.permalink, HOME_REPLY_URL)
+    assert.notEqual(homeRoot.permalink, homeReply.permalink)
+    const homeRootLink = parsePermalink(homeRoot.permalink)
+    const homeReplyLink = parsePermalink(homeReply.permalink)
     assert.deepEqual(
-      parsePermalink(homeSearch.output.messages[0]!.permalink),
-      {
-        host: "acmehome.slack.com",
-        channel: HOME_CHANNEL,
-        ts: HOME_ROOT_TS,
-        threadTs: HOME_ROOT_TS,
-        cid: null,
-      },
-      "the other alias's registered search tool resolves its own workspace",
+      homeRootLink,
+      { host: "acmehome.slack.com", channel: HOME_CHANNEL, ts: HOME_ROOT_TS, threadTs: HOME_ROOT_TS, cid: null },
+      "the other alias's registered search tool resolves its own root",
     )
+    assert.deepEqual(
+      homeReplyLink,
+      { host: "acmehome.slack.com", channel: HOME_CHANNEL, ts: HOME_REPLY_TS, threadTs: HOME_ROOT_TS, cid: HOME_CHANNEL },
+      "the other alias's registered search reply links to its own root",
+    )
+    assert.equal(homeRoot.ts, homeRootLink.ts)
+    assert.equal(homeReply.ts, homeReplyLink.ts)
+    assert.equal(homeReply.thread_ts, homeRootLink.ts)
+    const staleHomeSearch = await hostTool(state, "slack-acmehome_slack_search_public")
+    const staleAcmeSearch = await hostTool(state, "slack-acme_slack_search_public")
 
     // Derive the intended viewer's thread identity from the exact link returned by the host-facing search tool.
     const threadKey = `slack-thread:${replyLink.channel}:${replyLink.threadTs}`
@@ -857,7 +969,7 @@ test("installed package keeps public search links, permalink viewing and alias r
         readonly url: string | null
         readonly thread: string | null
         readonly text: string
-        readonly actors: readonly { readonly id?: string; readonly self?: boolean }[]
+        readonly actors: readonly { readonly id?: string; readonly name?: string; readonly self?: boolean }[]
       }[]
     }>(
       await rpc(opened.host, opened.location, sessionID, "thread_read", {
@@ -867,46 +979,51 @@ test("installed package keeps public search links, permalink viewing and alias r
       }),
       "installed thread_read",
     )
-    assert.equal(thread.owner.id, "slack:U0AAANA001", "the thread is read as the intended workspace viewer")
+    assert.deepEqual(thread.owner, { id: "slack:U0AAANA001", label: "Ana Silva" }, "the thread is read as the intended workspace viewer")
     assert.deepEqual(
       thread.events.map((event) => [
         event.external_id,
+        event.url,
         parsePermalink(event.url ?? ""),
         event.thread,
         event.text,
-        event.actors.map((actor) => [actor.id, actor.self === true]),
+        event.actors.map((actor) => [actor.id, actor.name, actor.self === true]),
       ]),
       [
         [
-          `${replyLink.channel}:${rootLink.ts}`,
-          { host: "acme.slack.com", channel: replyLink.channel, ts: rootLink.ts, threadTs: replyLink.threadTs, cid: null },
+          `${ACME_CHANNEL}:${ROOT_TS}`,
+          ACME_ROOT_URL,
+          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: ROOT_TS, threadTs: ROOT_TS, cid: null },
           threadKey,
           "Root queue migration notes",
-          [["slack:U0AAANA001", true]],
+          [["slack:U0AAANA001", "Ana Silva", true]],
         ],
         [
-          `${replyLink.channel}:${replyLink.ts}`,
-          replyLink,
+          `${ACME_CHANNEL}:${REPLY_TS}`,
+          ACME_REPLY_URL,
+          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
           threadKey,
           "<@U0AAANA001> Reply in the public thread",
-          [["slack:U0AAKAI001", false]],
+          [["slack:U0AAKAI001", "Kai Mensah", false]],
         ],
         [
-          `${replyLink.channel}:${SECOND_TS}`,
-          { host: "acme.slack.com", channel: replyLink.channel, ts: SECOND_TS, threadTs: replyLink.threadTs, cid: ACME_CHANNEL },
+          `${ACME_CHANNEL}:${SECOND_TS}`,
+          ACME_SECOND_URL,
+          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: SECOND_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
           threadKey,
           "<@U0AAANA001> Link with a contradictory conversation query",
-          [["slack:U0AAKAI001", false]],
+          [["slack:U0AAKAI001", "Kai Mensah", false]],
         ],
         [
-          `${replyLink.channel}:${THIRD_TS}`,
-          { host: "acme.slack.com", channel: replyLink.channel, ts: THIRD_TS, threadTs: replyLink.threadTs, cid: ACME_CHANNEL },
+          `${ACME_CHANNEL}:${THIRD_TS}`,
+          ACME_THIRD_URL,
+          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: THIRD_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
           threadKey,
           "<@U0AAANA001> Reply with no permalink supplied by search",
-          [["slack:U0AAKAI001", false]],
+          [["slack:U0AAKAI001", "Kai Mensah", false]],
         ],
       ],
-      "thread_read opens the intended public root and replies with independent workspace/channel/message/parent/reply checks and excludes the unlinked provider reply",
+      "thread_read opens the intended public root and replies with exact unmodified URLs, independent identities and viewer authorship, excluding the unlinked provider reply",
     )
     assert.equal(thread.events.some((event) => event.external_id === `${replyLink.channel}:${UNLINKED_TS}`), false)
     assert.deepEqual(state.mcpCalls.at(-1), {
@@ -918,30 +1035,99 @@ test("installed package keeps public search links, permalink viewing and alias r
 
     // mentions_list is separate: it reads the viewer's mentions and repairs the contradictory cid on the second reply.
     const mentions = okOutput<{
-      readonly owner: { readonly id: string }
-      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
+      readonly owner: { readonly id: string; readonly label: string }
+      readonly events: readonly {
+        readonly source: string
+        readonly account: string
+        readonly external_id: string
+        readonly kind: string
+        readonly occurred_at: string
+        readonly thread: string | null
+        readonly actors: readonly { readonly role: string; readonly id: string; readonly name?: string; readonly self?: boolean }[]
+        readonly title: string
+        readonly text: string
+        readonly url: string | null
+        readonly labels: readonly string[]
+        readonly ids?: Readonly<Record<string, string | number>>
+        readonly hash: string
+      }[]
     }>(
       await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
       "installed mentions_list",
     )
-    assert.equal(mentions.owner.id, "slack:U0AAANA001", "the mentions read runs as the intended workspace viewer")
+    assert.deepEqual(mentions.owner, { id: "slack:U0AAANA001", label: "Ana Silva" }, "the mentions read runs as the intended workspace viewer")
     const searchCall = state.httpCalls.find((call) => call.alias === "acme" && call.method === "assistant.search.context")
     assert.ok(searchCall !== undefined)
     assert.equal(searchCall.params["query"], "<@U0AAANA001>", "the mentions query is the intended viewer's user id")
     assert.equal(mentions.events.length, 3)
+    const mentionFields = (event: (typeof mentions.events)[number]) => ({
+      source: event.source,
+      account: event.account,
+      external_id: event.external_id,
+      kind: event.kind,
+      occurred_at: event.occurred_at,
+      thread: event.thread,
+      actors: event.actors,
+      title: event.title,
+      text: event.text,
+      url: event.url,
+      labels: event.labels,
+      ids: event.ids,
+    })
     const expectedMentions = [
-      [`${ACME_CHANNEL}:${REPLY_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, threadKey],
-      [`${ACME_CHANNEL}:${SECOND_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: SECOND_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, threadKey],
-      [`${ACME_CHANNEL}:${THIRD_TS}`, { host: "acme.slack.com", channel: ACME_CHANNEL, ts: THIRD_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL }, threadKey],
+      {
+        source: "mentions",
+        account: "acme",
+        external_id: `${ACME_CHANNEL}:${REPLY_TS}`,
+        kind: "message",
+        occurred_at: eventTime(REPLY_TS),
+        thread: threadKey,
+        actors: [{ role: "from", id: "slack:U0AAKAI001", name: "Kai Mensah" }],
+        title: "<@U0AAANA001> Reply in the public thread",
+        text: "<@U0AAANA001> Reply in the public thread",
+        url: ACME_REPLY_URL,
+        labels: ["mention", "channel", `channel:${ACME_CHANNEL}`, "thread-reply"],
+        ids: { channel_id: ACME_CHANNEL, ts: REPLY_TS },
+      },
+      {
+        source: "mentions",
+        account: "acme",
+        external_id: `${ACME_CHANNEL}:${SECOND_TS}`,
+        kind: "message",
+        occurred_at: eventTime(SECOND_TS),
+        thread: threadKey,
+        actors: [{ role: "from", id: "slack:U0AAKAI001", name: "Kai Mensah" }],
+        title: "<@U0AAANA001> Link with a contradictory conversation query",
+        text: "<@U0AAANA001> Link with a contradictory conversation query",
+        url: ACME_SECOND_URL,
+        labels: ["mention", "channel", `channel:${ACME_CHANNEL}`, "thread-reply"],
+        ids: { channel_id: ACME_CHANNEL, ts: SECOND_TS },
+      },
+      {
+        source: "mentions",
+        account: "acme",
+        external_id: `${ACME_CHANNEL}:${THIRD_TS}`,
+        kind: "message",
+        occurred_at: eventTime(THIRD_TS),
+        thread: threadKey,
+        actors: [{ role: "from", id: "slack:U0AAKAI001", name: "Kai Mensah" }],
+        title: "<@U0AAANA001> Reply with no permalink supplied by search",
+        text: "<@U0AAANA001> Reply with no permalink supplied by search",
+        url: ACME_THIRD_URL,
+        labels: ["mention", "channel", `channel:${ACME_CHANNEL}`, "thread-reply"],
+        ids: { channel_id: ACME_CHANNEL, ts: THIRD_TS },
+      },
     ] as const
     assert.deepEqual(
-      mentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
+      mentions.events.map(mentionFields),
       expectedMentions,
-      "valid links keep identity, a contradictory cid is repaired and an absent link gets the verified workspace/channel/thread canonical link",
+      "valid links keep exact identities and fields, a contradictory cid is repaired and an absent link gets the verified workspace/channel/thread canonical link",
     )
+    for (const event of mentions.events) assert.match(event.hash, /^sha256:[0-9a-f]{64}$/)
     const correctedLink = mentions.events[1]!.url
     const fallbackLink = mentions.events[2]!.url
-    assert.equal(mentions.events[2]!.url, `https://acme.slack.com/archives/${ACME_CHANNEL}/p${THIRD_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`)
+    assert.equal(correctedLink, ACME_SECOND_URL)
+    assert.equal(fallbackLink, ACME_THIRD_URL)
     const readableByUrl = new Map(thread.events.map((event) => [event.url, event]))
     assert.equal(readableByUrl.get(correctedLink)?.external_id, `${ACME_CHANNEL}:${SECOND_TS}`, "the corrected returned link opens its readable referenced reply")
     assert.equal(readableByUrl.get(fallbackLink)?.external_id, `${ACME_CHANNEL}:${THIRD_TS}`, "the absent-link fallback opens its readable referenced reply")
@@ -1035,10 +1221,25 @@ test("installed package keeps public search links, permalink viewing and alias r
     assert.deepEqual(revoked.output, { account: "acmehome", revoked: true })
     assert.equal(state.revoked.has("acmehome"), true)
     assert.equal(state.revoked.has("acme"), false)
+    const assertRevokedRawSearchRefused = async (tool: HostTool, activeSession: string, label: string): Promise<void> => {
+      const mcpBefore = state.mcpCalls.length
+      const httpBefore = state.httpCalls.length
+      const effectsBefore = appliedEffects(state)
+      const writesBefore = outboundWrites(state)
+      await assert.rejects(
+        () => invokeRegisteredHostTool(tool, activeSession, { query: PUBLIC_SEARCH_QUERY }),
+        /NEEDS_SIGN_IN: synthetic Slack transport has no active sign-in for the acmehome account/,
+        label,
+      )
+      assert.equal(state.mcpCalls.length, mcpBefore, `${label}: no synthetic MCP call`)
+      assert.equal(state.httpCalls.length, httpBefore, `${label}: no Slack HTTP call or redirect`)
+      assert.deepEqual(appliedEffects(state), effectsBefore)
+      assert.deepEqual(outboundWrites(state), writesBefore)
+    }
     const callsBeforeRevokedSearch = state.httpCalls.length
     const revokedReply = await rpc(opened.host, opened.location, sessionID, "plan_reply", {
       account: "acmehome",
-      permalink: `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p${HOME_REPLY_TS.replace(".", "")}?thread_ts=${HOME_ROOT_TS}&cid=${HOME_CHANNEL}`,
+      permalink: HOME_REPLY_URL,
       text: "Revoked viewer.",
     })
     assert.equal(refusalCode(revokedReply, "revoked alias plan_reply"), "NEEDS_SIGN_IN")
@@ -1050,28 +1251,27 @@ test("installed package keeps public search links, permalink viewing and alias r
     })
     assert.equal(refusalCode(revokedMentions, "revoked alias mentions_list"), "NEEDS_SIGN_IN")
     assert.equal(state.httpCalls.length, callsBeforeRevokedSearch, "the revoked alias mentions attempt makes no Slack request and does not redirect")
-    const liveMentions = okOutput<{
-      readonly owner: { readonly id: string }
-      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
-    }>(
+    await assertRevokedRawSearchRefused(staleHomeSearch, sessionID, "revoked acmehome stale raw search handle before restart")
+    await assertRevokedRawSearchRefused(await hostTool(state, "slack-acmehome_slack_search_public"), sessionID, "revoked acmehome fresh raw search handle before restart")
+    const staleAcmeSearchResult = (await invokeRegisteredHostTool(staleAcmeSearch, sessionID, { query: PUBLIC_SEARCH_QUERY })) as typeof searched
+    assert.deepEqual(staleAcmeSearchResult.output, EXPECTED_ACME_SEARCH_OUTPUT, "the surviving alias's stale raw search handle returns its exact unmodified results")
+    const liveMentions = okOutput<typeof mentions>(
       await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
       "live alias after revoking the similar alias",
     )
-    assert.equal(liveMentions.owner.id, "slack:U0AAANA001")
+    assert.deepEqual(liveMentions.owner, mentions.owner)
     assert.equal(liveMentions.events.length, 3, "the surviving alias returns its exact nonempty results")
-    assert.deepEqual(
-      liveMentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
-      expectedMentions,
-      "the surviving alias keeps its exact search links after the similar alias is revoked",
-    )
-    const liveSearch = (await invokeHostTool(state, sessionID, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
-      readonly output: { readonly messages: readonly { readonly permalink: string }[] }
-    }
-    assert.deepEqual(
-      liveSearch.output.messages.map((message) => parsePermalink(message.permalink)),
-      [rootLink, replyLink],
-      "the surviving alias's host-facing public search tool returns its exact links",
-    )
+    assert.deepEqual(liveMentions.events, mentions.events, "every surviving alias mention result is exact and unchanged after revocation")
+    assert.deepEqual(liveMentions.events.map(mentionFields), expectedMentions)
+    const liveSearch = (await invokeHostTool(state, sessionID, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as typeof searched
+    assert.deepEqual(liveSearch.output, EXPECTED_ACME_SEARCH_OUTPUT, "the surviving alias's host-facing public search tool returns its exact unmodified root and reply results")
+    assert.deepEqual(liveSearch.output, searched.output)
+    assert.deepEqual(state.mcpCalls.at(-1), {
+      server: "slack-acme",
+      alias: "acme",
+      tool: "slack_search_public",
+      arguments: { query: PUBLIC_SEARCH_QUERY },
+    })
     const callsAfterRevoke = state.httpCalls.slice(callsBeforeRevokedSearch)
     assert.ok(callsAfterRevoke.length > 0)
     assert.equal(callsAfterRevoke.every((call) => call.alias === "acme"), true, "no request after revocation uses or redirects to the revoked alias")
@@ -1088,9 +1288,11 @@ test("installed package keeps public search links, permalink viewing and alias r
     assert.equal(state.revoked.has("acmehome"), true)
     assert.equal(state.revoked.has("acme"), false)
     const callsBeforeRestart = state.httpCalls.length
+    await assertRevokedRawSearchRefused(staleHomeSearch, restartSession, "revoked acmehome stale raw search handle after restart")
+    await assertRevokedRawSearchRefused(await hostTool(state, "slack-acmehome_slack_search_public"), restartSession, "revoked acmehome fresh raw search handle after restart")
     const restartedRevokedReply = await rpc(opened.host, opened.location, restartSession, "plan_reply", {
       account: "acmehome",
-      permalink: `https://acmehome.slack.com/archives/${HOME_CHANNEL}/p${HOME_REPLY_TS.replace(".", "")}?thread_ts=${HOME_ROOT_TS}&cid=${HOME_CHANNEL}`,
+      permalink: HOME_REPLY_URL,
       text: "Still revoked after restart.",
     })
     assert.equal(refusalCode(restartedRevokedReply, "restarted revoked alias plan_reply"), "NEEDS_SIGN_IN")
@@ -1102,28 +1304,23 @@ test("installed package keeps public search links, permalink viewing and alias r
     })
     assert.equal(refusalCode(restartedRevokedMentions, "restarted revoked alias mentions_list"), "NEEDS_SIGN_IN")
     assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted revoked alias mentions attempt makes no Slack request and does not redirect")
-    const restartedLiveMentions = okOutput<{
-      readonly owner: { readonly id: string }
-      readonly events: readonly { readonly external_id: string; readonly url: string; readonly thread: string | null }[]
-    }>(
+    const restartedLiveMentions = okOutput<typeof mentions>(
       await rpc(opened.host, opened.location, restartSession, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
       "live alias after restarting with the similar alias revoked",
     )
-    assert.equal(restartedLiveMentions.owner.id, "slack:U0AAANA001")
+    assert.deepEqual(restartedLiveMentions.owner, mentions.owner)
     assert.equal(restartedLiveMentions.events.length, 3, "the restarted surviving alias returns its exact nonempty results")
-    assert.deepEqual(
-      restartedLiveMentions.events.map((event) => [event.external_id, parsePermalink(event.url), event.thread]),
-      expectedMentions,
-      "the restarted surviving alias keeps its exact links",
-    )
-    const restartedLiveSearch = (await invokeHostTool(state, restartSession, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as {
-      readonly output: { readonly messages: readonly { readonly permalink: string }[] }
-    }
-    assert.deepEqual(
-      restartedLiveSearch.output.messages.map((message) => parsePermalink(message.permalink)),
-      [rootLink, replyLink],
-      "the restarted surviving alias's host-facing public search tool returns its exact links",
-    )
+    assert.deepEqual(restartedLiveMentions.events, mentions.events, "every restarted surviving alias mention result is exact and unchanged")
+    assert.deepEqual(restartedLiveMentions.events.map(mentionFields), expectedMentions)
+    const restartedLiveSearch = (await invokeHostTool(state, restartSession, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as typeof searched
+    assert.deepEqual(restartedLiveSearch.output, EXPECTED_ACME_SEARCH_OUTPUT, "the restarted surviving alias's host-facing public search tool returns its exact unmodified root and reply results")
+    assert.deepEqual(restartedLiveSearch.output, searched.output)
+    assert.deepEqual(state.mcpCalls.at(-1), {
+      server: "slack-acme",
+      alias: "acme",
+      tool: "slack_search_public",
+      arguments: { query: PUBLIC_SEARCH_QUERY },
+    })
     const callsAfterRestart = state.httpCalls.slice(callsBeforeRestart)
     assert.ok(callsAfterRestart.length > 0)
     assert.equal(callsAfterRestart.every((call) => call.alias === "acme"), true, "no request after restart uses or redirects to the revoked alias")
@@ -1158,7 +1355,7 @@ test("installed package sends and replies once through RPC with decline, cancel,
       { action: `slack.${commit}`, resource: "*", effect: "ask" },
     ]
     const replyText = "Public thread evidence reply."
-    const replyPermalink = `https://acme.slack.com/archives/${ACME_CHANNEL}/p${REPLY_TS.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`
+    const replyPermalink = ACME_REPLY_URL
 
     const actionCases = [
       {
