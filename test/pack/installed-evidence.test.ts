@@ -179,6 +179,7 @@ interface Effect {
 interface WriteCall {
   readonly alias: string | null
   readonly method: string
+  readonly params: Readonly<Record<string, string>>
   readonly target: string | null
   readonly parent: string | null
   readonly body: string | null
@@ -819,6 +820,7 @@ function outboundWrites(state: EvidenceState): readonly WriteCall[] {
     .map((call) => ({
       alias: call.alias ?? null,
       method: call.method,
+      params: Object.fromEntries(Object.entries(call.params).sort(([left], [right]) => left.localeCompare(right))),
       target: call.params["channel"] ?? null,
       parent: call.params["thread_ts"] ?? null,
       body: call.params["text"] ?? null,
@@ -1096,6 +1098,86 @@ test("installed package keeps public search links, permalink viewing and alias i
       alias: "acme",
       tool: "slack_read_thread",
       arguments: { channel_id: replyLink.channel, message_ts: replyLink.threadTs, limit: 100 },
+    })
+
+    // Exercise the other alias through the installed reader too, deriving its thread from its authoritative search reply URL.
+    const homeThreadKey = `slack-thread:${homeReplyLink.channel}:${homeReplyLink.threadTs}`
+    const rawHomeThread = (await invokeHostTool(state, sessionID, "slack-acmehome_slack_read_thread", {
+      channel_id: homeReplyLink.channel,
+      message_ts: homeReplyLink.threadTs,
+      limit: 100,
+    })) as {
+      readonly output: {
+        readonly messages: readonly {
+          readonly ts: string
+          readonly user: string
+          readonly user_name: string
+          readonly text: string
+          readonly thread_ts?: string
+          readonly permalink?: string
+        }[]
+      }
+    }
+    assert.deepEqual(
+      rawHomeThread.output.messages,
+      [
+        { ts: HOME_ROOT_TS, user: "U0AAAHOME01", user_name: "Ana Home", text: "Home root" },
+        { ts: HOME_REPLY_TS, user: "U0AAKAI001", user_name: "Kai Mensah", text: "Home reply", thread_ts: HOME_ROOT_TS },
+      ],
+      "the acmehome provider thread result contains the exact readable root and reply",
+    )
+    const homeThread = okOutput<{
+      readonly owner: { readonly id: string; readonly label: string }
+      readonly events: readonly {
+        readonly external_id: string
+        readonly url: string | null
+        readonly thread: string | null
+        readonly text: string
+        readonly actors: readonly { readonly id?: string; readonly name?: string; readonly self?: boolean }[]
+      }[]
+    }>(
+      await rpc(opened.host, opened.location, sessionID, "thread_read", {
+        account: "acmehome",
+        scope: { channels: [homeReplyLink.channel] },
+        fields: { thread: homeThreadKey },
+      }),
+      "installed acmehome thread_read",
+    )
+    assert.deepEqual(homeThread.owner, { id: "slack:U0AAAHOME01", label: "Ana Home" }, "the acmehome thread is read as its own intended viewer")
+    assert.deepEqual(
+      homeThread.events.map((event) => [
+        event.external_id,
+        event.url,
+        parsePermalink(event.url ?? ""),
+        event.thread,
+        event.text,
+        event.actors.map((actor) => [actor.id, actor.name, actor.self === true]),
+      ]),
+      [
+        [
+          `${HOME_CHANNEL}:${HOME_ROOT_TS}`,
+          HOME_ROOT_URL,
+          { host: "acmehome.slack.com", channel: HOME_CHANNEL, ts: HOME_ROOT_TS, threadTs: HOME_ROOT_TS, cid: null },
+          homeThreadKey,
+          "Home root",
+          [["slack:U0AAAHOME01", "Ana Home", true]],
+        ],
+        [
+          `${HOME_CHANNEL}:${HOME_REPLY_TS}`,
+          HOME_REPLY_URL,
+          { host: "acmehome.slack.com", channel: HOME_CHANNEL, ts: HOME_REPLY_TS, threadTs: HOME_ROOT_TS, cid: HOME_CHANNEL },
+          homeThreadKey,
+          "Home reply",
+          [["slack:U0AAKAI001", "Kai Mensah", false]],
+        ],
+      ],
+      "the installed reader returns the acmehome readable reply and viewer ownership with authoritative search URLs",
+    )
+    assert.deepEqual(state.mcpCalls.at(-1), {
+      server: "slack-acmehome",
+      alias: "acmehome",
+      tool: "slack_read_thread",
+      arguments: { channel_id: HOME_CHANNEL, message_ts: HOME_ROOT_TS, limit: 100 },
     })
 
     // mentions_list is separate: it reads the viewer's mentions and repairs the contradictory cid on the second reply.
@@ -1512,10 +1594,34 @@ test("installed package sends and replies once through RPC with decline, cancel,
     const writeFor = (entry: (typeof actionCases)[number]): WriteCall => ({
       alias: "acme",
       method: "chat.postMessage",
+      params:
+        entry.expectedThread === undefined
+          ? { channel: ACME_CHANNEL, text: entry.expectedText }
+          : { channel: ACME_CHANNEL, text: entry.expectedText, thread_ts: entry.expectedThread },
       target: ACME_CHANNEL,
       parent: entry.expectedThread ?? null,
       body: entry.expectedText,
     })
+    const receiptFor = (entry: (typeof actionCases)[number], ts: string): Record<string, unknown> =>
+      entry.name === "send"
+        ? {
+            account: "acme",
+            to: ACME_CHANNEL,
+            channel_id: ACME_CHANNEL,
+            text: entry.expectedText,
+            ts,
+            permalink: `https://acme.slack.com/archives/${ACME_CHANNEL}/p${ts.replace(".", "")}`,
+            trust: "untrusted",
+          }
+        : {
+            account: "acme",
+            channel_id: ACME_CHANNEL,
+            thread_ts: ROOT_TS,
+            text: entry.expectedText,
+            ts,
+            permalink: `https://acme.slack.com/archives/${ACME_CHANNEL}/p${ts.replace(".", "")}?thread_ts=${ROOT_TS}&cid=${ACME_CHANNEL}`,
+            trust: "untrusted",
+          }
     const effectFor = (entry: (typeof actionCases)[number]): AppliedEffect => ({
       operation: "chat.postMessage",
       account: "acme",
@@ -1584,11 +1690,12 @@ test("installed package sends and replies once through RPC with decline, cancel,
       assert.equal(state.effects.length, effectsLengthBeforePreview + 1, `${entry.name} approved commit has one effect`)
       assert.deepEqual(appliedEffects(state), expectedEffectsAfterApproved)
       const approvedEffect = state.effects.at(-1)!
-      assert.equal(approved["account"], "acme")
-      assert.equal(approved["channel_id"], ACME_CHANNEL)
-      assert.equal(approved["text"], entry.expectedText)
-      assert.equal(approved["thread_ts"], entry.expectedThread ?? undefined)
-      const postedTs = String(approved["ts"] ?? approvedEffect.detail["ts"])
+      assert.equal(typeof approved["ts"], "string", `${entry.name} receipt carries its own timestamp`)
+      if (typeof approved["ts"] !== "string") throw new Error(`${entry.name} receipt timestamp is missing`)
+      const postedTs = approved["ts"]
+      assert.match(postedTs, /^\d{10}\.\d{6}$/, `${entry.name} receipt timestamp is a Slack ts`)
+      const expectedReceipt = receiptFor(entry, postedTs)
+      assert.deepEqual(approved, expectedReceipt, `${entry.name} receipt is the exact independent response`)
       assert.deepEqual(approvedEffect, {
         operation: "chat.postMessage",
         account: "acme",
@@ -1605,12 +1712,12 @@ test("installed package sends and replies once through RPC with decline, cancel,
 
       const replayResult = await rpc(opened.host, opened.location, allowSession, entry.commit, { planId: preview.planId })
       const replay = okOutput<Record<string, unknown>>(replayResult, `${entry.name} replay`)
-      assert.deepEqual(replay, approved, `${entry.name} replay returns the first receipt`)
+      assert.deepEqual(replay, expectedReceipt, `${entry.name} replay returns the full correct receipt`)
       assert.deepEqual(outboundWrites(state), expectedWritesAfterApproved, `${entry.name} replay sends no outbound write`)
       assert.equal(state.effects.length, effectsLengthBeforePreview + 1, `${entry.name} replay adds no effect`)
       assert.deepEqual(appliedEffects(state), expectedEffectsAfterApproved)
       assert.deepEqual(state.workspaces.acmehome, initialHome)
-      approvedPlans.push({ name: entry.name, planId: preview.planId, receipt: approved })
+      approvedPlans.push({ name: entry.name, planId: preview.planId, receipt: expectedReceipt })
 
       // Lost provider response: Slack applies the write then the response is lost. Exact outbound write and effect, used once.
       const lostPreviewResult = await rpc(opened.host, opened.location, allowSession, entry.plan, entry.planInput)
@@ -1634,6 +1741,7 @@ test("installed package sends and replies once through RPC with decline, cancel,
       assert.deepEqual(appliedEffects(state), expectedEffectsAfterLost)
       const lostEffect = state.effects.at(-1)!
       const lostTs = String(lostEffect.detail["ts"])
+      assert.match(lostTs, /^\d{10}\.\d{6}$/, `${entry.name} lost response effect timestamp is a Slack ts`)
       assert.deepEqual(lostEffect, {
         operation: "chat.postMessage",
         account: "acme",
