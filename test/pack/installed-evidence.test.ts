@@ -4,10 +4,12 @@
  * This packs or takes a supplied tarball, installs the package in an isolated consumer, and loads the installed server
  * entry into the real embedded OpenCode 2.6.7 SDK host. The host is model-free: activation uses a queued,
  * `resume: false` input and the wrapper asserts zero model requests. Slack HTTP and MCP are synthetic and captured in
- * memory; no test sends a Slack or model request. The synthetic MCP transport binds a per-alias synthetic credential and
- * models sign-in refusal in isolation; it is not a live Slack viewer or a live-provider run. The repository pins
- * plugin-contract v0.8.3, whose kit host queues activation without `resume: false` and swallows activation errors, so
- * this evidence runs the embedded SDK directly.
+ * memory; no test sends a Slack or model request. The synthetic MCP transport binds a per-alias stored synthetic
+ * credential; missing connection is an explicit external credential removal, not the plugin's advisory status report.
+ * Under SDK 2.6.7 that report is in-memory and leaves active/resolve and the credential available, so this evidence is
+ * not a live viewer, plugin-side sign-out or live-provider run. The repository pins plugin-contract v0.8.3, whose kit
+ * host queues activation without `resume: false` and swallows activation errors, so this evidence runs the embedded SDK
+ * directly.
  * The model-backed conformance path in `pack.test.ts` stays as it is, including its warnings and failures.
  *
  * Supply an already built tarball with `SLACK_PLUGIN_TGZ=/path/to/slack-plugin-0.0.17.tgz`; otherwise it packs an
@@ -209,10 +211,41 @@ interface HostToolDomain {
   readonly list: () => Promise<readonly HostTool[]>
 }
 
+interface HostConnection {
+  readonly type: "credential"
+  readonly id: string
+  readonly label: string
+  readonly method: "oauth"
+}
+
+interface HostCredentialValue {
+  readonly type: "oauth"
+  readonly access: string
+  readonly metadata: { readonly account: string }
+}
+
+interface HostCredentialRecord {
+  readonly connection: HostConnection
+  readonly value: HostCredentialValue
+}
+
+interface StatusRequest {
+  readonly integrationID: string
+  readonly connection: unknown
+  readonly status: unknown
+}
+
+interface StatusReport {
+  readonly connection: unknown
+  readonly status: unknown
+}
+
 interface EvidenceState {
   readonly workspaces: Record<"acme" | "acmehome", SlackWorkspace>
   readonly aliasByToken: Map<string, string>
-  readonly revoked: Set<string>
+  readonly credentials: Map<"acme" | "acmehome", HostCredentialRecord>
+  readonly statusRequests: StatusRequest[]
+  readonly statusReports: Map<string, StatusReport>
   readonly httpCalls: HttpCall[]
   readonly mcpCalls: McpCall[]
   readonly effects: Effect[]
@@ -221,6 +254,23 @@ interface EvidenceState {
   modelRequests: number
   activationError: unknown
   loseNext: { readonly alias: string; readonly method: string } | undefined
+}
+
+function hostConnection(alias: "acme" | "acmehome"): HostConnection {
+  return { type: "credential", id: `credential-${alias}`, label: `Slack ${alias}`, method: "oauth" }
+}
+
+function hostConnectionKey(connection: unknown): string | undefined {
+  if (connection === null || typeof connection !== "object") return undefined
+  const record = connection as Readonly<Record<string, unknown>>
+  if (record["type"] === "credential" && typeof record["id"] === "string") return `credential:${record["id"]}`
+  if (record["type"] === "env" && typeof record["name"] === "string") return `env:${record["name"]}`
+  return undefined
+}
+
+function loseHostProviderSignIn(state: EvidenceState, alias: "acme" | "acmehome"): void {
+  // Explicit external host/provider event: the stored sign-in disappears. This is not the plugin's advisory status report.
+  state.credentials.delete(alias)
 }
 
 function workspaceState(alias: "acme" | "acmehome"): SlackWorkspace {
@@ -327,7 +377,15 @@ function freshState(): EvidenceState {
       [workspaces.acme.token, "acme"],
       [workspaces.acmehome.token, "acmehome"],
     ]),
-    revoked: new Set<string>(),
+    credentials: new Map([
+      ["acme", { connection: hostConnection("acme"), value: { type: "oauth", access: workspaces.acme.token, metadata: { account: "acme" } } }],
+      [
+        "acmehome",
+        { connection: hostConnection("acmehome"), value: { type: "oauth", access: workspaces.acmehome.token, metadata: { account: "acmehome" } } },
+      ],
+    ]),
+    statusRequests: [],
+    statusReports: new Map<string, StatusReport>(),
     httpCalls: [],
     mcpCalls: [],
     effects: [],
@@ -468,6 +526,8 @@ function createWrapper(state: EvidenceState, control: WrapperControl = {}): unkn
     id: installedPlugin.id,
     async setup(context: any) {
       try {
+        // The SDK integration service keeps connection status reports in memory for this host lifetime only.
+        state.statusReports.clear()
         if (context.session?.hook) await context.session.hook("model.request", () => { state.modelRequests += 1 })
         const options = control.options ?? { oauth: { client_id: "synthetic-slack-client" }, access: "all", accounts: { acme: {}, acmehome: {} } }
         const integration = {
@@ -475,46 +535,48 @@ function createWrapper(state: EvidenceState, control: WrapperControl = {}): unkn
             active: async (integrationID: string) => {
               const alias = aliasOfIntegration(integrationID)
               if (alias === undefined) return undefined
-              return {
-                type: "oauth",
-                id: `connection-${alias}`,
-                name: `Slack ${alias}`,
-                ...(state.revoked.has(alias) ? { status: { status: "needs_auth", message: "revoked for installed evidence" } } : {}),
-              }
+              const record = state.credentials.get(alias)
+              return record === undefined ? undefined : structuredClone(record.connection)
             },
-            resolve: async (connection: any) => {
-              const id = typeof connection?.id === "string" ? connection.id : ""
-              const alias = id.startsWith("connection-") ? id.slice("connection-".length) : undefined
-              if (alias === undefined || state.revoked.has(alias)) return undefined
-              const ws = state.workspaces[alias as "acme" | "acmehome"]
-              if (ws === undefined) return undefined
-              return { type: "oauth", access: ws.token, metadata: { account: alias } }
+            resolve: async (connection: unknown) => {
+              if (connection === null || typeof connection !== "object") return undefined
+              const record = connection as Readonly<Record<string, unknown>>
+              if (record["type"] !== "credential" || typeof record["id"] !== "string") return undefined
+              for (const credential of state.credentials.values()) {
+                if (credential.connection.id === record["id"]) return structuredClone(credential.value as unknown as Record<string, unknown>)
+              }
+              return undefined
             },
             status: async (input: any) => {
-              const alias = aliasOfIntegration(String(input?.integrationID ?? ""))
-              if (alias === undefined) return
-              if (input?.status?.status === "needs_auth") state.revoked.add(alias)
-              else state.revoked.delete(alias)
+              const integrationID = String(input?.integrationID ?? "")
+              const connection = input?.connection === undefined ? undefined : structuredClone(input.connection)
+              const status = input?.status === undefined ? undefined : structuredClone(input.status)
+              state.statusRequests.push({ integrationID, connection, status })
+              // Mirror SDK 2.6.7: status is advisory, in memory, and keyed by integration and connection identity.
+              // It neither removes the credential nor changes active()/resolve().
+              const key = `${integrationID}:${hostConnectionKey(connection) ?? "undefined"}`
+              if (status === undefined) state.statusReports.delete(key)
+              else state.statusReports.set(key, { connection, status })
             },
           },
           get: async () => undefined,
           transform: async () => ({ dispose: async () => undefined }),
         }
-        // Synthetic per-alias auth binding models the host's MCP sign-in status without contacting Slack; this is not a
-        // live viewer. A revoked, missing or misbound synthetic credential refuses before any synthetic MCP call.
+        // Synthetic per-alias auth binding mirrors the host's stored credential lookup without contacting Slack; it is
+        // not a live viewer, and an integration status report is advisory only. A missing or misbound stored credential
+        // refuses before any synthetic MCP call.
         const assertSyntheticAuth = async (alias: "acme" | "acmehome"): Promise<void> => {
           if (!state.mcpServers.has(`slack-${alias}`)) {
             throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport has no registered MCP server for the ${alias} account`)
           }
           const active = await integration.connection.active(`slack-${alias}`)
-          const status = active !== null && typeof active === "object" ? (active as { readonly status?: { readonly status?: unknown } }).status?.status : undefined
-          if (active === undefined || status === "needs_auth") {
-            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport has no active sign-in for the ${alias} account`)
+          if (active === undefined) {
+            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport has no active connection for the ${alias} account`)
           }
           const resolved = await integration.connection.resolve(active)
           const access = resolved !== null && typeof resolved === "object" ? (resolved as { readonly access?: unknown }).access : undefined
           if (typeof access !== "string") {
-            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport could not resolve the ${alias} credential`)
+            throw new Error(`NEEDS_SIGN_IN: synthetic Slack transport has no resolved credential for the ${alias} account`)
           }
           const credentialAlias = state.aliasByToken.get(access)
           if (credentialAlias !== alias) {
@@ -523,11 +585,14 @@ function createWrapper(state: EvidenceState, control: WrapperControl = {}): unkn
         }
         const mcp = {
           list: async () => ({
-            data: [...state.mcpServers.keys()].map((name) => ({
-              name,
-              integrationID: name,
-              status: { status: state.revoked.has(aliasOfIntegration(name) ?? "") ? "needs_auth" : "ready" },
-            })),
+            data: [...state.mcpServers.keys()].map((name) => {
+              const alias = aliasOfIntegration(name)
+              return {
+                name,
+                integrationID: name,
+                status: { status: alias !== undefined && state.credentials.has(alias) ? "ready" : "needs_auth" },
+              }
+            }),
           }),
           transform: async (edit: (editor: any) => void) => {
             edit({
@@ -818,7 +883,7 @@ function expectedPostWorkspace(ws: SlackWorkspace, channelId: string, text: stri
   return copy
 }
 
-test("installed package keeps public search links, permalink viewing and alias revocation isolated", { timeout: 120_000 }, async () => {
+test("installed package keeps public search links, permalink viewing and alias isolation under advisory status and missing host sign-in", { timeout: 120_000 }, async () => {
   const work = mkdtempSync(join(tmpdir(), "slack-installed-search-"))
   const previousXdg = process.env["XDG_DATA_HOME"]
   process.env["XDG_DATA_HOME"] = join(work, "data")
@@ -1209,26 +1274,89 @@ test("installed package keeps public search links, permalink viewing and alias r
     assert.deepEqual(outboundWrites(state), writesBeforeControls, "refused permalink openings send no outbound write")
     assert.deepEqual(appliedEffects(state), [])
 
-    // Revocation of the similar alias leaves exact nonempty results on the intended alias and never redirects.
+    // The plugin's revoke commit reports advisory needs_auth status; under SDK 2.6.7 semantics that is an in-memory
+    // report keyed by integration and connection identity. It does not withdraw the stored credential or make it unavailable.
+    const expectedHomeConnection = hostConnection("acmehome")
+    const expectedAcmeConnection = hostConnection("acme")
+    const statusRequestsBefore = state.statusRequests.length
+    const statusReportsBefore = state.statusReports.size
     const revokePreview = okOutput<{ readonly planId: string }>(
       await rpc(opened.host, opened.location, sessionID, "plan_revoke", { account: "acmehome" }),
       "installed plan_revoke",
     )
-    const revoked = okOutput<{ readonly output: { readonly account: string; readonly revoked: boolean } }>(
+    const revokeResult = okOutput<{ readonly output: { readonly account: string; readonly revoked: boolean } }>(
       await rpc(opened.host, opened.location, sessionID, "revoke", { planId: revokePreview.planId }),
       "installed revoke",
     )
-    assert.deepEqual(revoked.output, { account: "acmehome", revoked: true })
-    assert.equal(state.revoked.has("acmehome"), true)
-    assert.equal(state.revoked.has("acme"), false)
-    const assertRevokedRawSearchRefused = async (tool: HostTool, activeSession: string, label: string): Promise<void> => {
+    assert.deepEqual(revokeResult.output, { account: "acmehome", revoked: true })
+    assert.equal(state.statusRequests.length, statusRequestsBefore + 1)
+    const expectedStatusReport = { status: "needs_auth", message: "Slack sign-in revoked for this workspace alias. Sign in again." }
+    assert.deepEqual(
+      state.statusRequests.at(-1),
+      { integrationID: "slack-acmehome", connection: expectedHomeConnection, status: expectedStatusReport },
+      "the plugin's status report names the exact integration and connection identity",
+    )
+    assert.equal(state.statusReports.size, statusReportsBefore + 1)
+    assert.deepEqual(
+      state.statusReports.get("slack-acmehome:credential:credential-acmehome"),
+      { connection: expectedHomeConnection, status: expectedStatusReport },
+      "the advisory status is stored under the exact integration and connection identity",
+    )
+    assert.equal(state.statusReports.has("slack-acmehome:credential:credential-acme"), false)
+    assert.deepEqual(state.credentials.get("acmehome")?.connection, expectedHomeConnection)
+    assert.deepEqual(state.credentials.get("acme")?.connection, expectedAcmeConnection)
+    assert.equal(state.credentials.has("acmehome"), true, "an advisory report does not withdraw the stored credential")
+
+    const writesBeforeAdvisory = outboundWrites(state)
+    const effectsBeforeAdvisory = appliedEffects(state)
+    const stateBeforeAdvisory = workspaceSnapshot(state)
+    const advisoryHomeSearch = (await invokeHostTool(state, sessionID, "slack-acmehome_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as typeof homeSearch
+    assert.deepEqual(advisoryHomeSearch.output, EXPECTED_HOME_SEARCH_OUTPUT, "advisory status alone leaves direct public search available")
+    assert.deepEqual(state.mcpCalls.at(-1), {
+      server: "slack-acmehome",
+      alias: "acmehome",
+      tool: "slack_search_public",
+      arguments: { query: PUBLIC_SEARCH_QUERY },
+    })
+    const advisoryReplyPreview = okOutput<{ readonly planId: string; readonly output: { readonly account: string; readonly channel_id: string; readonly thread_ts: string } }>(
+      await rpc(opened.host, opened.location, sessionID, "plan_reply", {
+        account: "acmehome",
+        permalink: HOME_REPLY_URL,
+        text: "Advisory status only.",
+      }),
+      "installed plan_reply after advisory status",
+    )
+    assert.equal(advisoryReplyPreview.output.account, "acmehome")
+    assert.equal(advisoryReplyPreview.output.channel_id, HOME_CHANNEL)
+    assert.equal(advisoryReplyPreview.output.thread_ts, HOME_ROOT_TS)
+    const advisoryHomeMentions = okOutput<{ readonly owner: { readonly id: string; readonly label: string }; readonly events: readonly unknown[] }>(
+      await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acmehome", source: "mentions", since: SINCE }),
+      "installed mentions_list after advisory status",
+    )
+    assert.deepEqual(advisoryHomeMentions.owner, { id: "slack:U0AAAHOME01", label: "Ana Home" })
+    assert.equal(advisoryHomeMentions.events.length, 0)
+    assert.deepEqual(outboundWrites(state), writesBeforeAdvisory, "advisory status and available previews send no outbound write")
+    assert.deepEqual(appliedEffects(state), effectsBeforeAdvisory)
+    assert.deepEqual(workspaceSnapshot(state), stateBeforeAdvisory)
+
+    // Distinct explicit external event: the host/provider sign-in disappears. This removes the synthetic stored credential;
+    // it is not caused by, nor equivalent to, the plugin's advisory status report.
+    const callsBeforeLoss = state.httpCalls.length
+    const writesBeforeLoss = outboundWrites(state)
+    const effectsBeforeLoss = appliedEffects(state)
+    const stateBeforeLoss = workspaceSnapshot(state)
+    loseHostProviderSignIn(state, "acmehome")
+    assert.equal(state.credentials.has("acmehome"), false)
+    assert.equal(state.credentials.has("acme"), true)
+    assert.equal(state.statusReports.has("slack-acmehome:credential:credential-acmehome"), true, "the advisory report remains distinct from the external credential loss")
+    const assertMissingHomeSignInRefused = async (tool: HostTool, activeSession: string, label: string): Promise<void> => {
       const mcpBefore = state.mcpCalls.length
       const httpBefore = state.httpCalls.length
       const effectsBefore = appliedEffects(state)
       const writesBefore = outboundWrites(state)
       await assert.rejects(
         () => invokeRegisteredHostTool(tool, activeSession, { query: PUBLIC_SEARCH_QUERY }),
-        /NEEDS_SIGN_IN: synthetic Slack transport has no active sign-in for the acmehome account/,
+        /NEEDS_SIGN_IN: synthetic Slack transport has no active connection for the acmehome account/,
         label,
       )
       assert.equal(state.mcpCalls.length, mcpBefore, `${label}: no synthetic MCP call`)
@@ -1236,35 +1364,34 @@ test("installed package keeps public search links, permalink viewing and alias r
       assert.deepEqual(appliedEffects(state), effectsBefore)
       assert.deepEqual(outboundWrites(state), writesBefore)
     }
-    const callsBeforeRevokedSearch = state.httpCalls.length
-    const revokedReply = await rpc(opened.host, opened.location, sessionID, "plan_reply", {
+    await assertMissingHomeSignInRefused(staleHomeSearch, sessionID, "missing acmehome host sign-in stale raw search handle")
+    await assertMissingHomeSignInRefused(await hostTool(state, "slack-acmehome_slack_search_public"), sessionID, "missing acmehome host sign-in fresh raw search handle")
+    const missingReply = await rpc(opened.host, opened.location, sessionID, "plan_reply", {
       account: "acmehome",
       permalink: HOME_REPLY_URL,
-      text: "Revoked viewer.",
+      text: "Missing host sign-in.",
     })
-    assert.equal(refusalCode(revokedReply, "revoked alias plan_reply"), "NEEDS_SIGN_IN")
-    assert.equal(state.httpCalls.length, callsBeforeRevokedSearch, "the revoked alias reply attempt makes no Slack request and does not redirect")
-    const revokedMentions = await rpc(opened.host, opened.location, sessionID, "mentions_list", {
+    assert.equal(refusalCode(missingReply, "missing host sign-in plan_reply"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeLoss, "the missing-sign-in reply attempt makes no Slack request and does not redirect")
+    const missingMentions = await rpc(opened.host, opened.location, sessionID, "mentions_list", {
       account: "acmehome",
       source: "mentions",
       since: SINCE,
     })
-    assert.equal(refusalCode(revokedMentions, "revoked alias mentions_list"), "NEEDS_SIGN_IN")
-    assert.equal(state.httpCalls.length, callsBeforeRevokedSearch, "the revoked alias mentions attempt makes no Slack request and does not redirect")
-    await assertRevokedRawSearchRefused(staleHomeSearch, sessionID, "revoked acmehome stale raw search handle before restart")
-    await assertRevokedRawSearchRefused(await hostTool(state, "slack-acmehome_slack_search_public"), sessionID, "revoked acmehome fresh raw search handle before restart")
+    assert.equal(refusalCode(missingMentions, "missing host sign-in mentions_list"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeLoss, "the missing-sign-in mentions attempt makes no Slack request and does not redirect")
     const staleAcmeSearchResult = (await invokeRegisteredHostTool(staleAcmeSearch, sessionID, { query: PUBLIC_SEARCH_QUERY })) as typeof searched
     assert.deepEqual(staleAcmeSearchResult.output, EXPECTED_ACME_SEARCH_OUTPUT, "the surviving alias's stale raw search handle returns its exact unmodified results")
     const liveMentions = okOutput<typeof mentions>(
       await rpc(opened.host, opened.location, sessionID, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
-      "live alias after revoking the similar alias",
+      "live sibling alias after missing acmehome host sign-in",
     )
     assert.deepEqual(liveMentions.owner, mentions.owner)
-    assert.equal(liveMentions.events.length, 3, "the surviving alias returns its exact nonempty results")
-    assert.deepEqual(liveMentions.events, mentions.events, "every surviving alias mention result is exact and unchanged after revocation")
+    assert.equal(liveMentions.events.length, 3, "the surviving sibling alias returns its exact nonempty results")
+    assert.deepEqual(liveMentions.events, mentions.events, "every surviving sibling mention result is exact and unchanged")
     assert.deepEqual(liveMentions.events.map(mentionFields), expectedMentions)
     const liveSearch = (await invokeHostTool(state, sessionID, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as typeof searched
-    assert.deepEqual(liveSearch.output, EXPECTED_ACME_SEARCH_OUTPUT, "the surviving alias's host-facing public search tool returns its exact unmodified root and reply results")
+    assert.deepEqual(liveSearch.output, EXPECTED_ACME_SEARCH_OUTPUT, "the surviving sibling alias's host-facing public search tool returns its exact unmodified root and reply results")
     assert.deepEqual(liveSearch.output, searched.output)
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acme",
@@ -1272,48 +1399,51 @@ test("installed package keeps public search links, permalink viewing and alias r
       tool: "slack_search_public",
       arguments: { query: PUBLIC_SEARCH_QUERY },
     })
-    const callsAfterRevoke = state.httpCalls.slice(callsBeforeRevokedSearch)
-    assert.ok(callsAfterRevoke.length > 0)
-    assert.equal(callsAfterRevoke.every((call) => call.alias === "acme"), true, "no request after revocation uses or redirects to the revoked alias")
-    assert.deepEqual(outboundWrites(state), writesBeforeControls, "revocation and surviving reads send no outbound write")
-    assert.deepEqual(appliedEffects(state), [])
-    assert.deepEqual(workspaceSnapshot(state), before, "revocation and surviving reads change no workspace state")
+    const callsAfterLoss = state.httpCalls.slice(callsBeforeLoss)
+    assert.ok(callsAfterLoss.length > 0)
+    assert.equal(callsAfterLoss.every((call) => call.alias === "acme"), true, "no request after missing sign-in uses or redirects to acmehome")
+    assert.deepEqual(outboundWrites(state), writesBeforeLoss, "missing sign-in refusal and surviving reads send no outbound write")
+    assert.deepEqual(appliedEffects(state), effectsBeforeLoss)
+    assert.deepEqual(workspaceSnapshot(state), stateBeforeLoss, "missing sign-in refusal and surviving reads change no workspace state")
 
-    // Reopen the real host over the same durable database and retained synthetic host state: alias isolation persists.
+    // Reopen the real host over the same durable database and retained synthetic host store: the external credential
+    // loss persists, in-memory advisory status clears, and the sibling alias stays isolated.
     await opened.host.close()
     opened = await openHost(work, state)
     const restartSession = await newSession(opened.host, opened.location, allow)
     await activate({ host: opened.host, sessionID: restartSession, state })
     assert.equal(state.activationError, undefined, "restart activation succeeds")
-    assert.equal(state.revoked.has("acmehome"), true)
-    assert.equal(state.revoked.has("acme"), false)
+    assert.equal(state.credentials.has("acmehome"), false)
+    assert.equal(state.credentials.has("acme"), true)
+    assert.equal(state.statusReports.size, 0, "in-memory advisory status does not survive the host restart")
     const callsBeforeRestart = state.httpCalls.length
-    await assertRevokedRawSearchRefused(staleHomeSearch, restartSession, "revoked acmehome stale raw search handle after restart")
-    await assertRevokedRawSearchRefused(await hostTool(state, "slack-acmehome_slack_search_public"), restartSession, "revoked acmehome fresh raw search handle after restart")
-    const restartedRevokedReply = await rpc(opened.host, opened.location, restartSession, "plan_reply", {
+    await assertMissingHomeSignInRefused(staleHomeSearch, restartSession, "restarted missing acmehome host sign-in stale raw search handle")
+    await assertMissingHomeSignInRefused(await hostTool(state, "slack-acmehome_slack_search_public"), restartSession, "restarted missing acmehome host sign-in fresh raw search handle")
+    const restartedMissingReply = await rpc(opened.host, opened.location, restartSession, "plan_reply", {
       account: "acmehome",
       permalink: HOME_REPLY_URL,
-      text: "Still revoked after restart.",
+      text: "Still missing host sign-in after restart.",
     })
-    assert.equal(refusalCode(restartedRevokedReply, "restarted revoked alias plan_reply"), "NEEDS_SIGN_IN")
-    assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted revoked alias reply attempt makes no Slack request and does not redirect")
-    const restartedRevokedMentions = await rpc(opened.host, opened.location, restartSession, "mentions_list", {
+    assert.equal(refusalCode(restartedMissingReply, "restarted missing host sign-in plan_reply"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted missing-sign-in reply attempt makes no Slack request and does not redirect")
+    const restartedMissingMentions = await rpc(opened.host, opened.location, restartSession, "mentions_list", {
       account: "acmehome",
       source: "mentions",
       since: SINCE,
     })
-    assert.equal(refusalCode(restartedRevokedMentions, "restarted revoked alias mentions_list"), "NEEDS_SIGN_IN")
-    assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted revoked alias mentions attempt makes no Slack request and does not redirect")
+    assert.equal(refusalCode(restartedMissingMentions, "restarted missing host sign-in mentions_list"), "NEEDS_SIGN_IN")
+    assert.equal(state.httpCalls.length, callsBeforeRestart, "the restarted missing-sign-in mentions attempt makes no Slack request and does not redirect")
+    assert.equal(state.statusReports.size, 0, "refusal after restart does not rely on an advisory status report")
     const restartedLiveMentions = okOutput<typeof mentions>(
       await rpc(opened.host, opened.location, restartSession, "mentions_list", { account: "acme", source: "mentions", since: SINCE }),
-      "live alias after restarting with the similar alias revoked",
+      "live sibling alias after restarting with acmehome host sign-in missing",
     )
     assert.deepEqual(restartedLiveMentions.owner, mentions.owner)
-    assert.equal(restartedLiveMentions.events.length, 3, "the restarted surviving alias returns its exact nonempty results")
-    assert.deepEqual(restartedLiveMentions.events, mentions.events, "every restarted surviving alias mention result is exact and unchanged")
+    assert.equal(restartedLiveMentions.events.length, 3, "the restarted surviving sibling alias returns its exact nonempty results")
+    assert.deepEqual(restartedLiveMentions.events, mentions.events, "every restarted surviving sibling mention result is exact and unchanged")
     assert.deepEqual(restartedLiveMentions.events.map(mentionFields), expectedMentions)
     const restartedLiveSearch = (await invokeHostTool(state, restartSession, "slack-acme_slack_search_public", { query: PUBLIC_SEARCH_QUERY })) as typeof searched
-    assert.deepEqual(restartedLiveSearch.output, EXPECTED_ACME_SEARCH_OUTPUT, "the restarted surviving alias's host-facing public search tool returns its exact unmodified root and reply results")
+    assert.deepEqual(restartedLiveSearch.output, EXPECTED_ACME_SEARCH_OUTPUT, "the restarted surviving sibling alias's host-facing public search tool returns its exact unmodified root and reply results")
     assert.deepEqual(restartedLiveSearch.output, searched.output)
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acme",
@@ -1323,10 +1453,10 @@ test("installed package keeps public search links, permalink viewing and alias r
     })
     const callsAfterRestart = state.httpCalls.slice(callsBeforeRestart)
     assert.ok(callsAfterRestart.length > 0)
-    assert.equal(callsAfterRestart.every((call) => call.alias === "acme"), true, "no request after restart uses or redirects to the revoked alias")
-    assert.deepEqual(outboundWrites(state), writesBeforeControls, "restart and surviving reads send no outbound write")
-    assert.deepEqual(appliedEffects(state), [])
-    assert.deepEqual(workspaceSnapshot(state), before, "restart and surviving reads change no workspace state")
+    assert.equal(callsAfterRestart.every((call) => call.alias === "acme"), true, "no request after restart uses or redirects to acmehome")
+    assert.deepEqual(outboundWrites(state), writesBeforeLoss, "restart missing sign-in refusal and surviving reads send no outbound write")
+    assert.deepEqual(appliedEffects(state), effectsBeforeLoss)
+    assert.deepEqual(workspaceSnapshot(state), stateBeforeLoss, "restart missing sign-in refusal and surviving reads change no workspace state")
   } finally {
     if (opened !== undefined) await opened.host.close()
     globalThis.fetch = originalFetch
