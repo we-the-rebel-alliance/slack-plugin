@@ -18,13 +18,16 @@
  *   synthetic runtime does not expose mock MCP tools through the plugin's `ctx.tool.list`; those paths are proven by
  *   the direct adapter tests, the faithful registration harness and the packed 2.6.7 host.
  * - `revoke` is a host-local advisory status write, not a provider mutation. It deliberately has no `expectedEffects`
- *   entry; its stored host status, unchanged credential resolution, sibling alias and genuine external sign-out are
- *   proven against the real host state.
+ *   entry; its advisory status visible through the real OpenCode 2.6.7 SDK `integration.get`, its persisted synthetic
+ *   credential, sibling alias isolation and genuine external sign-out after credential removal and host restart are
+ *   proven for both `work` and `personal` against the real host SQLite credential store, without a real credential or
+ *   an in-memory resolver standing in for the SDK.
  * - Slack declares no `accounts_add` or `accounts_remove` methods; alias controls cover both static synthetic profiles.
  * - This fixture and its tests do not claim a generic `runConformance`/`t1` pass, a release qualification or real
  *   provider evidence.
  */
 import { readFileSync } from "node:fs"
+import { isDeepStrictEqual } from "node:util"
 import { fileURLToPath } from "node:url"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import { accountName } from "@we-the-rebel-alliance/plugin-contract/accounts"
@@ -831,7 +834,7 @@ export function slackAnswerAsk(ask: SyntheticAsk): SyntheticAskDecision {
     throw new Error(`INPUT_INVALID: the Slack fixture answers only slack.* asks, not ${String(ask["action"])}. Next step: pass a Slack action ask.`)
   }
   const resources = ask["resources"]
-  if (!Array.isArray(resources) || resources.some((resource) => typeof resource !== "string" || resource.trim() === "")) {
+  if (!Array.isArray(resources) || resources.length === 0 || resources.some((resource) => typeof resource !== "string" || resource.trim() === "")) {
     throw new Error("INPUT_INVALID: a Slack ask must list non-empty string resources. Next step: fix the permission ask.")
   }
   const probe = ask["probe"]
@@ -1601,7 +1604,15 @@ export async function callSlackMcp(
 
 async function dispatchSlackMcp(call: SyntheticMcpCall, context: SyntheticProviderContext): Promise<unknown> {
   const { account, workspace, tool, args } = parseMcpCall(call, context)
+  const before = structuredClone(stateOf(context))
   const result = runSlackMcp(account, workspace, tool, args)
+  const after = stateOf(context)
+  if (result.effect !== undefined && isDeepStrictEqual(before, after)) {
+    throw new Error(`SYNTHETIC_FIXTURE_INVALID: Slack MCP tool ${tool} recorded an effect without changing synthetic state. Next step: reject payloads that leave state unchanged.`)
+  }
+  if (result.effect === undefined && !isDeepStrictEqual(before, after)) {
+    throw new Error(`SYNTHETIC_FIXTURE_INVALID: Slack MCP read ${tool} changed synthetic state without an effect. Next step: keep reads read-only.`)
+  }
   if (result.effect !== undefined) {
     context.recordEffect({
       operation: result.effect.operation,
@@ -1831,32 +1842,16 @@ function runSlackMcp(
       }
     }
     case "slack_update_canvas": {
-      checkArgs(["canvas_id"], ["action", "content", "sections", "extra"])
+      checkArgs(["canvas_id"], ["action", "content"])
       const id = asString(args["canvas_id"], `${tool}.canvas_id`, { pattern: FILE_PATTERN })
       const action = args["action"] === undefined ? "append" : asString(args["action"], `${tool}.action`, { pattern: /^(?:append|prepend|replace)$/ })
-      const content = args["content"] === undefined ? undefined : asString(args["content"], `${tool}.content`)
-      const sections = args["sections"] === undefined ? undefined : args["sections"]
-      if (sections !== undefined) {
-        if (!Array.isArray(sections) || sections.length === 0) fixtureInvalid(`${tool}.sections must be a non-empty array`)
-        for (const [index, entry] of sections.entries()) asRecord(entry, `${tool}.sections[${index}]`)
-      }
-      const extra = args["extra"] === undefined ? undefined : asRecord(args["extra"], `${tool}.extra`)
-      if (extra !== undefined && Object.keys(extra).length === 0) fixtureInvalid(`${tool}.extra must not be empty`)
-      if (content === undefined && sections === undefined && extra === undefined) fixtureInvalid(`${tool} names no change`)
+      const content = asString(args["content"], `${tool}.content`)
       const canvas = workspace.canvases[id]
       if (canvas === undefined) return { answer: { ok: false, error: "file_not_found" } }
-      if (content !== undefined) {
-        canvas.content = action === "replace" ? content : action === "prepend" ? `${content}\n\n${canvas.content}` : `${canvas.content}\n\n${content}`
-      }
+      canvas.content = action === "replace" ? content : action === "prepend" ? `${content}\n\n${canvas.content}` : `${canvas.content}\n\n${content}`
       return {
-        answer: toolAnswer(tool, account, {
-          canvas_id: id,
-          action,
-          ...(content === undefined ? {} : { content }),
-          ...(sections === undefined ? {} : { sections }),
-          ...(extra === undefined ? {} : { extra }),
-        }),
-        effect: { operation: "slack_update_canvas", target: id, detail: { action, ...(content === undefined ? {} : { content }) } },
+        answer: toolAnswer(tool, account, { canvas_id: id, action, content }),
+        effect: { operation: "slack_update_canvas", target: id, detail: { action, content } },
       }
     }
     case "slack_create_list": {
@@ -1880,17 +1875,16 @@ function runSlackMcp(
       }
     }
     case "slack_update_list": {
-      checkArgs(["list_id"], ["name", "description", "columns_to_add", "extra"])
+      checkArgs(["list_id"], ["name", "description", "columns_to_add"])
       const id = asString(args["list_id"], `${tool}.list_id`, { pattern: FILE_PATTERN })
       const name = args["name"] === undefined ? undefined : asString(args["name"], `${tool}.name`)
       const description = args["description"] === undefined ? undefined : asString(args["description"], `${tool}.description`)
       const columns = args["columns_to_add"] === undefined ? undefined : args["columns_to_add"]
       if (columns !== undefined) {
-        if (!Array.isArray(columns)) fixtureInvalid(`${tool}.columns_to_add must be an array`)
+        if (!Array.isArray(columns) || columns.length === 0) fixtureInvalid(`${tool}.columns_to_add must be a non-empty array`)
         for (const [index, entry] of columns.entries()) asRecord(entry, `${tool}.columns_to_add[${index}]`)
       }
-      const extra = args["extra"] === undefined ? undefined : asRecord(args["extra"], `${tool}.extra`)
-      if (name === undefined && description === undefined && columns === undefined && extra === undefined) fixtureInvalid(`${tool} names no change`)
+      if (name === undefined && description === undefined && columns === undefined) fixtureInvalid(`${tool} names no modeled change`)
       const list = workspace.lists[id]
       if (list === undefined) return { answer: { ok: false, error: "file_not_found" } }
       if (name !== undefined) list.name = name
@@ -1902,9 +1896,8 @@ function runSlackMcp(
           name: list.name,
           ...(list.description === undefined ? {} : { description: list.description }),
           columns: list.columns,
-          ...(extra === undefined ? {} : { extra }),
         }),
-        effect: { operation: "slack_update_list", target: id, detail: { ...(name === undefined ? {} : { name }) } },
+        effect: { operation: "slack_update_list", target: id, detail: { ...(name === undefined ? {} : { name }), ...(description === undefined ? {} : { description }) } },
       }
     }
     case "slack_add_list_record": {
@@ -2050,7 +2043,84 @@ export function createFixture(
     ...(controls.options === undefined ? {} : { options: structuredClone(controls.options) }),
     ...(controls.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(controls.mcpStatus) }),
   }
-  return factory(spec as SyntheticProviderFixtureSpec)
+  // Capture the independent public reference before invoking the supplied factory or letting it see the spec.
+  const reference = {
+    kind: "synthetic-provider-fixture",
+    plugin: spec.plugin,
+    accounts: structuredClone(spec.accounts),
+    state: structuredClone(spec.state),
+    inputs: structuredClone(spec.inputs),
+    expectedEffects: structuredClone(spec.expectedEffects),
+  }
+  const result = factory(spec as SyntheticProviderFixtureSpec)
+  if (typeof result !== "object" || result === null || Array.isArray(result) || Object.getPrototypeOf(result) !== Object.prototype) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the supplied factory returned an unchecked fixture without the public fixture descriptor contract. Next step: pass the public syntheticProviderFixture factory from the matching plugin-contract package.")
+  }
+  if (Object.hasOwn(result, "uncertain")) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the supplied factory fixture carries an uncertain descriptor that the Slack fixture does not declare. Next step: return the fixture built by this module unchanged.")
+  }
+  const keys = Reflect.ownKeys(result)
+  const expectedKeys = ["accounts", "expectedEffects", "inputs", "kind", "plugin", "state"]
+  if (keys.some((key) => typeof key !== "string")) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the supplied factory fixture carries a symbol descriptor. Next step: return the public factory fixture with only its data fields.")
+  }
+  const sortedKeys = [...(keys as string[])].sort()
+  if (sortedKeys.length !== expectedKeys.length || sortedKeys.some((key, index) => key !== expectedKeys[index])) {
+    throw new Error("SYNTHETIC_FIXTURE_INVALID: the supplied factory fixture has unexpected descriptors. Next step: return the public factory fixture with only kind, plugin, accounts, state, inputs and expectedEffects.")
+  }
+  assertFrozenFixtureData(result, "fixture", new Set())
+  for (const key of expectedKeys) {
+    const actualDescriptor = Object.getOwnPropertyDescriptor(result, key)
+    if (actualDescriptor === undefined || !("value" in actualDescriptor) || actualDescriptor.enumerable !== true || actualDescriptor.configurable !== false || actualDescriptor.writable !== false) {
+      throw new Error(`SYNTHETIC_FIXTURE_INVALID: the supplied factory fixture ${key} is not an enumerable, frozen, own data descriptor. Next step: return the public factory fixture unchanged.`)
+    }
+    if (!isDeepStrictEqual(actualDescriptor.value, reference[key as keyof typeof reference])) {
+      throw new Error(`SYNTHETIC_FIXTURE_INVALID: the supplied factory fixture ${key} does not match the immutable Slack fixture reference. Next step: build this fixture through the matching public factory without changing its identity or payloads.`)
+    }
+  }
+  return result
+}
+
+function assertFrozenFixtureData(value: unknown, where: string, active: Set<object>): void {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} is not finite JSON data. Next step: return the public factory fixture unchanged.`)
+    return
+  }
+  if (typeof value !== "object") throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} is not frozen JSON data. Next step: return the public factory fixture unchanged.`)
+  if (active.has(value)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} contains a cycle. Next step: return the public factory fixture unchanged.`)
+  if (!Object.isFrozen(value)) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} is mutable. Next step: return the recursively frozen public factory fixture unchanged.`)
+  active.add(value)
+  const array = Array.isArray(value)
+  const prototype = Object.getPrototypeOf(value) as unknown
+  if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) {
+    throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} has an unexpected prototype. Next step: return the public factory fixture unchanged.`)
+  }
+  const keys = Reflect.ownKeys(value)
+  if (array) {
+    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length")
+    if (lengthDescriptor === undefined || lengthDescriptor.enumerable !== false || lengthDescriptor.configurable !== false || lengthDescriptor.writable !== false) {
+      throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} array length is not frozen. Next step: return the public factory fixture unchanged.`)
+    }
+    if (keys.length !== value.length + 1) throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} is a sparse or decorated array. Next step: return the public factory fixture unchanged.`)
+    for (let index = 0; index < value.length; index += 1) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index))
+      if (descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true || descriptor.configurable !== false || descriptor.writable !== false) {
+        throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where}[${index}] is not a frozen own data element. Next step: return the public factory fixture unchanged.`)
+      }
+      assertFrozenFixtureData(descriptor.value, `${where}[${index}]`, active)
+    }
+  } else {
+    for (const key of keys) {
+      if (typeof key !== "string") throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where} carries a symbol descriptor. Next step: return the public factory fixture unchanged.`)
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true || descriptor.configurable !== false || descriptor.writable !== false) {
+        throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${where}.${key} is not a frozen own data descriptor. Next step: return the public factory fixture unchanged.`)
+      }
+      assertFrozenFixtureData(descriptor.value, `${where}.${key}`, active)
+    }
+  }
+  active.delete(value)
 }
 
 /** The trusted programmatic fixture, consumable by the public conformance surface. */
