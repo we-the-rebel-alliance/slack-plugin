@@ -888,8 +888,8 @@ const CONVERSATION_PATTERN = /^[CDG][A-Z0-9]{8,12}$/
 const USER_PATTERN = /^[UW][A-Z0-9]{2,20}$/
 const FILE_PATTERN = /^[A-Za-z0-9_-]{6,64}$/
 
-const accountOfCredential = (token: string): SlackFixtureAlias | undefined =>
-  (Object.entries(SLACK_FIXTURE_CREDENTIALS) as [SlackFixtureAlias, string][]).find(([, value]) => value === token)?.[0]
+const accountOfCredential = (rawCredential: string): SlackFixtureAlias | undefined =>
+  (Object.entries(SLACK_FIXTURE_CREDENTIALS) as [SlackFixtureAlias, string][]).find(([, value]) => value === rawCredential)?.[0]
 
 function stateOf(context: SyntheticProviderContext): SlackFixtureState {
   if (!plain(context)) fixtureInvalid("the adapter context must be an object")
@@ -992,8 +992,8 @@ export async function callSlackFetch(
   const headers = held["headers"]
   const rawAccount = held["account"]
   const authHeader = plain(headers) ? headers["authorization"] : undefined
-  const token = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : undefined
-  const derived = token === undefined ? undefined : accountOfCredential(token)
+  const rawCredential = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : undefined
+  const derived = rawCredential === undefined ? undefined : accountOfCredential(rawCredential)
   const candidate = typeof rawAccount === "string" ? rawAccount : derived
   const observation: SlackFetchObservation = {
     raw,
@@ -1008,7 +1008,7 @@ export async function callSlackFetch(
   }
   observe?.(observation)
   try {
-    const response = await dispatchSlackFetch(request, context, token, candidate)
+    const response = await dispatchSlackFetch(request, context, rawCredential, candidate)
     observation.ok = true
     return response
   } catch (error) {
@@ -1020,7 +1020,7 @@ export async function callSlackFetch(
 async function dispatchSlackFetch(
   request: SyntheticFetchRequest,
   context: SyntheticProviderContext,
-  token: string | undefined,
+  rawCredential: string | undefined,
   candidate: string | undefined,
 ): Promise<SyntheticFetchResponse> {
   const state = stateOf(context)
@@ -1039,8 +1039,8 @@ async function dispatchSlackFetch(
   if (!FETCH_METHODS.has(apiMethod)) fixtureInvalid(`unknown Slack Web API method ${apiMethod}`)
   if (request.account !== undefined && typeof request.account !== "string") fixtureInvalid("fetch.account must be a string")
   const requestAccount = request.account
-  if (token === undefined) fixtureInvalid("fetch.headers.authorization must carry a synthetic Slack bearer credential")
-  const tokenAlias = accountOfCredential(token)
+  if (rawCredential === undefined) fixtureInvalid("fetch.headers.authorization must carry a synthetic Slack bearer credential")
+  const tokenAlias = accountOfCredential(rawCredential)
   if (tokenAlias === undefined) fixtureInvalid("fetch.headers.authorization carries an unknown synthetic credential")
   if (requestAccount !== undefined && requestAccount !== tokenAlias) {
     fixtureInvalid(`fetch.account ${requestAccount} does not match the credential's alias ${tokenAlias}`)
