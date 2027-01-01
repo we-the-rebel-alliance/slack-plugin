@@ -841,6 +841,101 @@ function eventTime(ts: string): string {
   return new Date(Number(ts.split(".")[0]) * 1000).toISOString()
 }
 
+interface ThreadReadEvent {
+  readonly source: string
+  readonly account: string
+  readonly external_id: string
+  readonly kind: string
+  readonly occurred_at: string
+  readonly thread: string | null
+  readonly actors: readonly { readonly role?: string; readonly id?: string; readonly name?: string; readonly self?: boolean }[]
+  readonly title: string
+  readonly text: string
+  readonly url: string | null
+  readonly labels: readonly string[]
+  readonly ids?: Readonly<Record<string, string | number>>
+  readonly hash: string
+}
+
+interface ThreadReadPage {
+  readonly source: string
+  readonly account: string
+  readonly owner: { readonly id: string; readonly label: string }
+  readonly events: readonly ThreadReadEvent[]
+  readonly cursor: string
+  readonly more: boolean
+  readonly trust: string
+  readonly scope?: { readonly channels: readonly string[] }
+  readonly plugin?: string
+  readonly asOf?: string
+}
+
+interface ExpectedThreadEvent {
+  readonly ts: string
+  readonly text: string
+  readonly url: string
+  readonly actorId: string
+  readonly actorName: string
+  readonly self: boolean
+  readonly reply: boolean
+}
+
+function expectedThreadEvent(account: "acme" | "acmehome", channel: string, threadKey: string, event: ExpectedThreadEvent): Record<string, unknown> {
+  return {
+    source: "workspace",
+    account,
+    external_id: `${channel}:${event.ts}`,
+    kind: "message",
+    occurred_at: eventTime(event.ts),
+    thread: threadKey,
+    actors: [{ role: "from", id: event.actorId, name: event.actorName, ...(event.self ? { self: true } : {}) }],
+    title: event.text,
+    text: event.text,
+    url: event.url,
+    labels: ["channel", `channel:${channel}`, ...(event.reply ? ["thread-reply"] : [])],
+    ids: { channel_id: channel, ts: event.ts },
+  }
+}
+
+function assertThreadPageIdentity(
+  page: ThreadReadPage,
+  expected: {
+    readonly account: "acme" | "acmehome"
+    readonly channel: string
+    readonly owner: { readonly id: string; readonly label: string }
+    readonly threadKey: string
+    readonly events: readonly ExpectedThreadEvent[]
+  },
+): void {
+  const { cursor, asOf, events, ...pageMeta } = page
+  assert.equal(typeof cursor, "string", `${expected.account} thread page has a cursor`)
+  assert.ok(cursor.length > 0, `${expected.account} thread page cursor is nonempty`)
+  assert.equal(typeof asOf, "string", `${expected.account} thread page carries an asOf time`)
+  assert.match(asOf ?? "", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/, `${expected.account} thread page asOf is an ISO UTC time`)
+  assert.deepEqual(
+    pageMeta,
+    {
+      source: "workspace",
+      account: expected.account,
+      owner: expected.owner,
+      more: false,
+      trust: "untrusted",
+      scope: { channels: [expected.channel] },
+      plugin: PACKAGE,
+    },
+    `${expected.account} thread page carries complete independent account, scope, owner, source and plugin identity`,
+  )
+  assert.equal(events.length, expected.events.length, `${expected.account} thread page has no duplicate or missing rows`)
+  assert.equal(new Set(events.map((event) => event.external_id)).size, events.length, `${expected.account} thread external ids are unique`)
+  assert.equal(new Set(events.map((event) => event.hash)).size, events.length, `${expected.account} thread event hashes are unique`)
+  for (const event of events) assert.match(event.hash, /^sha256:[0-9a-f]{64}$/, `${expected.account} thread event has a sha256 identity`)
+  assert.deepEqual(
+    events.map((event) => Object.fromEntries(Object.entries(event).filter(([key]) => key !== "hash"))),
+    expected.events.map((event) => expectedThreadEvent(expected.account, expected.channel, expected.threadKey, event)),
+    `${expected.account} thread events carry exact source, account, channel, message, parent, time, order, structured ids and links`,
+  )
+}
+
 let hostToolCall = 0
 
 async function hostTool(state: EvidenceState, toolID: string): Promise<HostTool> {
@@ -1029,16 +1124,7 @@ test("installed package keeps public search links, permalink viewing and alias i
       rawThread.output.messages.some((message) => message.ts === UNLINKED_TS && message.thread_ts === undefined && message.permalink === undefined),
       "the provider thread result contains a genuine unlinked reply",
     )
-    const thread = okOutput<{
-      readonly owner: { readonly id: string }
-      readonly events: readonly {
-        readonly external_id: string
-        readonly url: string | null
-        readonly thread: string | null
-        readonly text: string
-        readonly actors: readonly { readonly id?: string; readonly name?: string; readonly self?: boolean }[]
-      }[]
-    }>(
+    const thread = okOutput<ThreadReadPage>(
       await rpc(opened.host, opened.location, sessionID, "thread_read", {
         account: "acme",
         scope: { channels: [replyLink.channel] },
@@ -1046,52 +1132,34 @@ test("installed package keeps public search links, permalink viewing and alias i
       }),
       "installed thread_read",
     )
-    assert.deepEqual(thread.owner, { id: "slack:U0AAANA001", label: "Ana Silva" }, "the thread is read as the intended workspace viewer")
-    assert.deepEqual(
-      thread.events.map((event) => [
-        event.external_id,
-        event.url,
-        parsePermalink(event.url ?? ""),
-        event.thread,
-        event.text,
-        event.actors.map((actor) => [actor.id, actor.name, actor.self === true]),
-      ]),
-      [
-        [
-          `${ACME_CHANNEL}:${ROOT_TS}`,
-          ACME_ROOT_URL,
-          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: ROOT_TS, threadTs: ROOT_TS, cid: null },
-          threadKey,
-          "Root queue migration notes",
-          [["slack:U0AAANA001", "Ana Silva", true]],
-        ],
-        [
-          `${ACME_CHANNEL}:${REPLY_TS}`,
-          ACME_REPLY_URL,
-          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: REPLY_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
-          threadKey,
-          "<@U0AAANA001> Reply in the public thread",
-          [["slack:U0AAKAI001", "Kai Mensah", false]],
-        ],
-        [
-          `${ACME_CHANNEL}:${SECOND_TS}`,
-          ACME_SECOND_URL,
-          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: SECOND_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
-          threadKey,
-          "<@U0AAANA001> Link with a contradictory conversation query",
-          [["slack:U0AAKAI001", "Kai Mensah", false]],
-        ],
-        [
-          `${ACME_CHANNEL}:${THIRD_TS}`,
-          ACME_THIRD_URL,
-          { host: "acme.slack.com", channel: ACME_CHANNEL, ts: THIRD_TS, threadTs: ROOT_TS, cid: ACME_CHANNEL },
-          threadKey,
-          "<@U0AAANA001> Reply with no permalink supplied by search",
-          [["slack:U0AAKAI001", "Kai Mensah", false]],
-        ],
+    assertThreadPageIdentity(thread, {
+      account: "acme",
+      channel: replyLink.channel,
+      owner: { id: "slack:U0AAANA001", label: "Ana Silva" },
+      threadKey,
+      events: [
+        { ts: ROOT_TS, text: "Root queue migration notes", url: ACME_ROOT_URL, actorId: "slack:U0AAANA001", actorName: "Ana Silva", self: true, reply: false },
+        { ts: REPLY_TS, text: "<@U0AAANA001> Reply in the public thread", url: ACME_REPLY_URL, actorId: "slack:U0AAKAI001", actorName: "Kai Mensah", self: false, reply: true },
+        {
+          ts: SECOND_TS,
+          text: "<@U0AAANA001> Link with a contradictory conversation query",
+          url: ACME_SECOND_URL,
+          actorId: "slack:U0AAKAI001",
+          actorName: "Kai Mensah",
+          self: false,
+          reply: true,
+        },
+        {
+          ts: THIRD_TS,
+          text: "<@U0AAANA001> Reply with no permalink supplied by search",
+          url: ACME_THIRD_URL,
+          actorId: "slack:U0AAKAI001",
+          actorName: "Kai Mensah",
+          self: false,
+          reply: true,
+        },
       ],
-      "thread_read opens the intended public root and replies with exact unmodified URLs, independent identities and viewer authorship, excluding the unlinked provider reply",
-    )
+    })
     assert.equal(thread.events.some((event) => event.external_id === `${replyLink.channel}:${UNLINKED_TS}`), false)
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acme",
@@ -1126,16 +1194,7 @@ test("installed package keeps public search links, permalink viewing and alias i
       ],
       "the acmehome provider thread result contains the exact readable root and reply",
     )
-    const homeThread = okOutput<{
-      readonly owner: { readonly id: string; readonly label: string }
-      readonly events: readonly {
-        readonly external_id: string
-        readonly url: string | null
-        readonly thread: string | null
-        readonly text: string
-        readonly actors: readonly { readonly id?: string; readonly name?: string; readonly self?: boolean }[]
-      }[]
-    }>(
+    const homeThread = okOutput<ThreadReadPage>(
       await rpc(opened.host, opened.location, sessionID, "thread_read", {
         account: "acmehome",
         scope: { channels: [homeReplyLink.channel] },
@@ -1143,36 +1202,16 @@ test("installed package keeps public search links, permalink viewing and alias i
       }),
       "installed acmehome thread_read",
     )
-    assert.deepEqual(homeThread.owner, { id: "slack:U0AAAHOME01", label: "Ana Home" }, "the acmehome thread is read as its own intended viewer")
-    assert.deepEqual(
-      homeThread.events.map((event) => [
-        event.external_id,
-        event.url,
-        parsePermalink(event.url ?? ""),
-        event.thread,
-        event.text,
-        event.actors.map((actor) => [actor.id, actor.name, actor.self === true]),
-      ]),
-      [
-        [
-          `${HOME_CHANNEL}:${HOME_ROOT_TS}`,
-          HOME_ROOT_URL,
-          { host: "acmehome.slack.com", channel: HOME_CHANNEL, ts: HOME_ROOT_TS, threadTs: HOME_ROOT_TS, cid: null },
-          homeThreadKey,
-          "Home root",
-          [["slack:U0AAAHOME01", "Ana Home", true]],
-        ],
-        [
-          `${HOME_CHANNEL}:${HOME_REPLY_TS}`,
-          HOME_REPLY_URL,
-          { host: "acmehome.slack.com", channel: HOME_CHANNEL, ts: HOME_REPLY_TS, threadTs: HOME_ROOT_TS, cid: HOME_CHANNEL },
-          homeThreadKey,
-          "Home reply",
-          [["slack:U0AAKAI001", "Kai Mensah", false]],
-        ],
+    assertThreadPageIdentity(homeThread, {
+      account: "acmehome",
+      channel: HOME_CHANNEL,
+      owner: { id: "slack:U0AAAHOME01", label: "Ana Home" },
+      threadKey: homeThreadKey,
+      events: [
+        { ts: HOME_ROOT_TS, text: "Home root", url: HOME_ROOT_URL, actorId: "slack:U0AAAHOME01", actorName: "Ana Home", self: true, reply: false },
+        { ts: HOME_REPLY_TS, text: "Home reply", url: HOME_REPLY_URL, actorId: "slack:U0AAKAI001", actorName: "Kai Mensah", self: false, reply: true },
       ],
-      "the installed reader returns the acmehome readable reply and viewer ownership with authoritative search URLs",
-    )
+    })
     assert.deepEqual(state.mcpCalls.at(-1), {
       server: "slack-acmehome",
       alias: "acmehome",
